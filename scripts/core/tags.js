@@ -6,7 +6,7 @@
 //   sorted; its last four characters are the year in both forms.
 // - DATE: the master's (original) year when there is one, else the release year.
 // - Vinyl positions (A1, B2) are in TRACKNUMBER and VINYLTRACK; other taggers
-//   use DISCOGS_TRACK_POSITION, which is read first when present.
+//   use DISCOGS_TRACK_POSITION. Whichever holds a side position is shown.
 // - Genre and style: plain GENRE / STYLE (DISCOGS_GENRE / DISCOGS_STYLE if present).
 
 const TAG = {};
@@ -14,7 +14,14 @@ TAG.YEAR = '$if(%discogs_released_raw%,$left(%discogs_released_raw%,4),$if(%disc
 // sortable full date; releases with no date at all go last
 TAG.DATE_SORT = '$if(%discogs_released_raw%,$left(%discogs_released_raw%,10),$if(%discogs_released%,$right(%discogs_released%,4),$if2($left($if3(%original release date%,%originaldate%,%date%,),10),9999)))';
 TAG.RELEASED_SHOW = '$if2(%discogs_released%,%discogs_released_raw%)';
-TAG.POS = '$if2(%discogs_track_position%,$if2(%vinyltrack%,%tracknumber%))';
+// Whichever of these holds a side-and-number position (A1, B2, AA1) wins, so a plain number in
+// another tag never hides it; with no such position, the first one present, as before.
+(function () {
+	const isSide = v => '$not($strcmp($upper($left($get(' + v + '),1)),$lower($left($get(' + v + '),1))))';
+	TAG.POS = '$puts(pa,$meta(discogs_track_position))$puts(pb,$meta(vinyltrack))$puts(pc,$meta(tracknumber))'
+		+ '$if(' + isSide('pa') + ',$get(pa),$if(' + isSide('pb') + ',$get(pb),$if(' + isSide('pc') + ',$get(pc),'
+		+ '$if2(%discogs_track_position%,$if2(%vinyltrack%,%tracknumber%)))))';
+})();
 // A1, A2 ... B1 sort by side then number; plain numbers sort numerically
 TAG.POS_SORT = '$puts(p,' + TAG.POS + ')$if($strcmp($num($left($get(p),1),1),$left($get(p),1)),0$num($get(p),3),$upper($left($get(p),1))$num($substr($get(p),2,9),3))';
 TAG.GENRE = '$if2(%discogs_genre%,%genre%)';
