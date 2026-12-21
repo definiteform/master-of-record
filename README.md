@@ -16,7 +16,6 @@ library anywhere, and it looks good doing it.
 
 ## Contents
 
-- [What you need](#what-you-need)
 - [Install](#install)
 - [The screens](#the-screens): Home · Playlist · Library · Details · Biography · Lyrics · Search
 - [Themes](#themes)
@@ -31,43 +30,71 @@ library anywhere, and it looks good doing it.
 
 ---
 
-## What you need
-
-| | |
-|---|---|
-| **foobar2000** | 2.x, 64-bit (tested with 2.26) |
-| **Columns UI** | the layout the skin lives in |
-| **JSplitter** | 4.4 or later: runs the skin's script |
-
-Optional; *Settings › Discogs and Last.fm* shows which of them it found:
-
-| Component | What it adds |
-|---|---|
-| **foo_discogger** | writes the Discogs tags the skin reads. A ready mapping is in `setup/` |
-| **Playback Statistics** (foo_playcount) | play counts, first/last played, date added, your rating; import and export of statistics |
-| **Enhanced Playback Statistics** (foo_enhanced_playcount) | the date of *every* play: listening history, On this day, plays by year |
-| **foo_scrobble** | scrobbles to Last.fm |
-
 ## Install
 
-1. Download `master-of-record-<version>.zip` from [Releases](../../releases) and unzip it.
-2. Put the `master-of-record` folder in your foobar2000 profile folder: usually
+You need **foobar2000 2.x, 64-bit** for Windows ([foobar2000.org](https://www.foobar2000.org/windows)).
+A normal install and a portable one both work. Everything else comes with the installer.
+
+1. **Download** `master-of-record-<version>.zip` from [Releases](../../releases) and unzip it.
+2. **Close foobar2000** (File, Exit).
+3. **Double-click `Install Master of Record.cmd`.** It finds foobar2000 and asks before it
+   changes anything. For a portable foobar2000, type its folder when asked.
+4. **Start foobar2000.** That's it.
+
+### What the installer does
+
+- Copies the skin into your foobar2000 profile folder (`master-of-record`).
+- Installs the components the skin needs, skipping any you already have:
+
+  | Component | Why | Where it comes from |
+  |---|---|---|
+  | **Columns UI** 3.7.1 | the layout the skin lives in | included (LGPL-3.0) |
+  | **JSplitter** 4.4.8 | runs the skin | downloaded from its author's GitHub releases |
+  | **Playback Statistics** 3.1.11 | play counts, dates, ratings | downloaded from foobar2000.org |
+  | **Enhanced Playback Statistics** 5.0.3 | the date of every play | downloaded from its author's GitHub releases |
+  | **foo_discogger** 1.0.20 Beta | tags your files from Discogs (optional, asked) | downloaded from its author's GitHub repository |
+  | **foo_scrobble** 1.6.0 | scrobbles to Last.fm (optional, asked) | included (MIT) |
+
+  Every downloaded file is checked against a known fingerprint (SHA-256) and is not
+  installed if it differs. Components whose authors haven't given permission to share
+  them are downloaded from their official places, never from this project.
+- Sets up the layout:
+  - **New to Columns UI:** done for you. foobar2000 opens straight into the skin.
+  - **Already use Columns UI:** your settings are left alone. Open *File › Preferences ›
+    Display › Columns UI*, click **Import configuration…** and pick
+    `master-of-record\setup\Master of Record.fcl`. It adds only the Master of Record layout.
+  - If foobar2000 asks **which user interface to use**, choose **Columns UI**.
+- Never touches your music, library, playlists, play counts or the skin's own data. Running
+  it again updates the skin and keeps all of these.
+
+### After installing
+
+- *Settings › Discogs and Last.fm*: put your **Discogs username**, then **Update now** to
+  bring in your collection and wantlist. If your collection is private on Discogs, also paste
+  a **personal access token** (made on discogs.com, *Settings › Developers*).
+- To tag files from Discogs with foo_discogger: in the same settings page, **Open Tag
+  mappings…** and import `master-of-record\setup\Master of Record tags.tm`. It switches on
+  every Discogs field the skin shows (foo_discogger ships with about half of them off) and
+  fixes the swapped have/want counts.
+
+### Install by hand
+
+Prefer to do it yourself? Install foobar2000 2.x (64-bit), Columns UI and JSplitter 4.4+
+(Playback Statistics and Enhanced Playback Statistics are recommended). Then:
+
+1. Put the `master-of-record` folder in your foobar2000 profile folder: usually
    `%APPDATA%\foobar2000-v2`, or the `profile` folder of a portable install.
-3. *Preferences › Display › Columns UI › Layout*: make a new layout with one **JSplitter**
-   panel filling the window (or put the panel where you want it).
-4. Open the panel's script editor and paste this one line:
+2. Either import `setup\Master of Record.fcl` as above, or in *Preferences › Display ›
+   Columns UI › Layout* make a layout with one **JSplitter** panel, click **Configure panel…**,
+   choose **In-memory**, click **Edit script…** and put in this one line:
 
    ```js
    include(fb.ProfilePath + 'master-of-record\\scripts\\main.js');
    ```
 
-5. Optional: in foo_discogger's preferences, import `setup/Master of Record tags.tm`. It
-   switches on the Discogs fields the skin uses (foo_discogger ships with about half of
-   them off).
-
 The skin keeps its own data next to its scripts, in `<profile>\master-of-record\`: its
-database, cover thumbnails, log and backups. Nothing is installed in Windows (its fonts
-load for foobar2000 only).
+database, cover thumbnails, log and backups. Nothing is installed in Windows itself (its
+fonts load for foobar2000 only).
 
 ---
 
@@ -202,10 +229,11 @@ Inter or Segoe UI type, and **Reduce motion**.
 - Discogs' numbers after names ("Warp (2)") are never shown. Two names are the same
   artist or label only when their Discogs IDs say so; different ones get a short hint
   ("Ines Calder · Japan").
-- **Your collection and wantlist** (Home, Details, Library) come from a saved copy of
-  them. Saving it needs a foo_discogger build that exports your collection; with the
-  ordinary foo_discogger, everything else works from tags. Folders whose names say
-  sold, gone or similar don't count as owned, and you can choose them yourself.
+- **Your collection and wantlist** (Home, Details, Library) come straight from Discogs
+  with your username: once a day, or when you press **Update now**. A private collection also
+  needs a personal access token, which stays on your computer, is sent only to Discogs, and is
+  never logged or put in settings backups. Folders whose names say sold, gone or similar don't
+  count as owned, and you can choose them yourself.
 - **Tag with Discogs** is one click from the Playlist, Library and Details: foo_discogger
   opens, and you check the tags before anything is saved.
 
@@ -279,10 +307,11 @@ Built to stay quick with very large libraries:
 
 ## Privacy and security
 
-- Your library, plays and collection never leave your computer. The skin itself
-  fetches only label logos from Wikipedia (free ones only); foo_discogger and
-  foo_scrobble do their own fetching.
-- The skin never asks for a password or token; signing in happens in those components.
+- Your library and plays never leave your computer. The skin itself fetches only your
+  Discogs collection and wantlist (from Discogs) and label logos from Wikipedia (free ones
+  only); foo_discogger and foo_scrobble do their own fetching.
+- The skin never asks for a password. The optional Discogs access token is kept in its own
+  file, sent only to Discogs, and never logged or backed up.
 - The skin's log holds counts and timings, not titles or file paths.
 
 ## Credits and licence
@@ -296,7 +325,20 @@ Master of Record is released under the [MIT licence](LICENSE).
   (see `images/CREDITS.txt`).
 - Needs **foobar2000**, **Columns UI** and **JSplitter**; works with **foo_discogger**,
   **Playback Statistics**, **Enhanced Playback Statistics** and **foo_scrobble**.
-  Thanks to their authors.
+  Thanks to their authors. Columns UI (LGPL-3.0) and foo_scrobble (MIT) are included
+  unchanged, with their licences, in `setup/components/`.
 - The Sheffield themes are after the Warp Records website, with full credit to Warp.
 - Discogs is a trademark of Zink Media, LLC, and Last.fm of Last.fm Ltd. Master of
   Record is not affiliated with Discogs, Last.fm or Warp.
+
+## Making a release
+
+`tools\release.ps1` builds the zip, installs it into a fresh portable foobar2000 exactly as a
+user would, checks the skin starts, installs it again to check an update keeps everything,
+and only then (with `-Publish`) creates the GitHub release:
+
+```powershell
+tools\release.ps1 -FoobarTemplate <a portable foobar2000 folder> [-ComponentCache <folder>] [-Publish]
+```
+
+The version comes from `scripts\core\util.js`; the release notes from `docs\releases\v<version>.md`.

@@ -1,0 +1,246 @@
+# Master of Record installer
+#
+# Puts the skin and the components it needs into a foobar2000 (64-bit) profile.
+# Run it with "Install Master of Record.cmd" next to the master-of-record folder.
+#
+#   -Target <folder>      the foobar2000 profile folder, or the folder of a portable foobar2000
+#   -Yes                  no questions: install everything, including the optional components
+#   -ComponentCache <dir> use component files from this folder when their fingerprints match
+#                         (for testing; otherwise they are downloaded from their official pages)
+#   -NoStart              do not start foobar2000 at the end
+#
+# It never deletes your data: play counts, playlists, the library and the skin's own data
+# (database, covers, settings) are left as they are. Only the skin's code, fonts and pictures
+# are replaced, and a component is added only when it is not installed already.
+
+param(
+	[string]$Target = '',
+	[switch]$Yes,
+	[string]$ComponentCache = '',
+	[switch]$NoStart
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$Here = Split-Path -Parent $MyInvocation.MyCommand.Path          # ...\master-of-record\setup
+$Skin = Split-Path -Parent $Here                                   # ...\master-of-record
+
+function Say([string]$text, [string]$colour = 'Gray') { Write-Host $text -ForegroundColor $colour }
+function Ask([string]$question, [bool]$default = $true) {
+	if ($Yes) { return $true }
+	$hint = if ($default) { '[Y/n]' } else { '[y/N]' }
+	$a = Read-Host "$question $hint"
+	if ([string]::IsNullOrWhiteSpace($a)) { return $default }
+	return $a.Trim().ToLower().StartsWith('y')
+}
+
+# The components. Bundled ones are in setup\components; the others come from their
+# official pages and must match the fingerprint, or they are not installed.
+$Components = @(
+	@{ Name = 'foo_ui_columns'; Title = 'Columns UI 3.7.1'; Need = $true
+	   File = 'foo_ui_columns-3.7.1.fb2k-component'; Bundled = $true
+	   Sha = 'c02327c2f407a2fa0717e4c9d90eb1bfed849561f6103f6f58b618f61651e296'
+	   Page = 'https://github.com/reupen/columns_ui/releases' },
+	@{ Name = 'foo_uie_jsplitter'; Title = 'JSplitter 4.4.8'; Need = $true
+	   File = 'foo_uie_jsplitter_4.4.8.fb2k-component'
+	   Url = 'https://github.com/dima-lur/jsplitter/releases/download/v4.4.8/foo_uie_jsplitter_4.4.8.fb2k-component'
+	   Sha = 'ab6d2eed089d2e57581010f2e69ade718cdcccac1eb849edf0d59c63258bb937'
+	   Page = 'https://github.com/dima-lur/jsplitter/releases' },
+	@{ Name = 'foo_playcount'; Title = 'Playback Statistics 3.1.11'; Need = $true
+	   File = 'foo_playcount.fb2k-component'
+	   Url = 'https://www.foobar2000.org/getcomponent/31048989d7d7873a52cb371510188ac4/foo_playcount.fb2k-component'
+	   Sha = '4e47c44b8624544ef618fc02999c1fbbc212534507888a871625b83e949e4014'
+	   Page = 'https://www.foobar2000.org/components/view/foo_playcount' },
+	@{ Name = 'foo_enhanced_playcount'; Title = 'Enhanced Playback Statistics 5.0.3'; Need = $true
+	   File = 'foo_enhanced_playcount-v5.0.3.fb2k-component'
+	   Url = 'https://github.com/kbuffington/foo_enhanced_playcount/releases/download/5.0.3/foo_enhanced_playcount-v5.0.3.fb2k-component'
+	   Sha = '0af1c51a5a3bfcab90db0368059031804c1e89bf868a33cfed0e8777985ad32b'
+	   Page = 'https://www.foobar2000.org/components/view/foo_enhanced_playcount' },
+	@{ Name = 'foo_discogger'; Title = 'foo_discogger 1.0.20 Beta (tags your files from Discogs)'; Need = $false
+	   File = 'foo_discogger_v1.0.20.Beta.fb2k-component'
+	   Url = 'https://raw.githubusercontent.com/gitttt54/foo_discogger/master/compiled_beta/foo_discogger_v1.0.20.Beta.fb2k-component'
+	   Sha = 'c2afd68416a537f60b0cef0f561e58a7bb0369cc372a549919dc380d7709d7b6'
+	   Page = 'https://github.com/gitttt54/foo_discogger' },
+	@{ Name = 'foo_scrobble'; Title = 'foo_scrobble 1.6.0 (scrobbles what you play to Last.fm)'; Need = $false
+	   File = 'foo_scrobble-1.6.0.22456.fb2k-component'; Bundled = $true
+	   Sha = 'c196efe340e273008e534562231abca125675cd834defd07242821bdbacf87d2'
+	   Page = 'https://github.com/gix/foo_scrobble/releases' }
+)
+
+Say ''
+Say '  Master of Record installer' 'White'
+Say '  -------------------------'
+Say ''
+
+# 1. Which foobar2000
+function Resolve-Profile([string]$p) {
+	if (-not $p) { return $null }
+	$p = [Environment]::ExpandEnvironmentVariables($p.Trim().Trim('"'))
+	if (-not (Test-Path -LiteralPath $p -PathType Container)) { return $null }
+	if (Test-Path -LiteralPath (Join-Path $p 'portable_mode_enabled')) { return @{ Profile = (Join-Path $p 'profile'); Exe = (Join-Path $p 'foobar2000.exe'); Portable = $true } }
+	if (Test-Path -LiteralPath (Join-Path $p 'foobar2000.exe')) { return $null }  # an installed foobar2000's program folder: its profile is in AppData
+	return @{ Profile = $p; Exe = $null; Portable = $false }
+}
+function Find-InstalledExe {
+	foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\foobar2000', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\foobar2000', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\foobar2000') {
+		try { $loc = (Get-ItemProperty -LiteralPath $k -ErrorAction Stop).InstallLocation; if ($loc -and (Test-Path -LiteralPath (Join-Path $loc 'foobar2000.exe'))) { return (Join-Path $loc 'foobar2000.exe') } } catch { }
+	}
+	foreach ($d in "$env:ProgramFiles\foobar2000", "$env:ProgramFiles\foobar2000-x64") { if (Test-Path -LiteralPath "$d\foobar2000.exe") { return "$d\foobar2000.exe" } }
+	return $null
+}
+
+$fbt = $null
+if ($Target) {
+	$fbt = Resolve-Profile $Target
+	if (-not $fbt) { Say "  That folder is not a foobar2000 profile or portable foobar2000: $Target" 'Red'; exit 1 }
+} else {
+	$std = Join-Path $env:APPDATA 'foobar2000-v2'
+	$installed = Find-InstalledExe
+	if ((Test-Path -LiteralPath $std) -or $installed) {
+		Say "  Found foobar2000's profile: $std"
+		if (Ask '  Install the skin there?') { $fbt = @{ Profile = $std; Exe = $installed; Portable = $false } }
+	}
+	while (-not $fbt) {
+		$p = Read-Host '  Folder of your portable foobar2000 (or its profile folder)'
+		$fbt = Resolve-Profile $p
+		if (-not $fbt) { Say '  That is not a portable foobar2000 or a profile folder. Try again.' 'Yellow' }
+	}
+}
+$Prof = $fbt.Profile
+New-Item -ItemType Directory -Force -Path $Prof | Out-Null
+Say "  Profile: $Prof" 'White'
+
+# 2. foobar2000 must be closed while files are copied
+function Get-Running {
+	@(Get-Process foobar2000 -ErrorAction SilentlyContinue | Where-Object {
+		try { $exe = $_.Path } catch { return $false }
+		if (-not $exe) { return $false }
+		$dir = Split-Path -Parent $exe
+		$portable = Test-Path -LiteralPath (Join-Path $dir 'portable_mode_enabled')
+		if ($fbt.Portable) { return $exe -ieq $fbt.Exe }
+		return -not $portable
+	})
+}
+while ((Get-Running).Count) {
+	if ($Yes) { Say '  foobar2000 is running. Close it and run the installer again.' 'Red'; exit 1 }
+	Read-Host '  foobar2000 is running. Close it (File, Exit), then press Enter' | Out-Null
+}
+
+# 3. The skin itself
+$dest = Join-Path $Prof 'master-of-record'
+$same = (Resolve-Path -LiteralPath $Skin).Path.TrimEnd('\') -ieq ([IO.Path]::GetFullPath($dest)).TrimEnd('\')
+if ($same) {
+	Say '  The skin is already in the profile folder.'
+} else {
+	New-Item -ItemType Directory -Force -Path $dest | Out-Null
+	foreach ($d in 'scripts', 'fonts', 'images', 'setup') {
+		$to = Join-Path $dest $d
+		if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse -Force }   # code and pictures only; your data lives elsewhere
+		Copy-Item -LiteralPath (Join-Path $Skin $d) -Destination $to -Recurse -Force
+	}
+	foreach ($f in 'README.md', 'LICENSE', 'CREDITS.md') { if (Test-Path -LiteralPath (Join-Path $Skin $f)) { Copy-Item -LiteralPath (Join-Path $Skin $f) -Destination $dest -Force } }
+	Say "  Skin copied to $dest" 'Green'
+}
+
+# 4. Components
+$compDir = Join-Path $Prof 'user-components-x64'
+New-Item -ItemType Directory -Force -Path $compDir | Out-Null
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('mor-install-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+$problems = @()
+
+function Install-Component($c) {
+	$file = $null
+	if ($c.Bundled) { $file = Join-Path $Here ('components\' + $c.File) }
+	elseif ($ComponentCache -and (Test-Path -LiteralPath (Join-Path $ComponentCache $c.File))) { $file = Join-Path $ComponentCache $c.File }
+	else {
+		$file = Join-Path $tmp $c.File
+		Say "    downloading from $($c.Url)"
+		Invoke-WebRequest -Uri $c.Url -OutFile $file -UseBasicParsing -UserAgent 'MasterOfRecord-installer/1.0' -TimeoutSec 120
+	}
+	$sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower()
+	if ($sha -ne $c.Sha) { throw "the file does not match its known fingerprint (it may be a newer version). Install it yourself from $($c.Page)" }
+	$unz = Join-Path $tmp ($c.Name + '-files')
+	$zip = Join-Path $tmp ($c.Name + '.zip')
+	Copy-Item -LiteralPath $file -Destination $zip -Force
+	Expand-Archive -LiteralPath $zip -DestinationPath $unz -Force
+	$to = Join-Path $compDir $c.Name
+	New-Item -ItemType Directory -Force -Path $to | Out-Null
+	$x64 = Join-Path $unz 'x64'
+	Get-ChildItem -LiteralPath $unz | Where-Object { $_.Name -notin 'x64', 'arm64ec', 'arm64' -and -not ((Test-Path -LiteralPath $x64) -and $_.Extension -ieq '.dll') } |
+		ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $to -Recurse -Force }
+	if (Test-Path -LiteralPath $x64) { Get-ChildItem -LiteralPath $x64 | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $to -Recurse -Force } }
+	if (-not (Test-Path -LiteralPath (Join-Path $to ($c.Name + '.dll')))) { throw 'the package has no 64-bit version' }
+}
+
+Say ''
+Say '  Components' 'White'
+foreach ($c in $Components) {
+	$have = Test-Path -LiteralPath (Join-Path $compDir ($c.Name + '\' + $c.Name + '.dll'))
+	if ($have) { Say "    $($c.Title): already installed, kept as it is"; continue }
+	if (-not $c.Need -and -not (Ask "    Install $($c.Title)?")) { Say "    $($c.Title): skipped"; continue }
+	try { Install-Component $c; Say "    $($c.Title): installed" 'Green' }
+	catch { $problems += "$($c.Title): $($_.Exception.Message)"; Say "    $($c.Title): NOT installed: $($_.Exception.Message)" 'Yellow' }
+}
+Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+
+# 5. The layout
+$cfgDir = Join-Path $Prof 'configuration'
+$cuiCfg = Join-Path $cfgDir 'foo_ui_columns.dll.cfg'
+$fcl = Join-Path $dest 'setup\Master of Record.fcl'
+$core = Join-Path $Prof 'config.sqlite'
+$layoutDone = $false; $uiChosen = $false
+Say ''
+function Test-Bytes([string]$path, [byte[]]$needle) {
+	if (-not (Test-Path -LiteralPath $path)) { return $false }
+	$hay = [IO.File]::ReadAllBytes($path)
+	$h = [BitConverter]::ToString($hay).Replace('-', ''); $n = [BitConverter]::ToString($needle).Replace('-', '')
+	for ($i = $h.IndexOf($n); $i -ge 0; $i = $h.IndexOf($n, $i + 1)) { if ($i % 2 -eq 0) { return $true } }
+	return $false
+}
+$cuiGuid = [byte[]](0x24,0x0a,0x2d,0xf1,0xa4,0xa8,0x18,0x46,0x96,0x59,0x6f,0x66,0xde,0x06,0x75,0x24)   # Columns UI
+if (-not (Test-Path -LiteralPath $core)) {
+	# a profile foobar2000 has never used: start it with Columns UI as the interface
+	Copy-Item -LiteralPath (Join-Path $Here 'foobar2000-new-profile.sqlite') -Destination $core -Force
+	$uiChosen = $true
+} elseif (Test-Bytes $core $cuiGuid) { $uiChosen = $true }
+if (-not (Test-Path -LiteralPath $cuiCfg)) {
+	New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
+	Copy-Item -LiteralPath (Join-Path $Here 'columns-ui-new-profile.cfg') -Destination $cuiCfg -Force
+	$layoutDone = $true
+	Say '  Layout: set up (Columns UI had no settings yet).' 'Green'
+} elseif (Test-Bytes $cuiCfg ([Text.Encoding]::UTF8.GetBytes("master-of-record\\\\scripts\\\\main.js"))) {
+	$layoutDone = $true
+	Say '  Layout: already set up for Master of Record.' 'Green'
+} else {
+	Say '  Layout: you already use Columns UI, so its settings were left alone.' 'White'
+}
+
+# 6. What is left
+Say ''
+Say '  Done.' 'Green'
+if ($problems.Count) {
+	Say ''
+	Say '  These need your attention:' 'Yellow'
+	foreach ($p in $problems) { Say "    - $p" 'Yellow' }
+}
+Say ''
+Say '  Next steps in foobar2000:' 'White'
+$n = 1
+if (-not $uiChosen) { Say "    $n. If foobar2000 asks which user interface to use, choose Columns UI and click OK."; $n++ }
+if (-not $layoutDone) {
+	Say "    $n. Open File, Preferences, Display, Columns UI. Click Import configuration... and pick:"; $n++
+	Say "         $fcl"
+	Say '       (It adds only the Master of Record layout. Your other Columns UI settings stay.)'
+}
+Say "    $n. Optional: in Settings, Discogs and Last.fm, put your Discogs username (and an access"; $n++
+Say '       token if your collection is private), then Update now.'
+Say ''
+
+$exe = $fbt.Exe
+if (-not $NoStart -and $exe -and (Test-Path -LiteralPath $exe)) {
+	if (Ask '  Start foobar2000 now?') { Start-Process -FilePath $exe }
+}
+exit 0

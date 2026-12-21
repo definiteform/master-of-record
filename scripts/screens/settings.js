@@ -302,6 +302,24 @@ class SettingsScreen {
 		};
 		this.row(gr, 'Discogs username', Settings.get('account.discogs') ? `discogs.com/user/${Settings.get('account.discogs')}` : 'Not set.',
 			(x, y) => this.account(gr, 'account.discogs', x, y, 'Discogs', u => `https://www.discogs.com/user/${encodeURIComponent(u)}/collection`, 'Your collection'));
+		{
+			const C = DiscogsCollection, has = !!C.token();
+			this.row(gr, 'Access token (private collection)', has
+				? 'Saved on this computer. It is sent only to Discogs, and is never shown, logged or put in settings backups.'
+				: 'Only needed when your Discogs collection is private. On discogs.com open Settings, Developers, and choose Generate new token; then paste it here. It lets the skin read your collection and wantlist, so keep it to yourself.',
+				(x, y) => {
+					let w = this.button(gr, 'dg:token', has ? 'Replace…' : 'Paste token…', x, y, () => {
+						let s;
+						try { s = utils.InputBox(window.ID, 'Paste your Discogs personal access token (discogs.com, Settings, Developers):', MOR.name, '', true); } catch (e) { return; }
+						if (!String(s || '').trim()) return;
+						if (!C.setToken(s)) { fb.ShowPopupMessage('That does not look like a Discogs access token: it should be letters and numbers only, about 40 of them.', MOR.name); return; }
+						this.app.repaint();
+					}, { primary: !has });
+					if (has) w += gu(1) + this.button(gr, 'dg:untoken', 'Remove', x - w - gu(1), y, () => { C.setToken(''); this.app.repaint(); });
+					else w += gu(1) + this.button(gr, 'dg:gettoken', 'Make a token  \u2197', x - w - gu(1), y, () => utils.Run('https://www.discogs.com/settings/developers'), { tip: 'discogs.com/settings/developers' });
+					return gu(3.5);
+				});
+		}
 		comp('foo_discogger', 'foo_discogger', 'It writes the Discogs tags this skin reads: label, catalogue number, credits, notes, release dates. Right-click any album in the skin and choose Tag with Discogs.',
 			'The skin reads the Discogs tags it writes; without it, releases show only their ordinary tags.');
 		if (Discogger.installed()) {
@@ -313,13 +331,13 @@ class SettingsScreen {
 			const text = !ck ? 'Checking your library…' : ck.error ? 'The check did not work this time; see the log.' : !ck.albums ? 'No albums in the Media Library yet.'
 				: `${n(ck.albums, 'album', 'albums')} in your library: ${ck.full.toLocaleString()} with every field the skin reads` + (ck.thin.length ? `, ${ck.thin.length.toLocaleString()} tagged with fewer fields (before the skin's setup)` : '') + (ck.off.length ? `, ${ck.off.length.toLocaleString()} not on Discogs yet` : '') + '.'
 				+ (ck.thin.length || ck.off.length ? ' Each button makes a playlist of those albums: select them there, right-click and choose Tag with Discogs.' : '');
-			// your collection and wantlist, saved by foo_discogger
+			// your collection and wantlist, read from Discogs with your username
 			const C = DiscogsCollection, cd = C.data, cs = C.status;
 			const fail = cs && !cs.ok ? ` The last update did not work: ${cs.error || 'no reason given'}` : '';
-			const ctext = C.syncing ? 'Updating from Discogs…'
+			const ctext = C.syncing ? `Reading from Discogs… ${C.progress || ''}`
 				: cd ? `${cd.owned.size.toLocaleString()} releases in your collection and ${cd.wanted.size.toLocaleString()} on your wantlist (Discogs user ${cd.user}), saved ${C.ago(cd.updated)}.${fail} They show as marks in Playlist headers, in Details and on Home.`
-				: `Not saved yet.${fail} Update asks foo_discogger to save them from your Discogs account; sign in there first (Open preferences above, then OAuth).`;
-			this.row(gr, 'Collection and wantlist', ctext, (x, y) => (this.button(gr, 'dg:sync', C.syncing ? 'Updating…' : 'Update now', x, y, () => { if (!C.syncing) C.sync(false); this.app.repaint(); }, { primary: !cd, tip: 'foo_discogger saves your collection and wantlist; this takes a few seconds per thousand releases' }), gu(3.5)));
+				: `Not saved yet.${fail} Update reads them from Discogs with your username above: enough when your collection is public; a private one also needs the access token.`;
+			this.row(gr, 'Collection and wantlist', ctext, (x, y) => (this.button(gr, 'dg:sync', C.syncing ? 'Updating…' : 'Update now', x, y, () => { if (!C.syncing) C.sync(false); this.app.repaint(); }, { primary: !cd, tip: 'Reads your collection and wantlist from Discogs: about 25 seconds per thousand releases' }), gu(3.5)));
 			this.row(gr, 'Update once a day', 'Quietly, about 20 seconds after foobar2000 starts, when the last update is older than a day.',
 				(x, y) => this.toggle(gr, 'dg:daily', x, y, Settings.get('discogs.collectionDaily'), v => Settings.set('discogs.collectionDaily', v)));
 			if (cd && cd.folders.size > 1) {
