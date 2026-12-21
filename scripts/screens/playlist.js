@@ -432,9 +432,8 @@ class PlaylistScreen {
 	paintTrack(gr, row, x, y, w, h, hot, cols) {
 		const c = Theme.c, f = Theme.f, i = row.i, t = this.tracks[i];
 		const sel = plman.IsPlaylistItemSelected(this.pl, i), isPlaying = i === this.playing;
-		if (isPlaying) roundRect(gr, x, y, w, h, px(6), c.accentSoft);
-		else if (sel) roundRect(gr, x, y, w, h, px(6), c.raised);
-		else if (hot) roundRect(gr, x, y, w, h, px(6), c.hover);
+		// the highlight stops just short of the row, so neighbours stay apart
+		if (isPlaying || sel || hot) roundRect(gr, x, y + px(2), w, h - 2 * px(2), px(6), isPlaying ? c.accentSoft : sel ? c.raised : c.hover);
 		if (isPlaying) roundRect(gr, x, y + px(8), px(3), h - px(16), px(2), c.accent);
 		const txt = isPlaying || sel || hot ? TXT : (g, ...r) => txtOn(g, c.bg, ...r); // plain background: copied from a picture
 		let cx = x + gu(1);
