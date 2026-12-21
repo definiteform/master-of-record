@@ -84,28 +84,26 @@ function scaledCover(img, size) {
 
 // A memory cache of scaled images, capped by total pixel size (not item count),
 // so it can never grow without limit.
-// Small cover thumbnails kept on disk, so screens can show covers the moment
-// the skin starts, before foobar2000 has finished loading the library.
-// Fresh art is still fetched in the background and the thumbnail replaced.
+// Small cover thumbnails kept on disk (JPEG), so screens can show covers the
+// moment the skin starts, before foobar2000 has finished loading the library.
+// A thumbnail stays until its album's tags change (Covers.forget), or until the
+// cache is cleared in Settings; the folder is kept under MAX_FILES.
 const CoverDisk = {
 	dir: MOR.dataDir + 'covers\\',
-	MAX_FILES: 4000,
+	MAX_FILES: 40000,
 	init() {
 		if (this.ready) return;
 		this.ready = true;
-		if (!utils.IsDirectory(this.dir)) { utils.CreateFolder(this.dir); return; }
-		try { // keep the folder bounded: start over if it grows past the cap
-			const n = utils.Glob(this.dir + '*.png').length;
-			if (n > this.MAX_FILES) { utils.RemovePath(this.dir); utils.CreateFolder(this.dir); log(`cover cache: ${n} thumbnails, cleared`); }
-		} catch (e) {}
+		if (!utils.IsDirectory(this.dir)) utils.CreateFolder(this.dir);
 	},
-	file(key, size) {
+	hash(key) {
 		let h = 0x811c9dc5; // FNV-1a hash of the album key
 		for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-		return this.dir + h.toString(16).padStart(8, '0') + '_' + size + '.png';
+		return h.toString(16).padStart(8, '0');
 	},
-	// Read at once: these are small files, and background loading waits
-	// behind foobar2000's own start-up work.
+	file(key, size) { return this.dir + this.hash(key) + '_' + size + '.jpg'; },
+	// Read at once: small files (Home's few covers at start, before the background
+	// loader is going). Screens with many covers use Covers.get instead.
 	loadNow(key, size) {
 		this.init();
 		const p = this.file(key, size);
@@ -114,7 +112,113 @@ const CoverDisk = {
 	},
 	save(key, size, img) {
 		this.init();
-		if (img) try { img.SaveAs(this.file(key, size), 'image/png'); } catch (e) {}
+		if (img) try { img.SaveAs(this.file(key, size), 'image/jpeg'); } catch (e) {}
+	},
+};
+
+// Runs in the cover Worker (its source is sent as text, so it must be
+// self-contained). A request: the thumbnail file on disk, else the art from the
+// music file, cropped to a square and shrunk here, off the panel's thread, and
+// saved as the thumbnail. Newest requests first (what you scrolled to); requests
+// for covers no longer on screen are dropped.
+function coverWorkerMain() {
+	const queue = [];
+	let active = 0;
+	const square = (img, size) => {
+		const w = img.Width, h = img.Height, s = Math.min(w, h);
+		const sq = w === h ? img : img.Clone(Math.floor((w - s) / 2), Math.floor((h - s) / 2), s, s);
+		return s === size ? sq : sq.Resize(size, size, 7);
+	};
+	const one = async m => {
+		let img = null, src = 'none';
+		if (m.file) { try { if (utils.IsFile(m.file)) { img = gdi.Image(m.file); src = 'disk'; } } catch (e) { img = null; } }
+		if (!img && m.handle) {
+			try {
+				const r = await utils.GetAlbumArtAsyncV2(0, m.handle, 0, false, false, false);
+				if (r && r.image) { img = square(r.image, m.size); src = 'music'; if (m.file) try { img.SaveAs(m.file, 'image/jpeg'); } catch (e) {} }
+			} catch (e) { img = null; }
+		}
+		if (img) postMessage({ t: 'cover', id: m.id, src, image: img }, [img]);
+		else postMessage({ t: 'cover', id: m.id, src, image: null });
+	};
+	const pump = () => {
+		while (active < 6 && queue.length) {
+			const m = queue.pop();
+			active++;
+			one(m).then(() => { active--; pump(); }, () => { active--; pump(); });
+		}
+	};
+	const tidy = (dir, max) => {
+		let removed = 0, n = 0;
+		try { for (const f of utils.Glob(dir + '*.png')) { utils.RemovePath(f); removed++; } } catch (e) {}
+		try {
+			n = utils.Glob(dir + '*.jpg').length;
+			if (n > max) { utils.RemovePath(dir); utils.CreateFolder(dir); }
+		} catch (e) {}
+		postMessage({ t: 'tidy', removed, n, cleared: n > max });
+	};
+	onmessage = e => {
+		const m = e.data;
+		if (m.t === 'get') { queue.push(m); pump(); }
+		else if (m.t === 'keep') {
+			const keep = new Set(m.ids);
+			for (let i = queue.length - 1; i >= 0; i--) if (queue[i].id.startsWith(m.prefix) && !keep.has(queue[i].id)) { postMessage({ t: 'cover', id: queue[i].id, src: 'dropped', image: null }); queue.splice(i, 1); }
+		}
+		else if (m.t === 'forget') { for (const h of m.hashes) try { for (const f of utils.Glob(m.dir + h + '_*.jpg')) utils.RemovePath(f); } catch (e) {} }
+		else if (m.t === 'tidy') tidy(m.dir, m.max);
+	};
+}
+
+// The panel side of the cover Worker. get() calls back with (image or null, source):
+// source 'disk' or 'music'; 'none' = no art; 'dropped' = no longer wanted, ask again later.
+// Without Worker support it reads on the panel's thread, as before.
+const Covers = {
+	worker: undefined, waiting: new Map(), listeners: new Set(),
+	start() {
+		if (this.worker !== undefined) return this.worker;
+		this.worker = null;
+		try {
+			if (typeof Worker === 'undefined') throw new Error('no Worker');
+			const w = new Worker('(' + coverWorkerMain.toString() + ')();', 'mor-covers');
+			w.onmessage = e => {
+				const m = e.data;
+				if (m.t === 'tidy') { if (m.removed || m.cleared) log(`cover cache: ${m.removed} old thumbnails removed${m.cleared ? `, ${m.n} over the limit, cleared` : ''}`); return; }
+				const cb = this.waiting.get(m.id);
+				this.waiting.delete(m.id);
+				if (cb) try { cb(m.image || null, m.src); } catch (err) { log('cover:', err.message); }
+			};
+			w.onerror = ev => log('cover worker:', ev && ev.message);
+			this.worker = w;
+			CoverDisk.init();
+			window.SetTimeout(() => w.postMessage({ t: 'tidy', dir: CoverDisk.dir, max: CoverDisk.MAX_FILES }), 20000);
+		} catch (e) { log('cover worker unavailable, covers load on the panel thread:', e.message); }
+		return this.worker;
+	},
+	get(id, key, size, handle, cb) {
+		const w = this.start();
+		if (w) {
+			this.waiting.set(id, cb);
+			try { w.postMessage({ t: 'get', id, file: CoverDisk.file(key, size), size, handle: handle || null }); return; }
+			catch (e) { this.waiting.delete(id); log('cover request failed:', e.message); }
+		}
+		// fallback: the old way, on this thread
+		const disk = CoverDisk.loadNow(key, size);
+		if (disk || !handle) { cb(disk, disk ? 'disk' : 'none'); return; }
+		utils.GetAlbumArtAsyncV2(window.ID, handle, 0, false).then(res => {
+			const thumb = res && res.image ? makeThumb(res.image, size) : null;
+			if (thumb) CoverDisk.save(key, size, thumb);
+			cb(thumb, thumb ? 'music' : 'none');
+		}, () => cb(null, 'none'));
+	},
+	// of the requests whose id starts with prefix, only these still matter (the covers on screen)
+	keep(prefix, ids) { if (this.worker) this.worker.postMessage({ t: 'keep', prefix, ids }); },
+	// tags of these tracks changed: their albums' thumbnails are made again
+	forget(handles) {
+		if (!handles || !handles.Count || handles.Count > 2000) return;
+		let keys = [];
+		try { keys = [...new Set(fb.TitleFormat('[%album artist%]$char(2)[%album%]$char(2)[%discogs_release_id%]').EvalWithMetadbs(handles))]; } catch (e) { return; }
+		if (this.start()) this.worker.postMessage({ t: 'forget', dir: CoverDisk.dir, hashes: keys.map(k => CoverDisk.hash(k)) });
+		for (const l of this.listeners) try { l(keys); } catch (e) {}
 	},
 };
 

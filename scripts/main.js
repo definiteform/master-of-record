@@ -160,6 +160,13 @@ const App = {
 		this.readyMs = Date.now() - t0;
 		log(`ready in ${this.readyMs} ms (screen ${window.DPI || 96} dpi, ${this.title.visible() ? 'skin title bar' : 'foobar2000 title bar'})`);
 		setTimeout(() => { try { LibraryMove.announce(); } catch (e) { log('move: ' + e.message); } }, 1500);
+		// the names list: the saved one at once; read again in the background once the library is ready
+		Names.init();
+		const namesWait = window.SetInterval(() => {
+			if (!fb.IsLibraryInitialised || !fb.IsLibraryInitialised()) return;
+			window.ClearInterval(namesWait);
+			window.SetTimeout(() => { if (Date.now() - (Names.builtAt || 0) > 15000) Names.buildAsync(); }, Names.reg ? 5000 : 0); // unless a library change just did
+		}, 250);
 	},
 
 	get screen() { return this.screens[this.screenId]; },
@@ -383,10 +390,22 @@ function on_playlist_items_reordered() { plChanged(); }
 function on_playlist_items_selection_change() { if (App.screenId === 'playlist') App.repaint(); }
 function on_item_focus_change() { if (App.screens.playlist) App.screens.playlist.focusChanged(); if (App.screens.details) App.screens.details.focusChanged(); if (App.screens.biography) App.screens.biography.focusChanged(); if (App.screens.lyrics) App.screens.lyrics.focusChanged(); }
 
-function libChanged() { DiscogsCollection.libraryChanged(); Names.libraryChanged(); LovedLabels.libraryChanged(); if (App.screens.home) App.screens.home.libraryChanged(); if (App.screens.library) App.screens.library.libraryChanged(); if (App.screens.biography) App.screens.biography.libraryChanged(); }
+// The library changed. A play count changing (the most common case: every song
+// played) leaves the tags alone, so the expensive re-reads are skipped then;
+// only Home, which shows plays, reads again (in the background).
+function libChanged(handles) {
+	const lib = App.screens.library;
+	let tags = true;
+	try { tags = !handles || (lib && lib.handles ? lib.tagsChanged(handles) : Names.reg ? Names.newNames(handles) : true); } catch (e) { tags = true; }
+	if (tags) { DiscogsCollection.libraryChanged(); Names.libraryChanged(handles); LovedLabels.libraryChanged(); }
+	if (App.screens.home) App.screens.home.libraryChanged();
+	if (lib) lib.libraryChanged(handles, tags);
+	if (tags && App.screens.biography) App.screens.biography.libraryChanged();
+	if (tags) Covers.forget(handles);
+}
 function on_library_items_added() { libChanged(); }
 function on_library_items_removed() { libChanged(); }
-function on_library_items_changed() { libChanged(); }
+function on_library_items_changed(handles) { libChanged(handles); }
 function on_item_played() { libChanged(); }
 // tags rewritten (foo_discogger, the tag editor): the playlist re-reads its rows,
 // once the burst of changes is over; files outside the Media Library included

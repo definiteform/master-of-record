@@ -57,6 +57,7 @@ class HomeScreen {
 		this.app = app; this.rect = null; this.scroll = 0; this.contentH = 0; this.sb = new SkinScroll();
 		this.data = Db.getCache('home'); this.handles = null; this.loading = false; this.stale = true;
 		this.covers = new ImageCache(16); this.hot = null; this.hits = [];
+		Covers.listeners.add(keys => { let any = false; for (const k of keys) if (this.covers.get(k) !== undefined) { this.covers.drop(k); any = true; } if (any) this.loadCovers(); });
 		this.refreshSoon = debounce(() => this.refresh(), 2500);
 		this.loadDiskCovers();
 		// the first read happens as soon as the library is ready, not after a pause
@@ -117,20 +118,18 @@ class HomeScreen {
 		// the extra Jump back in lists only when chosen (they load when you pick one)
 		const extra = ['added', 'unplayed', 'rediscover', 'random'], chosen = Settings.get('home.jumpShow');
 		for (const s of HOME_SECTIONS) if (!extra.includes(s) || s === chosen) (this.data[s] || []).forEach((a, i) => jobs.push([a.key, this.handleFor(s, i)]));
-		const size = gu(20), fresh = this.freshCovers || (this.freshCovers = new Set());
-		const one = async ([key, h]) => {
-			if (!h || fresh.has(key)) return;
-			fresh.add(key);
-			let thumb = null;
-			try {
-				const res = await utils.GetAlbumArtAsyncV2(window.ID, h, 0, false);
-				thumb = res && res.image ? makeThumb(res.image, size) : null;
-			} catch (e) {}
-			this.covers.set(key, thumb);
-			if (thumb) CoverDisk.save(key, size, thumb);
-			this.app.repaintRect(this.rect);
-		};
-		for (let i = 0; i < jobs.length; i += 4) await Promise.all(jobs.slice(i, i + 4).map(one));
+		// covers already shown (from the disk thumbnails at start) are kept; the rest are
+		// read and shrunk in the background (ui/draw.js, Covers), so scrolling stays smooth
+		const size = gu(20), asked = this.askedCovers || (this.askedCovers = new Set());
+		for (const [key, h] of jobs) {
+			if (!h || asked.has(key) || this.covers.get(key)) continue;
+			asked.add(key);
+			Covers.get('home|' + key, key, size, h, (img, src) => {
+				if (src === 'dropped') { asked.delete(key); return; }
+				this.covers.set(key, img);
+				if (img && !this.coverTimer) this.coverTimer = window.SetTimeout(() => { this.coverTimer = 0; this.app.repaintRect(this.rect); }, 60);
+			});
+		}
 	}
 
 	clamp() { if (this.rect) this.scroll = Math.max(0, Math.min(this.scroll, this.contentH - this.rect.h)); }

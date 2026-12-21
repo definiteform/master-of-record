@@ -120,7 +120,7 @@ function clearCoverCache() {
 	CoverFit.map = new WeakMap();
 	for (const s of Object.values(App.screens)) { if (s && s.fresh && s.fresh.clear) s.fresh.clear(); if (s && s.pending && s.pending.clear) s.pending.clear(); }
 	let n = 0;
-	try { if (utils.IsDirectory(CoverDisk.dir)) { n = utils.Glob(CoverDisk.dir + '*.png').length; utils.RemovePath(CoverDisk.dir); } } catch (e) { log('cover cache: could not remove all:', e.message); }
+	try { if (utils.IsDirectory(CoverDisk.dir)) { n = utils.Glob(CoverDisk.dir + '*.*').length; utils.RemovePath(CoverDisk.dir); } } catch (e) { log('cover cache: could not remove all:', e.message); }
 	try { utils.CreateFolder(CoverDisk.dir); } catch (e) { /* exists */ }
 	log(`cover cache: cleared (${n} thumbnails); making them again`);
 	if (App.np && App.np.refresh) App.np.refresh();

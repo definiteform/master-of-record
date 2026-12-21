@@ -7,65 +7,139 @@
 //     the same label ID are one label);
 //   - different IDs: different artists or labels that share a name, so kept
 //     apart, each with a short hint after the name (its country, years or ID).
-// The registry is one pass over the library, made when first needed and again
-// after the library changes.
+// The registry is one pass over the library. It is read in a background Worker
+// (no freeze), kept in the skin database so the next start has it at once, and
+// read again only when changed tracks bring a name or an ID it doesn't know yet
+// (a play count changing doesn't).
+
+const NAMES_TF = () => '$meta_sep(discogs_label,$char(3))$char(1)$meta_sep(discogs_label_id,$char(3))$char(1)%album artist%$char(1)%discogs_artist_id%$char(1)%discogs_country%$char(1)' + TAG.YEAR;
+
+// Runs in a Worker (Worker.RunAsync), so it must be self-contained: the pattern
+// and the name-number rule come in as text. Returns the registry as plain arrays.
+function namesJob(tf, numSrc, numFlags) {
+	const t0 = Date.now(), NUM = new RegExp(numSrc, numFlags);
+	const strip = s => (s ? String(s).replace(NUM, '') : s);
+	const ids = s => String(s || '').split(/\u0003|[,;]\s*|\s+/).map(v => v.trim()).filter(v => /^\d+$/.test(v));
+	const split = s => (s ? [...new Set(String(s).split(/\u0003|\r?\n|,\s+/).map(v => v.trim()).filter(Boolean))] : []);
+	const reg = { label: new Map(), artist: new Map() };
+	const rows = fb.TitleFormat(tf).EvalWithMetadbs(fb.GetLibraryItems());
+	const t1 = Date.now();
+	const add = (kind, raw, id, country, year, other) => {
+		raw = String(raw || '').trim();
+		if (!raw || raw === '?') return;
+		const name = strip(raw), base = name.toLowerCase();
+		let e = reg[kind].get(base);
+		if (!e) reg[kind].set(base, (e = { forms: new Map(), byId: new Map(), rawId: new Map(), raws: new Map() }));
+		e.forms.set(name, (e.forms.get(name) || 0) + 1);
+		e.raws.set(raw, id || e.raws.get(raw) || '');
+		if (!id) return;
+		let x = e.byId.get(id);
+		if (!x) e.byId.set(id, (x = { countries: new Map(), others: new Map(), min: 9999, max: 0 }));
+		if (country && country !== '?') x.countries.set(country, (x.countries.get(country) || 0) + 1);
+		if (other && other !== '?') { other = strip(other); x.others.set(other, (x.others.get(other) || 0) + 1); }
+		const y = parseInt(year, 10);
+		if (y > 1000) { x.min = Math.min(x.min, y); x.max = Math.max(x.max, y); }
+		if (!e.rawId.has(raw)) e.rawId.set(raw, id);
+	};
+	for (const row of rows) {
+		const v = row.split('\u0001');
+		const labels = v[0] && v[0] !== '?' ? v[0].split('\u0003').flatMap(split) : [], lids = ids(v[1]);
+		labels.forEach((l, i) => add('label', l, labels.length === lids.length ? lids[i] : labels.length === 1 ? lids[0] : '', v[4], v[5], v[2]));
+		add('artist', v[2], ids(v[3])[0] || '', v[4], v[5], labels[0]);
+	}
+	const out = {};
+	for (const k of ['label', 'artist']) out[k] = [...reg[k]].map(([base, e]) => [base, [...e.forms], [...e.byId].map(([id, x]) => [id, [...x.countries], [...x.others], x.min, x.max]), [...e.rawId], [...e.raws]]);
+	return { reg: out, evalMs: t1 - t0, totalMs: Date.now() - t0 };
+}
 
 const Names = {
 	reg: null,
 
+	// plain arrays (from the Worker or the skin database) back into Maps
+	revive(o) {
+		const reg = { label: new Map(), artist: new Map() };
+		for (const k of ['label', 'artist']) for (const [base, forms, byId, rawId, raws] of o[k] || []) {
+			reg[k].set(base, { forms: new Map(forms), byId: new Map(byId.map(([id, c, ot, min, max]) => [id, { countries: new Map(c), others: new Map(ot), min, max }])), rawId: new Map(rawId), raws: new Map(raws) });
+		}
+		return reg;
+	},
+	// the registry kept from last time, so nothing waits for the library at start
+	init() {
+		if (this.reg || this.triedCache) return;
+		this.triedCache = true;
+		try { const c = Db.getCache('names'); if (c && c.label) { this.reg = this.revive(c); this.sig = this.sigOf(this.reg); this.fromCache = true; } } catch (e) { log('names: could not read the saved list:', e.message); }
+	},
+
 	// the name without Discogs' number
 	strip(s) { return s ? String(s).replace(NAME_NUM, '') : s; },
 
-	// after the library changes, read the names again a little later; when that
-	// changes how a name shows, onChange lets the screens redraw
-	libraryChanged() {
-		this.reg = null;
+	// after the library changes, read the names again a little later, in the
+	// background, and only when the changed tracks bring a name or ID not seen yet
+	// (handles: the changed tracks; none = anything may have changed); the old list
+	// stays in use meanwhile. When names show differently, onChange redraws.
+	libraryChanged(handles) {
+		if (this.reg && handles && !this.newNames(handles)) return;
 		if (this.timer) window.ClearTimeout(this.timer);
-		this.timer = window.SetTimeout(() => { this.timer = 0; if (!this.reg) this.build(); }, 2000);
+		this.timer = window.SetTimeout(() => { this.timer = 0; this.buildAsync(); }, 2000);
+	},
+	// do these tracks carry a label or artist (with its ID) the list hasn't got?
+	newNames(handles) {
+		if (!handles || handles.Count > 5000) return true;
+		let rows;
+		try { rows = fb.TitleFormat(NAMES_TF()).EvalWithMetadbs(handles); } catch (e) { return true; }
+		const known = (kind, raw, id) => {
+			raw = String(raw || '').trim();
+			if (!raw || raw === '?') return true;
+			const e = this.reg[kind].get(this.strip(raw).toLowerCase());
+			return !!e && e.raws.has(raw) && (!id || e.byId.has(id));
+		};
+		for (const row of rows) {
+			const v = row.split('\u0001');
+			const labels = v[0] && v[0] !== '?' ? v[0].split('\u0003').flatMap(splitLabels) : [], lids = this.ids(v[1]);
+			if (!labels.every((l, i) => known('label', l, labels.length === lids.length ? lids[i] : labels.length === 1 ? lids[0] : ''))) return true;
+			if (!known('artist', v[2], this.ids(v[3])[0] || '')) return true;
+		}
+		return false;
+	},
+	buildAsync() {
+		if (this.building) { this.again = true; return; }
+		this.builtAt = Date.now();
+		if (typeof Worker === 'undefined' || !Worker.RunAsync) { this.build(); return; }
+		this.building = true;
+		Worker.RunAsync(namesJob, NAMES_TF(), NAME_NUM.source, NAME_NUM.flags).then(res => {
+			this.building = false;
+			this.use(this.revive(res.reg), `in ${res.totalMs} ms, in the background`);
+			try { Db.setCache('names', res.reg); } catch (e) {}
+			if (this.again) { this.again = false; this.buildAsync(); }
+		}, e => { this.building = false; log('names: background read failed, reading here:', e && e.message); this.build(); });
+	},
+	sigOf(reg) {
+		let sig = '';
+		for (const k of ['label', 'artist']) for (const [base, e] of reg[k]) if (e.byId.size > 1) sig += k + base + [...e.byId.keys()].map(id => id + this.hint(e, id)).join() + '|';
+		return sig;
+	},
+	use(reg, how) {
+		this.reg = reg;
+		const sig = this.sigOf(reg), apart = sig ? sig.split('|').length - 1 : 0;
+		if (this.sig !== undefined && sig !== this.sig && this.onChange) window.SetTimeout(() => this.onChange(), 0);
+		this.sig = sig;
+		log(`names: ${reg.label.size} labels, ${reg.artist.size} artists, ${apart} names shared by different Discogs entries, ${how}`);
 	},
 	onChange: null,
 
 	ids(s) { return String(s || '').split(/\u0003|[,;]\s*|\s+/).map(v => v.trim()).filter(v => /^\d+$/.test(v)); },
 
+	// read here and now (only when there is no Worker, or no list at all yet)
 	build() {
-		const t0 = Date.now(), reg = { label: new Map(), artist: new Map() };
-		let rows = [];
 		try {
-			rows = fb.TitleFormat('$meta_sep(discogs_label,$char(3))$char(1)$meta_sep(discogs_label_id,$char(3))$char(1)%album artist%$char(1)%discogs_artist_id%$char(1)%discogs_country%$char(1)' + TAG.YEAR)
-				.EvalWithMetadbs(fb.GetLibraryItems());
-		} catch (e) { log('names: could not read the library:', e.message); }
-		const add = (kind, raw, id, country, year, other) => {
-			raw = String(raw || '').trim();
-			if (!raw || raw === '?') return;
-			const name = this.strip(raw), base = name.toLowerCase();
-			let e = reg[kind].get(base);
-			if (!e) reg[kind].set(base, (e = { forms: new Map(), byId: new Map(), rawId: new Map(), raws: new Map() }));
-			e.forms.set(name, (e.forms.get(name) || 0) + 1);
-			e.raws.set(raw, id || e.raws.get(raw) || '');
-			if (!id) return;
-			let x = e.byId.get(id);
-			if (!x) e.byId.set(id, (x = { countries: new Map(), others: new Map(), min: 9999, max: 0 }));
-			if (country && country !== '?') x.countries.set(country, (x.countries.get(country) || 0) + 1);
-			if (other && other !== '?') { other = this.strip(other); x.others.set(other, (x.others.get(other) || 0) + 1); }
-			const y = parseInt(year, 10);
-			if (y > 1000) { x.min = Math.min(x.min, y); x.max = Math.max(x.max, y); }
-			if (!e.rawId.has(raw)) e.rawId.set(raw, id);
-		};
-		for (const row of rows) {
-			const v = row.split('\u0001');
-			const labels = v[0] && v[0] !== '?' ? v[0].split('\u0003').flatMap(splitLabels) : [], lids = this.ids(v[1]);
-			labels.forEach((l, i) => add('label', l, labels.length === lids.length ? lids[i] : labels.length === 1 ? lids[0] : '', v[4], v[5], v[2]));
-			add('artist', v[2], this.ids(v[3])[0] || '', v[4], v[5], labels[0]);
-		}
-		this.reg = reg;
-		let apart = 0, sig = '';
-		for (const k of ['label', 'artist']) for (const [base, e] of reg[k]) if (e.byId.size > 1) { apart++; sig += k + base + [...e.byId.keys()].map(id => id + this.hint(e, id)).join() + '|'; }
-		if (this.sig !== undefined && sig !== this.sig && this.onChange) window.SetTimeout(() => this.onChange(), 0);
-		this.sig = sig;
-		log(`names: ${reg.label.size} labels, ${reg.artist.size} artists, ${apart} names shared by different Discogs entries, in ${Date.now() - t0} ms`);
+			const res = namesJob(NAMES_TF(), NAME_NUM.source, NAME_NUM.flags);
+			this.use(this.revive(res.reg), `in ${res.totalMs} ms`);
+			try { Db.setCache('names', res.reg); } catch (e) {}
+		} catch (e) { log('names: could not read the library:', e.message); if (!this.reg) this.reg = { label: new Map(), artist: new Map() }; }
 	},
 
 	entry(kind, raw) {
+		if (!this.reg) this.init();
 		if (!this.reg) this.build();
 		return this.reg[kind].get(this.strip(String(raw || '').trim()).toLowerCase()) || null;
 	},
@@ -86,17 +160,35 @@ const Names = {
 	},
 
 	// what tells this one apart: its country, else a name it goes with (an
-	// artist on the label, the artist's label), else its years, else its ID
+	// artist on the label, the artist's label), else its years, else its ID.
+	// Worked out once per entry and kept: a name like "Not On Label" can have
+	// hundreds of Discogs IDs, and comparing each with all the others every time
+	// took seconds.
 	hint(e, id) {
-		const top = (x, k = 'countries') => [...x[k].entries()].sort((a, b) => b[1] - a[1]).map(c => c[0])[0] || '';
-		const mine = e.byId.get(id), others = [...e.byId.entries()].filter(([k]) => k !== id).map(([, x]) => x);
-		const c = top(mine);
-		if (c && others.every(o => top(o) !== c)) return c;
-		const w = top(mine, 'others');
-		if (w && others.every(o => !o.others.has(w))) return w;
-		const yrs = mine.min <= mine.max ? (mine.min === mine.max ? String(mine.min) : `${mine.min}\u2013${mine.max}`) : '';
-		if (yrs && others.every(o => !(o.min <= mine.max && mine.min <= o.max))) return yrs;
-		return 'Discogs ' + id;
+		if (!e.hints) e.hints = new Map();
+		let h = e.hints.get(id);
+		if (h !== undefined) return h;
+		if (!e.tops) {
+			const top = m => { let best = '', n = -1; for (const [k, c] of m) if (c > n) { best = k; n = c; } return best; };
+			e.tops = new Map(); e.topCount = new Map(); e.withOther = new Map();
+			for (const [i, x] of e.byId) {
+				const c = top(x.countries);
+				e.tops.set(i, { c, w: top(x.others) });
+				if (c) e.topCount.set(c, (e.topCount.get(c) || 0) + 1);
+				for (const o of x.others.keys()) e.withOther.set(o, (e.withOther.get(o) || 0) + 1);
+			}
+		}
+		const mine = e.byId.get(id), t = e.tops.get(id) || { c: '', w: '' };
+		if (t.c && e.topCount.get(t.c) === 1) h = t.c;
+		else if (t.w && e.withOther.get(t.w) === 1) h = t.w;
+		else {
+			const yrs = mine && mine.min <= mine.max ? (mine.min === mine.max ? String(mine.min) : `${mine.min}\u2013${mine.max}`) : '';
+			let apart = !!yrs;
+			if (apart) for (const [i, o] of e.byId) if (i !== id && o.min <= mine.max && mine.min <= o.max) { apart = false; break; }
+			h = apart ? yrs : 'Discogs ' + id;
+		}
+		e.hints.set(id, h);
+		return h;
 	},
 
 	// the name as shown; also a key: the same for merged names, different for

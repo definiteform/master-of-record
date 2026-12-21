@@ -81,7 +81,8 @@ class LibraryScreen {
 		this.picked = new Set(); this.sel = ''; this.anchor = -1;
 		this.scroll = 0; this.fScroll = 0; this.contentH = 0; this.fContentH = 0;
 		this.hits = []; this.hot = ''; this.drag = null; this.geo = null;
-		this.covers = new ImageCache(48); this.pending = new Set(); this.fresh = new Set(); this.queue = []; this.active = 0; this.visible = new Set();
+		this.covers = new ImageCache(48); this.pending = new Set(); this.noHandle = new Set(); this.visible = new Set();
+		Covers.listeners.add(keys => { for (const k of keys) for (const c of [...this.covers.map.keys()]) if (c.startsWith(k + '|')) this.covers.drop(c); this.app.repaintRect(this.listR); });
 		this.refreshSoon = debounce(() => this.refresh(), 2500);
 
 		const cached = Db.getCache('library');
@@ -118,7 +119,8 @@ class LibraryScreen {
 		this.clamp();
 	}
 
-	onShow() { if (this.stale && !this.loading && this.handles) this.refresh(); }
+	// play counts changed while away: read again on opening, at most every ten minutes
+	onShow() { if ((this.stale || (this.playsStale && Date.now() - (this.lastRead || 0) > 600000)) && !this.loading && this.handles) this.refresh(); }
 
 	// ------------------------------------------------------------ data
 	refresh() {
@@ -126,8 +128,9 @@ class LibraryScreen {
 		if (!fb.IsLibraryInitialised || !fb.IsLibraryInitialised()) { this.stale = true; return; }
 		this.loading = true; this.stale = false;
 		const params = { year: TAG.YEAR, dateSort: TAG.DATE_SORT, playCount: Settings.get('stats.playCount') };
+		params.fmt = this.fmt = libraryIndexFormat(params);
 		const done = res => {
-			this.loading = false;
+			this.loading = false; this.playsStale = false; this.lastRead = Date.now();
 			this.tracks = res.tracks;
 			Db.setCache('library', { albums: res.albums, tracks: res.tracks });
 			this.setAlbums(res.albums, res.handles);
@@ -159,6 +162,7 @@ class LibraryScreen {
 		}
 		this.albums = list;
 		this.handles = handles;
+		if (handles) this.noHandle.clear();
 		this.idx = new Map(list.map((a, i) => [a.key, i]));
 		this.recompute();
 	}
@@ -215,42 +219,22 @@ class LibraryScreen {
 		const v = this.covers.get(k);
 		if (v !== undefined) return v;
 		if (this.pending.has(k)) return null;
-		if (this.diskBudget > 0) {
-			this.diskBudget--;
-			const img = CoverDisk.loadNow(a.key, size);
-			if (img) { this.covers.set(k, img); this.want(k, a, size, true); return img; }
-		} else { this.moreCovers = true; return null; }
-		this.want(k, a, size, false);
+		const h = this.handleOf(a);
+		if (!h && this.noHandle.has(k)) return null; // not on disk; waits for the library to load
+		this.pending.add(k);
+		// read and shrunk in the background (ui/draw.js, Covers): scrolling never waits for a cover
+		Covers.get('lib|' + k, a.key, size, h, (img, src) => {
+			this.pending.delete(k);
+			if (src === 'dropped') return;
+			if (img || h) this.covers.set(k, img); else this.noHandle.add(k);
+			if (img) this.coverArrived();
+		});
 		return null;
 	}
-
-	// fetch art from the music files: missing covers first, then quietly
-	// refresh covers that came from the disk cache (once per session)
-	want(k, a, size, refresh) {
-		if (!this.handles || this.pending.has(k) || this.fresh.has(k)) return;
-		this.pending.add(k);
-		this.queue.push({ k, a, size, refresh });
-		this.pump();
-	}
-	pump() {
-		while (this.active < 4 && this.queue.length) {
-			let i = this.queue.findIndex(j => !j.refresh);
-			if (i < 0) i = 0;
-			const job = this.queue.splice(i, 1)[0];
-			if (!this.visible.has(job.k)) { this.pending.delete(job.k); continue; }
-			const h = this.handleOf(job.a);
-			if (!h) { this.pending.delete(job.k); continue; }
-			this.active++;
-			utils.GetAlbumArtAsyncV2(window.ID, h, 0, false).then(res => {
-				const thumb = res && res.image ? makeThumb(res.image, job.size) : null;
-				if (thumb || !job.refresh) this.covers.set(job.k, thumb);
-				if (thumb) CoverDisk.save(job.a.key, job.size, thumb);
-			}, () => { if (!job.refresh) this.covers.set(job.k, null); }).then(() => {
-				this.active--; this.pending.delete(job.k); this.fresh.add(job.k);
-				this.app.repaintRect(this.listR);
-				this.pump();
-			});
-		}
+	// covers arrive one by one: repaint for them at most every 60 ms
+	coverArrived() {
+		if (this.coverTimer) return;
+		this.coverTimer = window.SetTimeout(() => { this.coverTimer = 0; this.app.repaintRect(this.listR); }, 60);
 	}
 
 	// ------------------------------------------------------------ paint
@@ -273,7 +257,7 @@ class LibraryScreen {
 
 	paint(gr) {
 		const c = Theme.c, f = Theme.f, r = this.rect;
-		this.hits = []; this.visible = new Set(); this.diskBudget = 40; this.moreCovers = false;
+		this.hits = []; this.visible = new Set();
 		gr.SetTextRenderingHint(5);
 		this.paintHeader(gr);
 		if (this.sideR) this.paintFacets(gr);
@@ -289,7 +273,7 @@ class LibraryScreen {
 		} else if (this.grid) this.paintGrid(gr); else this.paintList(gr);
 		gr.PopClip();
 		if (this.shown.length) this.paintScrollbar(gr, 'list', this.scrollArea || this.listR, this.scroll, this.contentH);
-		if (this.moreCovers) window.SetTimeout(() => this.app.repaintRect(this.listR), 15);
+		if (this.pending.size) Covers.keep('lib|', [...this.visible].map(k => 'lib|' + k)); // scrolled past: stop fetching those
 	}
 
 	paintHeader(gr) {
@@ -724,8 +708,25 @@ class LibraryScreen {
 		this.changed();
 	}
 
-	libraryChanged() {
+	// handles: the changed tracks; tags: whether any album-level tag changed (else only plays)
+	libraryChanged(handles, tags = true) {
 		if (!this.handles) { if (!this.loading && fb.IsLibraryInitialised && fb.IsLibraryInitialised()) this.refresh(); return; }
+		if (!tags) { this.playsStale = true; return; } // only play counts: no full read while you browse
 		if (this.app.screenId === 'library') this.refreshSoon(); else this.stale = true;
+	}
+
+	// did any of these tracks change an album-level tag? (false = only plays, length or date added)
+	tagsChanged(handles) {
+		if (!handles || handles.Count > 5000 || !this.albums.length || !this.handles) return true;
+		const fmt = this.fmt || (this.fmt = libraryIndexFormat({ year: TAG.YEAR, dateSort: TAG.DATE_SORT, playCount: Settings.get('stats.playCount') }));
+		let rows;
+		try { rows = fb.TitleFormat(fmt).EvalWithMetadbs(handles); } catch (e) { return true; }
+		const val = s => (s === '?' ? '' : s);
+		for (const row of rows) {
+			const v = row.split('\u0001');
+			const i = this.idx.get(val(v[0]) + '\u0002' + val(v[1]) + '\u0002' + val(v[10]));
+			if (i === undefined || this.albums[i].sig !== libraryRowSig(v)) return true;
+		}
+		return false;
 	}
 }

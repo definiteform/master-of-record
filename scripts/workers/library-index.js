@@ -7,11 +7,11 @@
 // It must be self-contained: RunAsync recreates it from source in the Worker,
 // so every title-format pattern it needs is passed in.
 
-function libraryIndexJob(p) {
-	const t0 = Date.now();
-	const lib = fb.GetLibraryItems();
+// The title-format pattern the job reads; also used on the panel to check
+// changed tracks against their album (screens/library.js, tagsChanged).
+function libraryIndexFormat(p) {
 	const multi = f => `$if(%discogs_${f}%,$meta_sep(discogs_${f},$char(3)),$meta_sep(${f},$char(3)))`;
-	const fmt = [
+	return [
 		'%album artist%', '%album%', p.year, p.dateSort,                               // 0-3
 		'$meta_sep(discogs_label,$char(3))', '%discogs_catalog%', '%discogs_format%', // 4-6
 		'%discogs_country%', multi('genre'), multi('style'),                           // 7-9
@@ -19,7 +19,35 @@ function libraryIndexJob(p) {
 		p.playCount, '%length_seconds%', '%added%', '%discogs_label_id%',              // 13-16
 		'%discogs_artist_id%', '%directoryname%',                                      // 17-18
 	].join('$char(1)');
-	const rows = fb.TitleFormat(fmt).EvalWithMetadbs(lib);
+}
+
+// A short fingerprint of a track's album-level tags: everything read except the
+// play count, length and date added. Equal fingerprints = only plays changed.
+function libraryRowSig(v) {
+	let h = 0x811c9dc5;
+	for (let k = 0; k < v.length; k++) {
+		if (k === 13 || k === 14 || k === 15) continue;
+		const s = v[k];
+		for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+		h ^= 1; h = Math.imul(h, 0x01000193) >>> 0;
+	}
+	return h;
+}
+
+function libraryIndexJob(p) {
+	const t0 = Date.now();
+	const lib = fb.GetLibraryItems();
+	const rows = fb.TitleFormat(p.fmt).EvalWithMetadbs(lib);
+	const sigOf = v => {
+		let h = 0x811c9dc5;
+		for (let k = 0; k < v.length; k++) {
+			if (k === 13 || k === 14 || k === 15) continue;
+			const s = v[k];
+			for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+			h ^= 1; h = Math.imul(h, 0x01000193) >>> 0;
+		}
+		return h;
+	};
 	const t1 = Date.now();
 
 	const albums = [], byKey = new Map(), first = [];
@@ -37,7 +65,7 @@ function libraryIndexJob(p) {
 				kind: !fmtText ? '' : f.includes('vinyl') ? 'Vinyl' : f.includes('cd') ? 'CD' : f.includes('cass') ? 'Cassette' : f.includes('file') ? 'File' : 'Other',
 				country: val(v[7]), genres: val(v[8]) ? val(v[8]).split('\u0003') : [], styles: val(v[9]) ? val(v[9]).split('\u0003') : [],
 				mid: val(v[11]), rating: parseFloat(v[12]) || 0, plays: 0, tracks: 0, seconds: 0, added: val(v[15]),
-				labelId: val(v[16]), artistId: val(v[17]),
+				labelId: val(v[16]), artistId: val(v[17]), sig: sigOf(v),
 			};
 			byKey.set(key, a); albums.push(a); first.push(i);
 		}
