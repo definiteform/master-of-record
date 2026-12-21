@@ -92,7 +92,7 @@ class HomeScreen {
 			delete res.handles;
 			this.data = res;
 			Db.setCache('home', res);
-			log(`Home: ${res.totals.tracks} tracks in ${res.timing.totalMs} ms (one batch ${res.timing.evalMs} ms, Discogs record ${res.timing.dbMs} ms)`);
+			log(`Home: ${res.totals.tracks} tracks in ${res.timing.totalMs} ms (in order ${res.timing.sortMs} ms, one batch ${res.timing.evalMs} ms, Discogs record ${res.timing.dbMs} ms)`);
 			this.loadCovers();
 			this.app.repaintRect(this.rect);
 			if (this.stale) this.refreshSoon();

@@ -30,7 +30,7 @@ const Actions = {
 	albumItems(a, h) {
 		let items = null;
 		try {
-			const query = a.rid ? `discogs_release_id IS ${this.q(a.rid)}` : `"album artist" IS ${this.q(a.artist)} AND album IS ${this.q(a.album)}`;
+			const query = /^\d+$/.test(a.rid || '') ? `discogs_release_id IS ${this.q(a.rid)}` : `"album artist" IS ${this.q(a.artist)} AND album IS ${this.q(a.album)}`;
 			items = fb.GetQueryItems(fb.GetLibraryItems(), query);
 		} catch (e) { log('album query failed:', e.message); }
 		if ((!items || !items.Count) && h) { items = fb.CreateHandleList(); items.Add(h); }

@@ -113,7 +113,7 @@ class Palette {
 		if (found && found.Count) {
 			if (found.Count > 20000) this.libNote = `${found.Count.toLocaleString()} matches: type more to narrow it down`;
 			else {
-				const rows = TF_PAL_TRACK.EvalWithMetadbs(found).map(s => s.split('\u0001'));
+				const rows = TF_PAL_TRACK.EvalWithMetadbs(found).map(s => s.split('\u0001').map(v => (v === '?' ? '' : v)));
 				const albums = new Map(), tracks = [];
 				const lw = words.map(w => w.toLowerCase());
 				rows.forEach((r, i) => {

@@ -37,6 +37,7 @@ function libraryRowSig(v) {
 function libraryIndexJob(p) {
 	const t0 = Date.now();
 	const lib = fb.GetLibraryItems();
+	lib.OrderByPath(); // the same first track for each album at every start (see home-stats.js)
 	const rows = fb.TitleFormat(p.fmt).EvalWithMetadbs(lib);
 	const sigOf = v => {
 		let h = 0x811c9dc5;
@@ -70,7 +71,7 @@ function libraryIndexJob(p) {
 			byKey.set(key, a); albums.push(a); first.push(i);
 		}
 		a.plays += parseInt(v[13], 10) || 0;
-		a.seconds += parseFloat(v[14]) || 0;
+		const len = parseFloat(v[14]) || 0; if (len <= 86400) a.seconds += len; // longer than a day: a broken length in the file
 		a.tracks++;
 		const added = val(v[15]);
 		if (added && (!a.added || added < a.added)) a.added = added;
