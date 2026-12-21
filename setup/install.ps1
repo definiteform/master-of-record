@@ -43,7 +43,7 @@ $Components = @(
 	   File = 'foo_ui_columns-3.7.1.fb2k-component'; Bundled = $true
 	   Sha = 'c02327c2f407a2fa0717e4c9d90eb1bfed849561f6103f6f58b618f61651e296'
 	   Page = 'https://github.com/reupen/columns_ui/releases' },
-	@{ Name = 'foo_uie_jsplitter'; Title = 'JSplitter 4.4.8'; Need = $true
+	@{ Name = 'foo_uie_jsplitter'; Title = 'JSplitter 4.4.8'; Need = $true; MinVersion = '4.4.8'
 	   File = 'foo_uie_jsplitter_4.4.8.fb2k-component'
 	   Url = 'https://github.com/dima-lur/jsplitter/releases/download/v4.4.8/foo_uie_jsplitter_4.4.8.fb2k-component'
 	   Sha = 'ab6d2eed089d2e57581010f2e69ade718cdcccac1eb849edf0d59c63258bb937'
@@ -178,7 +178,18 @@ function Install-Component($c) {
 Say ''
 Say '  Components' 'White'
 foreach ($c in $Components) {
-	$have = Test-Path -LiteralPath (Join-Path $compDir ($c.Name + '\' + $c.Name + '.dll'))
+	$dll = Join-Path $compDir ($c.Name + '\' + $c.Name + '.dll')
+	$have = Test-Path -LiteralPath $dll
+	if ($have -and $c.MinVersion) {
+		# An older copy is not enough (the skin needs newer features): keep it in component-backups, then upgrade.
+		$v = $null; try { $v = [version](Get-Item -LiteralPath $dll).VersionInfo.FileVersion.Trim() } catch { }
+		if ($v -and $v -lt [version]$c.MinVersion) {
+			$bak = Join-Path $Prof ('component-backups\' + $c.Name + '-' + $v)
+			if (-not (Test-Path -LiteralPath $bak)) { Copy-Item -LiteralPath (Split-Path $dll) -Destination $bak -Recurse -Force }
+			Say "    $($c.Title): version $v is too old; the old one is kept in component-backups"
+			$have = $false
+		}
+	}
 	if ($have) { Say "    $($c.Title): already installed, kept as it is"; continue }
 	if (-not $c.Need -and -not (Ask "    Install $($c.Title)?")) { Say "    $($c.Title): skipped"; continue }
 	try { Install-Component $c; Say "    $($c.Title): installed" 'Green' }
