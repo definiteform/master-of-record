@@ -89,7 +89,6 @@ class DetailsScreen {
 		d.playsAll = d.plays; d.undated = d.plays - here.length; // counted, but nothing recorded when
 		d.lfm = Math.max(LastfmCounts.best(d.lfm, d.artist || d.albumArtist, d.title), there.length);
 		d.here = here; d.there = there;
-		d.yearsHere = Plays.byYear(here); d.yearsLfm = Plays.byYear(there);
 		// Enhanced is there but has no Last.fm history: say why, rather than showing 0
 		d.lfmNote = Plays.enhanced() && !there.length && !d.lfm ? 'No Last.fm history yet. Enhanced Playback Statistics needs a Last.fm Pro API key for it since December 2026; import a Last.fm export in Settings, Discogs and Last.fm instead.' : '';
 		// Playback Statistics writes N/A for a track never played
@@ -117,6 +116,7 @@ class DetailsScreen {
 			rel = fb.GetQueryItems(all, q);
 			rel = Actions.sortHandles(rel, Grouping.ALBUM_ORDER);
 		} catch (e) { log('details: release query failed:', e.message); }
+		let album = null; // [plays here, on Last.fm] of the whole release
 		d.tracks = [];
 		d.albumPlays = 0; d.albumLfm = 0; d.albumUndated = 0; d.albumAll = 0;
 		if (rel && rel.Count) {
@@ -134,9 +134,13 @@ class DetailsScreen {
 				d.tracks.push(t);
 			}
 			d.maxPlays = max;
-			if (rel.Count > 1) { d.albumYearsHere = Plays.byYear(albumH); d.albumYearsLfm = Plays.byYear(albumL); d.albumHere = albumH; d.albumThere = albumL; }
+			if (rel.Count > 1) { album = [albumH, albumL]; }
 			this.relItems = rel;
 		} else this.relItems = null;
+		// the bars, counted once here; the track and the album share a scale, so they line up
+		d.axis = Plays.axis(here, there, ...(album || []));
+		const bars = (h, l) => ({ here: d.axis ? Plays.bars(d.axis, h) : [], lfm: d.axis ? Plays.bars(d.axis, l) : [] });
+		d.trackBars = bars(here, there); d.albumBars = album ? bars(...album) : null;
 		d.albumPlays = d.albumPlays ? d.albumPlays.toLocaleString() : '';
 		d.albumLfm = d.albumLfm ? d.albumLfm.toLocaleString() : '';
 		d.plays = d.plays ? d.plays.toLocaleString() : '0';
@@ -564,8 +568,8 @@ class DetailsScreen {
 		}
 		y += gu(8.5);
 		y = this.timeline(gr, x, y, w);
-		y = this.yearStrip(gr, x, y, w, d.yearsHere, d.yearsLfm, 'This track', d.here, d.there, d.undated, d.playsAll);
-		if (d.albumYearsHere) y = this.yearStrip(gr, x, y, w, d.albumYearsHere, d.albumYearsLfm, 'This album', d.albumHere, d.albumThere, d.albumUndated, d.albumAll);
+		y = this.playBars(gr, x, y, w, 'This track', d.trackBars, d.undated, d.playsAll);
+		if (d.albumBars) y = this.playBars(gr, x, y, w, 'This album', d.albumBars, d.albumUndated, d.albumAll);
 		return y;
 	}
 
@@ -608,47 +612,45 @@ class DetailsScreen {
 		return y + gu(d.there.length ? 8 : 6);
 	}
 
-	// small bars, one per year from the first play to this year; when every dated play is
-	// from this year, one per month instead (a single bar would say nothing). Plays that
-	// were counted without a date (an import of play counts, say) are named underneath.
-	yearStrip(gr, x, y, w, here, lfm, what, hereMs = [], thereMs = [], undated = 0, all = 0) {
-		const c = Theme.c, f = Theme.f;
-		const ys = Object.keys(here || {}).concat(Object.keys(lfm || {})).map(Number);
-		const num = v => v.toLocaleString();
-		const note = yy => {
-			if (undated <= 0) return yy;
-			const s = undated >= all ? (all === 1 ? 'The 1 play has no date' : `None of the ${num(all)} plays has a date`)
-				: `${num(undated)} of ${num(all)} plays ${undated === 1 ? 'has' : 'have'} no date, so ${undated === 1 ? 'it is' : 'they are'} not shown here`;
-			this.T(gr, ys.length ? s : `${what}: ${s[0].toLowerCase()}${s.slice(1)}`, f.small, c.faint, x, yy, w, gu(2.3));
-			return yy + gu(3.5);
+	// small bars, one per week, month or year (Plays.axis). Plays that were counted without
+	// a date (an import of play counts, say) are named underneath.
+	playBars(gr, x, y, w, what, bars, undated, all) {
+		const c = Theme.c, f = Theme.f, axis = this.d.axis, num = v => v.toLocaleString();
+		const { here, lfm } = bars, n = here.length;
+		let max = 0, best = 0;
+		for (let i = 0; i < n; i++) if (here[i] + lfm[i] > max) { max = here[i] + lfm[i]; best = i; }
+		if (!max && undated <= 0) return y;
+		const note = max ? `${num(undated)} of ${num(all)} plays ${undated === 1 ? 'has' : 'have'} no date, so ${undated === 1 ? 'it is' : 'they are'} not shown here`
+			: all === 1 ? `${what}: the 1 play has no date` : `${what}: none of the ${num(all)} plays has a date`;
+		if (!max) { this.T(gr, note, f.small, c.faint, x, y, w, gu(2.3)); return y + gu(3.5); }
+		const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+		const name = (i, full) => {
+			const t = new Date(axis.from[i]), yr = t.getFullYear();
+			if (axis.unit === 'week') return (full ? 'the week of ' : '') + `${t.getDate()} ${MON[t.getMonth()]}`;
+			if (axis.unit === 'month') return full ? `${MON[t.getMonth()]} ${yr}` : MON[t.getMonth()] + (i === 0 || t.getMonth() === 0 ? ` '${String(yr).slice(2)}` : '');
+			return full || n <= 6 ? String(yr) : `'${String(yr).slice(2)}`;
 		};
-		if (!ys.length) return note(y);
-		let from = Math.min(...ys), to = Math.max(new Date().getFullYear(), ...ys);
-		const months = from === to, year = from;
-		if (months) { here = Plays.byMonth(year, hereMs); lfm = Plays.byMonth(year, thereMs); from = 0; to = 11; }
-		const n = to - from + 1, MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], name = v => months ? MON[v] : String(v);
-		const tot = yr => ((here || {})[yr] || 0) + ((lfm || {})[yr] || 0);
-		let max = 0, best = from;
-		for (let yr = from; yr <= to; yr++) { if (tot(yr) > max) { max = tot(yr); best = yr; } }
-		this.T(gr, months ? `${what} by month, ${year}` : `${what} by year`, f.small, c.faint, x, y, w, gu(2.3));
-		this.T(gr, `most in ${name(best)}: ${num(max)}`, f.small, c.dim, x, y, w, gu(2.3), DT.right | DT_LINE);
+		this.T(gr, `${what} by ${axis.unit}`, f.small, c.faint, x, y, w, gu(2.3));
+		this.T(gr, `most in ${name(best, true)}: ${num(max)}`, f.small, c.dim, x, y, w, gu(2.3), DT.right | DT_LINE);
 		y += gu(2.8);
-		const H = gu(4.5), gap = n > 30 ? px(1) : px(3), bw = Math.max(px(2), Math.floor((w - gap * (n - 1)) / n));
+		const H = gu(4.5), gap = n > 30 ? px(1) : px(3), step = (w + gap) / n, bw = Math.max(px(2), Math.floor(step - gap)), at = i => x + Math.round(i * step);
 		if (!this.dry) for (let i = 0; i < n; i++) {
-			const yr = from + i, bx = x + i * (bw + gap), hh = Math.round(H * ((here || {})[yr] || 0) / max), lh = Math.round(H * ((lfm || {})[yr] || 0) / max);
+			const bx = at(i), hh = Math.round(H * here[i] / max), lh = Math.round(H * lfm[i] / max);
 			gr.FillSolidRect(bx, y + H - px(2), bw, px(2), c.line);
 			const r = Math.min(px(4), Math.floor(bw / 2));
 			if (hh + lh) roundRect(gr, bx, y + H - hh - lh, bw, hh + lh, r, mix(c.accent, c.raised, 0.5));
 			if (hh) roundRect(gr, bx, y + H - hh, bw, hh, r, c.accent);
 		}
 		y += H + px(3);
-		if (bw >= gu(4)) { // room: every year under its bar
-			if (!this.dry) for (let i = 0; i < n; i++) txt(gr, months ? MON[i] : n > 6 ? "'" + String(from + i).slice(2) : String(from + i), f.small, from + i === best ? c.text : c.faint, x + i * (bw + gap), y, bw, gu(2.3), DT.center | DT_LINE);
+		if (bw >= gu(axis.unit === 'year' ? 3 : 5)) { // room: a name under every bar
+			if (!this.dry) for (let i = 0; i < n; i++) txt(gr, name(i), f.small, i === best ? c.text : c.faint, at(i), y, bw, gu(2.3), DT.center | DT_LINE);
 		} else {
-			this.T(gr, name(from), f.small, c.faint, x, y, gu(8), gu(2.3));
-			if (to > from) this.T(gr, name(to), f.small, c.faint, x + w - gu(8), y, gu(8), gu(2.3), DT.right | DT_LINE);
+			this.T(gr, name(0, axis.unit !== 'week'), f.small, c.faint, x, y, gu(12), gu(2.3));
+			this.T(gr, name(n - 1, axis.unit !== 'week'), f.small, c.faint, x + w - gu(12), y, gu(12), gu(2.3), DT.right | DT_LINE);
 		}
-		return undated > 0 ? note(y + gu(2.6)) : y + gu(3.5);
+		if (undated <= 0) return y + gu(3.5);
+		this.T(gr, note, f.small, c.faint, x, y + gu(2.6), w, gu(2.3));
+		return y + gu(6.1);
 	}
 
 	// ---- Your Discogs: in your collection, on your wantlist, or neither, as a badge

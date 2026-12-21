@@ -47,11 +47,31 @@ const Plays = {
 		for (const l of lists) for (const t of l) { const y = new Date(t).getFullYear(); out[y] = (out[y] || 0) + 1; }
 		return out;
 	},
-	// { month 0 to 11: plays } in one year
-	byMonth(year, ...lists) {
-		const out = {};
-		for (const l of lists) for (const t of l) { const d = new Date(t); if (d.getFullYear() === year) out[d.getMonth()] = (out[d.getMonth()] || 0) + 1; }
-		return out;
+	// The bars for a history of plays, chosen by how far back it goes (not by calendar year,
+	// which would turn to two bars on 1 January): weeks up to four months, months up to two
+	// years, then years. Returns { unit, from: [start of each bar, ms] }, or null with no dates.
+	axis(...lists) {
+		let lo = Infinity, hi = Date.now();
+		for (const l of lists) for (const t of l) { if (t < lo) lo = t; if (t > hi) hi = t; }
+		if (lo === Infinity) return null;
+		const a = new Date(lo), b = new Date(hi), months = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() + 1;
+		const unit = hi - lo <= 112 * 86400000 ? 'week' : months <= 24 ? 'month' : 'year', from = [];
+		if (unit === 'week') {
+			const monday = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7), end = monday(b), first = monday(a);
+			for (let i = 0; i < 8 || new Date(end.getFullYear(), end.getMonth(), end.getDate() - 7 * i) >= first; i++) from.unshift(new Date(end.getFullYear(), end.getMonth(), end.getDate() - 7 * i).getTime());
+		} else if (unit === 'month') for (let i = 0; i < months; i++) from.push(new Date(a.getFullYear(), a.getMonth() + i, 1).getTime());
+		else for (let y = a.getFullYear(); y <= b.getFullYear(); y++) from.push(new Date(y, 0, 1).getTime());
+		return { unit, from };
+	},
+	// how many plays fall in each bar
+	bars(axis, list) {
+		const n = axis.from.map(() => 0);
+		for (const t of list) {
+			let lo = 0, hi = n.length - 1;
+			while (lo < hi) { const m = (lo + hi + 1) >> 1; if (axis.from[m] <= t) lo = m; else hi = m - 1; }
+			n[lo]++;
+		}
+		return n;
 	},
 	// "Most in 2019 (34) · 2021 (12) · 2024 (9)"
 	yearsText(years, top = 4) {
