@@ -70,45 +70,36 @@ const MAIN_MENU_ORDER = {
 };
 
 // ---------------------------------------------------------------- painting
-// The skin keeps the last full picture of the window in memory. A full repaint
-// of a busy screen can take a few hundred milliseconds, far too slow to play an
-// animated cover smoothly, so an animation step only copies that picture back
-// and draws the cover's new frame on top (a few milliseconds). Anything else
-// that asks for a repaint marks the picture out of date, and the next paint
-// draws everything again, as before. When Windows itself asks for a repaint
-// (another window moved away), the copy covers the whole window, so nothing is
-// left blank.
+// A paint the skin asks for, for part of the window only (a hover, a scroll, the
+// clock, a turning record or an animated cover), redraws just that part: text and
+// covers elsewhere are skipped, so it takes a few milliseconds. (Animation steps
+// used to be copied from a saved picture of the window, but every other repaint put
+// that picture out of date, and rebuilding it off-screen took 300 ms: a stutter once
+// a second while music played.) When Windows itself asks for a repaint (another
+// window moved away), everything is drawn.
 const Paint = {
 	ok: false,         // repaint requests could be watched; otherwise every paint is a full one
-	dirty: true,
-	step: false,       // the pending paint is only an animation step
-	stale: true,       // the picture of the window is out of date
-	cache: null,
-	building: false,
-	motion: [],        // animated covers in the picture: drawn fresh on every paint
 	area: null,        // what the skin asked to redraw since the last paint ('all', a rectangle or null)
+	askedAt: 0,
 	clip: null,        // while painting: the only part that will reach the screen, if known
 	clipGr: null,
 	windowGr: null,    // while painting the window itself (not a picture of it)
+	building: false,   // (kept for the cover and record code: never true now)
+	motion: [],
 	hostRepaint: window.Repaint,
 	hostRepaintRect: window.RepaintRect,
 
 	init() {
 		const self = this;
 		try {
-			window.Repaint = function (force) { self.dirty = true; self.area = 'all'; return self.hostRepaint.call(window, force); };
-			window.RepaintRect = function (x, y, w, h, force) { self.dirty = true; self.ask(x, y, w, h); return self.hostRepaintRect.call(window, x, y, w, h, force); };
+			window.Repaint = function (force) { self.area = 'all'; return self.hostRepaint.call(window, force); };
+			window.RepaintRect = function (x, y, w, h, force) { self.ask(x, y, w, h); return self.hostRepaintRect.call(window, x, y, w, h, force); };
 			this.ok = window.Repaint !== this.hostRepaint && window.RepaintRect !== this.hostRepaintRect;
 		} catch (e) { this.ok = false; }
-		if (!this.ok) log('painting: repaint requests cannot be watched; animated covers repaint the whole window');
+		if (!this.ok) log('painting: repaint requests cannot be watched; every paint draws the whole window');
 	},
-	// an animation step: the window is not out of date, only the cover is
-	motionRect(r) {
-		if (!this.ok) { window.RepaintRect(r.x, r.y, r.w, r.h); return; }
-		this.step = true;
-		this.ask(r.x, r.y, r.w, r.h);
-		this.hostRepaintRect.call(window, r.x, r.y, r.w, r.h);
-	},
+	// an animation step (a turning record, a cover's next frame): just that square
+	motionRect(r) { window.RepaintRect(r.x, r.y, r.w, r.h); },
 	// add a rectangle to what the next paint has to cover
 	ask(x, y, w, h) {
 		if (this.area === 'all') return;
@@ -126,36 +117,14 @@ const Paint = {
 	overlay() {
 		return !!(MenuHost.active || (App.palette && App.palette.open) || (App.gallery && App.gallery.open) || (App.labelsPanel && App.labelsPanel.open));
 	},
-	// Ordinary paints draw straight to the window, so text stays crisp. Only an
-	// animation step (Windows redraws just the cover's square) uses the picture of
-	// the window, built the first time it is needed after something changed; GDI
-	// text in that picture would come out blotchy, but none of it is ever shown.
 	paint(gr) {
-		const w = App.w, h = App.h, step = this.ok && this.step && !this.dirty, area = this.area;
-		this.step = false; this.area = null;
-		if (!step) {
-			this.dirty = false;
-			this.stale = true;
-			// a paint the skin asked for, for part of the window only: skip text and
-			// covers elsewhere (a paint Windows asks for itself draws everything)
-			// (and only a paint that follows the request at once: one that waited, for
-			// a minimised window say, may be Windows redrawing all of it)
-			const part = this.ok && area && area !== 'all' && (area.w < w || area.h < h) && Date.now() - this.askedAt < 200;
-			this.clip = part ? area : null; this.clipGr = part ? gr : null; this.windowGr = gr;
-			try { App.paint(gr); } finally { this.clip = null; this.clipGr = null; this.windowGr = null; TextSprites.afterPaint(); }
-			return;
-		}
-		if (this.stale || !this.cache || this.cache.Width !== w || this.cache.Height !== h) {
-			const img = this.cache && this.cache.Width === w && this.cache.Height === h ? this.cache : gdi.CreateImage(w, h);
-			const g = img.GetGraphics();
-			this.motion = [];
-			this.building = !this.overlay();
-			try { App.paint(g); } finally { this.building = false; img.ReleaseGraphics(g); }
-			this.cache = img;
-			this.stale = false;
-		}
-		gr.DrawImage(this.cache, 0, 0, w, h, 0, 0, w, h);
-		for (const m of this.motion) { if (m.draw) m.draw(gr); else drawCover(gr, m.img, m.x, m.y, m.size, m.alpha, true); }
+		const w = App.w, h = App.h, area = this.area;
+		this.area = null;
+		// (only a paint that follows the request at once: one that waited, for a
+		// minimised window say, may be Windows redrawing all of it)
+		const part = this.ok && area && area !== 'all' && (area.w < w || area.h < h) && Date.now() - this.askedAt < 200;
+		this.clip = part ? area : null; this.clipGr = part ? gr : null; this.windowGr = gr;
+		try { App.paint(gr); } finally { this.clip = null; this.clipGr = null; this.windowGr = null; TextSprites.afterPaint(); }
 	},
 };
 Paint.init();
