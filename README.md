@@ -2,10 +2,11 @@
 
 **A foobar2000 skin for people whose music collection lives on Discogs.**
 
-I keep a big library of digital rips, most of it tagged from Discogs, and I wanted a player
-that actually *uses* all that data: the label, the catalogue number, the pressing, the
-country, the credits, the notes. Most skins show you a title, an artist and a cover. This
-one puts the Discogs record front and centre, next to what you really listen to.
+I own a huge collection of physical media, all of it ripped digitally and tagged from
+Discogs, and I wanted a player that treats those files like the records they came from: the
+label, the catalogue number, the pressing, the country, the credits, the notes. Most skins
+show you a title, an artist and a cover. This one puts the Discogs record front and centre,
+next to what you really listen to.
 
 It's quick with big libraries, it doesn't send your library anywhere, and I think it looks
 pretty good too.
@@ -157,7 +158,7 @@ label's logo. Click the arrow to fold a group away, or right-click a header to f
 all, play the album or remove it from the playlist.
 
 If you've got two copies of the same release in different folders (say, a needle drop and
-a second rip), they stay apart: each gets its own header naming its folder, and if their
+a second copy), they stay apart: each gets its own header naming its folder, and if their
 tracks were mixed together in the playlist, the skin puts each copy back in order.
 
 Selecting works the way you'd expect: click a track, Ctrl+click to add more, Shift+click for
