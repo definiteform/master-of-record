@@ -204,7 +204,8 @@ Everything about the track that's playing (or the one you've selected), laid out
   master, artist and label on Discogs.
 - **Your listening**: plays here and on Last.fm for the track and the album, your rating, a
   timeline from the day you added it to today with a tick for every play, and plays by
-  year.
+  week, month or year, whichever suits how far back they go. Plays that were counted
+  without a date (from an import, say) are named underneath.
 - **Your Discogs**: whether it's in your collection (with the folder and your rating), on
   your wantlist, or neither, plus any other pressings you own.
 - **Track and file**: lossless or hi-res, sample rate and bit depth, codec, bitrate,
