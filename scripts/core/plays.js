@@ -32,7 +32,7 @@ const Plays = {
 		try { const a = JSON.parse(js); return Array.isArray(a) ? a.map(v => this.ms(v)).filter(Boolean) : []; } catch (e) { return []; }
 	},
 	// the dated plays of one track here (a personal add-on may know more: see main.js, my-copy.js)
-	here(js, artist, title) { return this.dates(js); },
+	here(js, artist, title, count) { return this.dates(js); },
 	// how many plays a list holds, without reading every date
 	count(js) {
 		if (!js || js.length < 3 || js.length > PLAYS_MAX_JSON) return 0;

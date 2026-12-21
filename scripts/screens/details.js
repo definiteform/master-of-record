@@ -84,7 +84,7 @@ class DetailsScreen {
 		const d = {};
 		DET_FIELDS.forEach((f, i) => { d[f[0]] = vals[i] === '?' ? '' : vals[i]; });
 		// every play, here and on Last.fm (Enhanced Playback Statistics); counts are the larger of the sources
-		const here = Plays.here(d.ptimes, d.artist || d.albumArtist, d.title), there = Plays.dates(d.ltimes);
+		const here = Plays.here(d.ptimes, d.artist || d.albumArtist, d.title, parseInt(d.plays, 10) || 0), there = Plays.dates(d.ltimes);
 		d.plays = Math.max(parseInt(d.plays, 10) || 0, here.length);
 		d.playsAll = d.plays; d.undated = d.plays - here.length; // counted, but nothing recorded when
 		d.lfm = Math.max(LastfmCounts.best(d.lfm, d.artist || d.albumArtist, d.title), there.length);
@@ -125,7 +125,7 @@ class DetailsScreen {
 			let max = 1;
 			for (const r of rows) {
 				const p = r.split('\u0001');
-				const ph = Plays.here(p[7], p[6], p[1]), pl = Plays.dates(p[8]);
+				const ph = Plays.here(p[7], p[6], p[1], parseInt(p[3], 10) || 0), pl = Plays.dates(p[8]);
 				for (const t of ph) albumH.push(t);
 				for (const t of pl) albumL.push(t);
 				const t = { pos: p[0], title: p[1], len: p[2], plays: Math.max(parseInt(p[3], 10) || 0, ph.length), lfm: Math.max(LastfmCounts.best(p[4], p[6], p[1]), pl.length), me: p[5] === me };
