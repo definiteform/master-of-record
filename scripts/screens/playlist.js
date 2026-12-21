@@ -305,10 +305,35 @@ class PlaylistScreen {
 		if (!row.home || !base.band) { this.paintGroupInner(gr, row, x, y, w, h, hot); return; }
 		const white = rgb(255, 255, 255), band = hot ? mix(base.band, white, 0.08) : base.band;
 		gr.FillSolidRect(x, y + px(3), w, h - px(4), band);
-		const d = px(3), gap = px(4);
-		for (let dx = x + gu(1); dx + d < x + w - gu(1); dx += d + gap) gr.FillSolidRect(dx, y + h - px(6), d, d, withAlpha(white, 70));
+		const dots = this.bandDots(w, withAlpha(white, 70));
+		gr.DrawImage(dots, x, y + h - px(6), dots.Width, dots.Height, 0, 0, dots.Width, dots.Height);
 		Theme.c = Object.assign({}, base, { text: white, dim: mix(white, band, 0.22), faint: mix(white, band, 0.4), accent: white, line: band, hover: band, raised: mix(band, white, 0.15) });
 		try { this.paintGroupInner(gr, { ...row, banded: true }, x, y, w, h, false); } finally { Theme.c = base; }
+	}
+
+	// the band's row of dots, drawn once as a picture (one dot at a time was ~230
+	// separate fills per header, on every redraw)
+	bandDots(w, col) {
+		const k = w + '|' + col;
+		if (this.dots && this.dots.k === k) return this.dots.img;
+		const d = px(3), gap = px(4), img = gdi.CreateImage(Math.max(1, w), d), g = img.GetGraphics();
+		for (let dx = gu(1); dx + d < w - gu(1); dx += d + gap) g.FillSolidRect(dx, 0, d, d, col);
+		img.ReleaseGraphics(g);
+		this.dots = { k, img };
+		return img;
+	}
+
+	// the strip of the list a row takes up on screen (for redrawing just that row)
+	rowRect(k) {
+		const row = this.rows[k], lr = this.listR;
+		if (!row || !lr) return null;
+		const y = lr.y + row.y - this.scroll, y0 = Math.max(lr.y, y), y1 = Math.min(lr.y + lr.h, y + row.h);
+		return y1 > y0 ? { x: lr.x - px(4), y: y0, w: lr.w + px(8), h: y1 - y0 } : null;
+	}
+	// redraw only what a hover change touches: the row left, the row entered, or the Group by button
+	repaintHover(k) {
+		if (k === -2) { if (this.groupBtn) this.app.repaintRect({ x: this.groupBtn.x - px(2), y: this.groupBtn.y - px(2), w: this.groupBtn.w + px(4), h: this.groupBtn.h + px(4) }); }
+		else if (k >= 0) { const r = this.rowRect(k); if (r) this.app.repaintRect(r); }
 	}
 
 	paintGroupInner(gr, row, x, y, w, h, hot) {
@@ -569,7 +594,7 @@ class PlaylistScreen {
 		const l = this.links.findIndex(k => inRect(x, y, k.r));
 		if (l !== this.hotLink) { this.hotLink = l; this.app.repaintRect(this.sideR); }
 		const h = inRect(x, y, this.groupBtn) ? -2 : this.rowAt(x, y);
-		if (h !== this.hover) { this.hover = h; this.app.repaintRect(this.rect); }
+		if (h !== this.hover) { const was = this.hover; this.hover = h; this.repaintHover(was); this.repaintHover(h); }
 		let tip = '';
 		if (h === -2) tip = 'Choose how this playlist is grouped';
 		else if (inRect(x, y, this.headR)) tip = 'Click to switch playlist';
@@ -580,10 +605,13 @@ class PlaylistScreen {
 		} else if (h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5)) tip = this.rows[h].folded ? 'Expand this group' : 'Collapse this group';
 		else if (h >= 0 && (this.rows[h].t === 'group' || this.rows[h].t === 'album')) tip = 'Click to select, double-click to play';
 		const hf = h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5) ? this.rows[h].i : -1;
-		if (hf !== this.hotFold) { this.hotFold = hf; this.app.repaintRect(this.rect); }
+		if (hf !== this.hotFold) { this.hotFold = hf; this.repaintHover(h); }
 		this.app.tooltip(tip);
 	}
-	leave() { if (this.hover !== -1 || this.hotLink !== -1) { this.hover = -1; this.hotLink = -1; this.app.repaintRect(this.rect); } }
+	leave() {
+		if (this.hotLink !== -1) { this.hotLink = -1; this.app.repaintRect(this.sideR); }
+		if (this.hover !== -1 || this.hotFold !== -1) { const was = this.hover; this.hover = -1; this.hotFold = -1; this.repaintHover(was); }
+	}
 
 	// tracks under a header row, up to the next row of the same or higher level
 	handlesUnder(ri) {
