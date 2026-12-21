@@ -21,6 +21,25 @@ const Frame = {
 		for (const c of wanted) {
 			try { if (fb.IsMainMenuCommandChecked(c.FullPath) === on) fb.RunMainMenuCommand(c.FullPath); } catch (e) { log('could not toggle', c.FullPath + ':', e.message); }
 		}
+		this.uiWizard();
+	},
+	// The UI Wizard component (used by Georgia-ReBORN) can make a strip along the top
+	// of the window a drag handle, which swallows clicks on the skin's title bar
+	// buttons. The skin moves the window itself, so that strip is turned off here.
+	// Georgia-ReBORN sets it again on its own if you switch back.
+	// UI Wizard isn't ready while foobar2000 is starting, so this tries again each second for a while.
+	uiWizard(attempt = 1) {
+		let has = false;
+		try { has = utils.CheckComponent('foo_ui_wizard'); } catch (e) { return; }
+		if (!has) return;
+		try {
+			const uiw = new ActiveXObject('UIWizard');
+			uiw.SetCaptionAreaSize(0, 0, 0, 0);
+			log(`UI Wizard found: its drag strip is off, so the title bar's buttons get their clicks (try ${attempt})`);
+		} catch (e) {
+			if (attempt < 10) setTimeout(() => this.uiWizard(attempt + 1), 1000);
+			else log('UI Wizard found, but its drag strip could not be turned off:', String(e.message).split('\n')[0]);
+		}
 	},
 };
 
@@ -76,7 +95,10 @@ class TitleBar {
 			case 'close': W ? W.Close() : fb.Exit(); break;
 			case 'min': if (W) W.Minimize(); break;
 			case 'max': if (W) W.IsMaximized ? W.Restore() : W.Maximize(); break;
-			case 'menu': this.app.mainMenu(x, y); break;
+			case 'menu':
+				log('title bar: menu button clicked');
+				try { this.app.mainMenu(x, y); } catch (e) { log('main menu failed:', e.message); this.app.nativeMainMenu(x, y); }
+				break;
 		}
 	}
 

@@ -158,7 +158,7 @@ const App = {
 		DiscogsCollection.onChange(() => { const p = this.screens.playlist; if (p) p.changed(); const d = this.screens.details; if (d) d.metadbChanged(); this.repaint(); });
 		DiscogsCollection.start();
 		this.readyMs = Date.now() - t0;
-		log(`ready in ${this.readyMs} ms (screen ${window.DPI || 96} dpi)`);
+		log(`ready in ${this.readyMs} ms (screen ${window.DPI || 96} dpi, ${this.title.visible() ? 'skin title bar' : 'foobar2000 title bar'})`);
 		setTimeout(() => { try { LibraryMove.announce(); } catch (e) { log('move: ' + e.message); } }, 1500);
 	},
 
@@ -293,16 +293,20 @@ const App = {
 		};
 		const m = new SkinMenu();
 		build(root, m, '');
-		if (!list.length) { // fall back to foobar2000's own menus
-			['File', 'Edit', 'View', 'Playback', 'Library', 'Help'].forEach(name => m.AppendNative(name, (nx, ny) => {
-				const sub = window.CreatePopupMenu(), mm = fb.CreateMainMenuManager();
-				mm.Init(name); mm.BuildMenu(sub, 1, 9998);
-				const id = sub.TrackPopupMenu(nx, ny);
-				if (id > 0) mm.ExecuteByID(id - 1);
-			}));
-		}
+		if (!run.length) { log('main menu: no commands listed, using foobar2000\'s own menus'); this.nativeMainMenu(x, y); return; }
 		log(`main menu: ${run.length} commands${extra ? ' (with Shift extras)' : ''} in ${Date.now() - t0} ms`);
 		m.Track(x, y, id => { if (id > 0 && run[id - 1]) { if (!fb.RunMainMenuCommand(run[id - 1])) log('main menu: could not run', run[id - 1]); } });
+	},
+	// foobar2000's own File, Edit, View, Playback, Library and Help menus, as Windows draws them
+	nativeMainMenu(x, y) {
+		const m = new SkinMenu();
+		['File', 'Edit', 'View', 'Playback', 'Library', 'Help'].forEach(name => m.AppendNative(name, (nx, ny) => {
+			const sub = window.CreatePopupMenu(), mm = fb.CreateMainMenuManager();
+			mm.Init(name); mm.BuildMenu(sub, 1, 9998);
+			const id = sub.TrackPopupMenu(nx, ny);
+			if (id > 0) mm.ExecuteByID(id - 1);
+		}));
+		m.Track(x, y);
 	},
 };
 
@@ -329,7 +333,10 @@ function on_mouse_lbtn_down(x, y) {
 	if (p && p.down && p.down(x, y)) App.capture = p;
 }
 function on_mouse_lbtn_up(x, y) {
-	if (App.modal) { App.modal.up(x, y); return; }
+	if (App.modal) {
+		if (App.title.visible() && inRect(x, y, App.title.rect) && App.modal !== MenuHost) log('title bar click taken by an open panel:', App.modal.constructor.name);
+		App.modal.up(x, y); return;
+	}
 	const p = App.capture || App.partAt(x, y);
 	App.capture = null;
 	if (p && p.up) p.up(x, y);
