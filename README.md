@@ -36,7 +36,7 @@ You need **foobar2000 2.x, 64-bit** for Windows ([foobar2000.org](https://www.fo
 A normal install and a portable one both work. Everything else comes with the installer.
 
 1. **Download** `master-of-record-<version>.zip` from [Releases](../../releases) and unzip it.
-2. **Close foobar2000** (File, Exit).
+2. **Close foobar2000** with File › Exit. If it sits in the system tray, closing its window is not enough.
 3. **Double-click `Install Master of Record.cmd`.** It finds foobar2000 and asks before it
    changes anything. For a portable foobar2000, type its folder when asked.
 4. **Start foobar2000.** That's it.
@@ -44,7 +44,7 @@ A normal install and a portable one both work. Everything else comes with the in
 ### What the installer does
 
 - Copies the skin into your foobar2000 profile folder (`master-of-record`).
-- Installs the components the skin needs, skipping any you already have:
+- Installs the components the skin needs, skipping any you already have (a JSplitter older than 4.4.8 is upgraded, and the old one kept in `component-backups`):
 
   | Component | Why | Where it comes from |
   |---|---|---|
