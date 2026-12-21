@@ -10,7 +10,17 @@ inc('workers/home-stats.js');
 
 const HOME_LIMITS = { recent: 24, most: 20, onday: 20, history: 20 };
 const HOME_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const HOME_SECTIONS = ['recent', 'most', 'onday', 'history']; // the order of their handles from the worker
+const HOME_SECTIONS = ['recent', 'most', 'onday', 'history', 'added', 'unplayed', 'rediscover', 'random']; // the order of their handles from the worker
+// What Jump back in can list (chosen from its heading)
+const JUMP_SHOWS = [
+	{ id: 'recent', name: 'Recently played', empty: 'Albums you play will appear here.' },
+	{ id: 'added', name: 'Recently added', empty: 'No dates added yet.' },
+	{ id: 'most', name: 'Most played', empty: 'No play counts yet.' },
+	{ id: 'onday', name: 'On this day', empty: 'Nothing played on this date in earlier years.' },
+	{ id: 'unplayed', name: 'Never played', empty: 'You have played every album.' },
+	{ id: 'rediscover', name: 'Rediscover (loved, not played for a year)', short: 'Rediscover', empty: 'Nothing to rediscover yet.' },
+	{ id: 'random', name: 'Random picks', empty: 'Your library is empty.' },
+];
 const HOME_BLOCKS = {
 	recent:     { name: 'Jump back in',            details: ['Small covers', 'One row', 'Two rows'] },
 	most:       { name: 'Most played',             details: ['Top 5', 'Top 10', 'Top 20'] },
@@ -104,7 +114,9 @@ class HomeScreen {
 	async loadCovers() {
 		if (!this.data || !this.handles) return;
 		const jobs = [];
-		for (const s of HOME_SECTIONS) (this.data[s] || []).forEach((a, i) => jobs.push([a.key, this.handleFor(s, i)]));
+		// the extra Jump back in lists only when chosen (they load when you pick one)
+		const extra = ['added', 'unplayed', 'rediscover', 'random'], chosen = Settings.get('home.jumpShow');
+		for (const s of HOME_SECTIONS) if (!extra.includes(s) || s === chosen) (this.data[s] || []).forEach((a, i) => jobs.push([a.key, this.handleFor(s, i)]));
 		const size = gu(20), fresh = this.freshCovers || (this.freshCovers = new Set());
 		const one = async ([key, h]) => {
 			if (!h || fresh.has(key)) return;
@@ -292,13 +304,28 @@ class HomeScreen {
 	}
 
 	paintRecent(gr, x, y, w, detail = 1) {
-		const c = Theme.c, f = Theme.f, list = this.data.recent;
-		y = this.heading(gr, 'Jump back in', x, y, w, list.length ? 'Recently played albums' : '');
-		if (!list.length) { txt(gr, 'Albums you play will appear here.', f.body, c.dim, x, y, w, gu(3)); return y + gu(6); }
-		const cs = detail === 0 ? gu(12) : gu(17), gap = gu(2.5), perRow = Math.max(1, Math.floor((w + gap) / (cs + gap)));
+		const c = Theme.c, f = Theme.f;
+		const show = JUMP_SHOWS.find(o => o.id === Settings.get('home.jumpShow')) || JUMP_SHOWS[0];
+		const primary = this.data[show.id] || [];
+		const seen = new Set(primary.map(a => a.key)), list = primary.map((a, i) => ({ a, section: show.id, i }));
+		// recently played: when they don't fill the space, your favourites follow
+		if (show.id === 'recent') for (const sec of ['most', 'onday', 'history']) (this.data[sec] || []).forEach((a, i) => { if (a.key && !seen.has(a.key)) { seen.add(a.key); list.push({ a, section: sec, i }); } });
+		// heading, with what it lists as a choice on the right
+		txt(gr, 'Jump back in', f.bodyBold, c.text, x, y, w, gu(3));
+		const pl = (show.short || show.name) + '  \u25BE', pw = Math.min(textW(gr, pl, f.small) + gu(2.5), Math.floor(w * 0.6)), pr = { x: x + w - pw, y: y - px(2), w: pw, h: gu(3.2) };
+		const pHot = this.hot && this.hot.kind === 'jumpShow';
+		roundRect(gr, pr.x, pr.y, pr.w, pr.h, px(12), pHot ? c.hover : c.raised);
+		txt(gr, pl, f.small, c.text, pr.x + gu(1.2), pr.y, pr.w - gu(2), pr.h, DT_LINE);
+		this.hits.push({ kind: 'jumpShow', r: pr });
+		y += gu(4);
+		if (!list.length) { txt(gr, show.empty, f.body, c.dim, x, y, w, gu(3)); return y + gu(6); }
+		// at least three choices a row: covers shrink in a narrow block
+		const gap = gu(2.5), want = detail === 0 ? gu(12) : gu(17);
+		const cs = Math.max(gu(8), Math.min(want, Math.floor((w - 2 * gap) / 3)));
+		const perRow = Math.max(1, Math.floor((w + gap) / (cs + gap)));
 		const n = Math.min(list.length, perRow * (detail === 2 ? 2 : 1));
 		for (let i = 0; i < n; i++) {
-			const a = list[i], cx = x + (i % perRow) * (cs + gap), hot = this.isHot('recent', i);
+			const { a, section, i: si } = list[i], cx = x + (i % perRow) * (cs + gap), hot = this.isHot(section, si, 'jump');
 			if (i && i % perRow === 0) y += cs + gu(10);
 			const img = this.covers.get(a.key);
 			if (hot) roundRect(gr, cx - px(6), y - px(6), cs + px(12), cs + gu(7.5) + px(6), px(10), c.hover);
@@ -312,7 +339,7 @@ class HomeScreen {
 			txt(gr, a.album, f.bodyBold, c.text, cx, y + cs + gu(0.8), cs, gu(2.8));
 			txt(gr, Names.strip(a.artist), f.small, c.dim, cx, y + cs + gu(3.4), cs, gu(2.2));
 			txt(gr, [a.format.split(',')[0], a.country, a.date].filter(Boolean).join(' · '), f.small, c.faint, cx, y + cs + gu(5.4), cs, gu(2.2));
-			this.hits.push({ kind: 'album', section: 'recent', i, r: { x: cx, y, w: cs, h: cs + gu(7.5) } });
+			this.hits.push({ kind: 'album', section, i: si, block: 'jump', r: { x: cx, y, w: cs, h: cs + gu(7.5) }, playR: { x: cx + cs - gu(6), y: y + cs - gu(6), w: gu(5), h: gu(5) } });
 		}
 		return y + cs + gu(10);
 	}
@@ -505,7 +532,7 @@ class HomeScreen {
 		return bottom + gu(3);
 	}
 
-	isHot(section, i) { return this.hot && this.hot.kind === 'album' && this.hot.section === section && this.hot.i === i; }
+	isHot(section, i, block) { return this.hot && this.hot.kind === 'album' && this.hot.section === section && this.hot.i === i && this.hot.block === block; }
 	hitAt(x, y) { return this.hits.find(h => inRect(x, y, h.r)) || null; }
 
 	// ---------------------------------------------------------------- input
@@ -520,13 +547,14 @@ class HomeScreen {
 		if (this.sb.dragging) { const v = this.sb.drag(y); if (v !== null && v !== this.scroll) { this.scroll = v; this.app.repaintRect(this.rect); } return; }
 		if (this.sb.hover(x, y)) this.app.repaintRect(this.rect);
 		const h = this.hitAt(x, y);
-		const same = (h && this.hot && h.kind === this.hot.kind && h.i === this.hot.i && h.id === this.hot.id && h.section === this.hot.section && h.list === this.hot.list && h.op === this.hot.op && h.idx === this.hot.idx) || (!h && !this.hot);
+		const same = (h && this.hot && h.kind === this.hot.kind && h.i === this.hot.i && h.id === this.hot.id && h.section === this.hot.section && h.list === this.hot.list && h.op === this.hot.op && h.idx === this.hot.idx && h.block === this.hot.block) || (!h && !this.hot);
 		if (!same) { this.hot = h; this.app.repaintRect(this.rect); }
 		if (h && h.kind === 'album') {
 			const a = this.data[h.section][h.i];
-			this.app.tooltip([a.album + ' — ' + Names.strip(a.artist), [Names.strip(a.label), a.catno, a.country, a.format].filter(Boolean).join('  ·  '), 'Click to play'].join('\n'));
+			this.app.tooltip([a.album + ' — ' + Names.strip(a.artist), [Names.strip(a.label), a.catno, a.country, a.format].filter(Boolean).join('  ·  '), h.playR ? 'Click for choices  ·  the round button plays it' : 'Click to play  ·  right-click for more'].join('\n'));
 		} else if (h && h.kind === 'edit') this.app.tooltip(h.tip || '');
 		else if (h && h.kind === 'customise') this.app.tooltip('Choose what Home shows, in what order, how wide and how much detail');
+		else if (h && h.kind === 'jumpShow') this.app.tooltip('Choose what this block lists');
 		else if (h && h.kind === 'disc') this.app.tooltip(h.here ? 'Click to play it' : 'Not in your library. Click to open it on discogs.com');
 		else this.app.tooltip('');
 	}
@@ -536,10 +564,19 @@ class HomeScreen {
 		if (this.sb.up()) { this.app.repaintRect(this.rect); return; }
 		const h = this.hitAt(x, y);
 		if (!h) return;
-		if (h.kind === 'album') Actions.playAlbum(this.data[h.section][h.i], this.handleFor(h.section, h.i));
+		if (h.kind === 'album') {
+			// Jump back in: the round button plays, the rest of the cover offers choices
+			if (h.playR && !inRect(x, y, h.playR)) this.albumMenu(h, x, y);
+			else Actions.playAlbum(this.data[h.section][h.i], this.handleFor(h.section, h.i));
+		}
 		else if (h.kind === 'search') this.app.search(this.searchR);
 		else if (h.kind === 'edit' || h.kind === 'add' || h.kind === 'reset' || h.kind === 'done') this.editOp(h);
 		else if (h.kind === 'customise') { this.editing = !this.editing; this.app.repaintRect(this.rect); }
+		else if (h.kind === 'jumpShow') {
+			const m = new SkinMenu(), cur = Settings.get('home.jumpShow') || 'recent';
+			JUMP_SHOWS.forEach((o, i) => m.AppendMenuItem(o.id === cur ? 0x8 : 0, i + 1, o.name));
+			m.Track(h.r.x, h.r.y + h.r.h, id => { if (id > 0) { Settings.set('home.jumpShow', JUMP_SHOWS[id - 1].id); this.loadCovers(); this.app.repaintRect(this.rect); } });
+		}
 		else if (h.kind === 'disc') { if (h.here) Actions.playAlbum({ rid: h.e.id }); else Actions.openDiscogs('release', h.e.id); }
 		else this.action(h.id);
 	}
@@ -564,17 +601,33 @@ class HomeScreen {
 			m.Track(x, y, id => { if (id === 1) { this.editing = !this.editing; this.app.repaintRect(this.rect); } if (id === 2) { Settings.set('home.layout', null); this.app.repaintRect(this.rect); } });
 			return true;
 		}
-		const a = this.data[h.section][h.i];
-		const m = new SkinMenu();
-		m.AppendMenuItem(0, 1, 'Play');
-		m.AppendMenuItem(0, 2, 'Add to current playlist');
-		if (Discogger.installed()) { m.AppendMenuSeparator(); m.AppendMenuItem(0, 3, a.rid ? 'Tag with Discogs…' : 'Find on Discogs and tag…'); }
-		m.Track(x, y, id => {
-			if (id === 1) Actions.playAlbum(a, this.handleFor(h.section, h.i));
-			if (id === 2) Actions.queueAlbum(a, this.handleFor(h.section, h.i));
-			if (id === 3) Discogger.tag(Actions.albumItems(a, this.handleFor(h.section, h.i)));
-		});
+		this.albumMenu(h, x, y);
 		return true;
+	}
+
+	// What you can do with an album on Home
+	albumMenu(h, x, y) {
+		const a = this.data[h.section][h.i], hd = this.handleFor(h.section, h.i), items = () => Actions.albumItems(a, hd);
+		const artist = Names.strip(a.artist), m = new SkinMenu();
+		m.AppendMenuItem(0, 1, 'Play');
+		m.AppendMenuItem(0, 2, 'Play next (add to the playback queue)');
+		m.AppendMenuItem(0, 3, 'Add to the current playlist');
+		m.AppendMenuItem(0, 4, 'Open in a new playlist');
+		m.AppendMenuSeparator();
+		m.AppendMenuItem(hd ? 0 : 1, 5, 'Show in Details');
+		if (artist) m.AppendMenuItem(0, 6, `About ${artist}`);
+		m.AppendMenuItem(a.rid ? 0 : 1, 7, 'Release on Discogs \u2197');
+		if (Discogger.installed()) m.AppendMenuItem(0, 8, a.rid ? 'Tag with Discogs…' : 'Find on Discogs and tag…');
+		m.Track(x, y, id => {
+			if (id === 1) Actions.playAlbum(a, hd);
+			else if (id === 2) { const it = items(); if (it) for (let i = 0; i < it.Count; i++) plman.AddItemToPlaybackQueue(it[i]); }
+			else if (id === 3) Actions.queueAlbum(a, hd);
+			else if (id === 4) { const it = items(); if (it && it.Count) { const pl = plman.CreatePlaylist(plman.PlaylistCount, a.album || 'Album'); plman.InsertPlaylistItems(pl, 0, it); plman.ActivePlaylist = pl; this.app.show('playlist'); } }
+			else if (id === 5) { this.app.show('details'); const d = this.app.screens.details; if (d && d.showItem) d.showItem(hd); }
+			else if (id === 6) showBiography(a.artist, hd);
+			else if (id === 7) Actions.openDiscogs('release', a.rid);
+			else if (id === 8) Discogger.tag(items());
+		});
 	}
 
 	wheel(step) { this.scroll -= step * gu(8); this.clamp(); this.app.repaintRect(this.rect); }

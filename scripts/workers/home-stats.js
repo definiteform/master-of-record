@@ -93,6 +93,16 @@ function homeStatsJob(fields, limits, dbPath) {
 	const all = [...albums.values()];
 	const recent = all.filter(a => a.last).sort((x, y) => (x.last < y.last ? 1 : -1)).slice(0, limits.recent);
 	const most = all.filter(a => a.plays > 0).sort((x, y) => y.plays - x.plays).slice(0, limits.most);
+	// more choices for Jump back in: newest in the library, never played, played a lot but not for a
+	// year or more, and a random handful (a new handful each time Home is read)
+	const n2 = limits.recent;
+	const added = all.filter(a => a.added).sort((x, y) => (x.added < y.added ? 1 : -1)).slice(0, n2);
+	const unplayed = all.filter(a => a.plays === 0).sort((x, y) => (x.added < y.added ? 1 : -1)).slice(0, n2);
+	const yearAgo = new Date(Date.now() - 365 * 86400000), pad = v => String(v).padStart(2, '0');
+	const cutoff = yearAgo.getFullYear() + '-' + pad(yearAgo.getMonth() + 1) + '-' + pad(yearAgo.getDate());
+	const rediscover = all.filter(a => a.plays >= 3 && a.last && a.last < cutoff).sort((x, y) => y.plays - x.plays).slice(0, n2);
+	const random = [];
+	for (let k = 0, pool = all.slice(); k < n2 && pool.length; k++) random.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
 
 	// Discogs shelf: formats and countries
 	const formats = {}, countries = {}, media = {};
@@ -151,12 +161,14 @@ function homeStatsJob(fields, limits, dbPath) {
 	for (const a of most) handles.Add(lib[a.first]);
 	for (const a of ondayList) handles.Add(lib[a.first]);
 	for (const a of history) handles.Add(lib[a.i]);
+	for (const list of [added, unplayed, rediscover, random]) for (const a of list) handles.Add(lib[a.first]);
 	const strip = a => ({ key: a.key, artist: a.artist, album: a.album, date: a.date, plays: a.plays, lfm: a.lfm, last: a.last,
 		tracks: a.tracks, rid: a.rid, format: a.format, country: a.country, label: a.label, catno: a.catno,
-		years: a.years, dayPlays: a.dayPlays, t: a.t, src: a.src, track: a.track, trackArtist: a.trackArtist });
+		years: a.years, dayPlays: a.dayPlays, t: a.t, src: a.src, track: a.track, trackArtist: a.trackArtist, added: a.added });
 
 	return {
-		recent: recent.map(strip), most: most.map(strip), onday: ondayList.map(strip), history: history.map(strip), handles,
+		recent: recent.map(strip), most: most.map(strip), onday: ondayList.map(strip), history: history.map(strip),
+		added: added.map(strip), unplayed: unplayed.map(strip), rediscover: rediscover.map(strip), random: random.map(strip), handles,
 		listening: { years: yearList, months: monthList, playsHere, playsLfm, firstPlay, day: today },
 		totals: { tracks, albums: all.length, playedTracks, seconds, withDiscogs, unplayedVinyl },
 		formats, countries, media,

@@ -14,6 +14,7 @@
 // t[11] disc  t[12] seconds  t[13] group key  t[14] group title  t[15] group detail  t[16] cat. no.
 // t[17] labels  t[18] series  t[19] audio quality (see core/labels.js)
 // t[20] Discogs label IDs  t[21] Discogs artist ID  t[22] album artist as shown
+// t[26] folder path  t[27] folder name (two copies of one release are told apart by folder)
 // (Names: shown without Discogs' (2), with a hint when two share a name)
 const PL_FIELDS = g => [
 	TAG.POS, '%title%', '%artist%', '%album artist%', '%album%', '%length%',
@@ -24,6 +25,7 @@ const PL_FIELDS = g => [
 	'$meta_sep(discogs_label_id,$char(3))', '%discogs_artist_id%',
 	'[]', '$if2(%discogs_format%,%media%)', // t[22] is filled in below; t[23] what it was issued on
 	PLAYS_TF_LOCAL, PLAYS_TF_LFM, // t[24] t[25]: every play here and on Last.fm (Enhanced Playback Statistics), folded into t[6] t[7] below
+	'$directory_path(%path%)', '$directory(%path%)',
 ].join('$char(1)');
 
 const SIDEBAR_FIELDS = [
@@ -36,7 +38,7 @@ const SIDEBAR_FIELDS = [
 	['notes', '$meta_sep(discogs_release_notes,$crlf())'], ['credits', '%discogs_release_credits%'], ['profile', '$meta_sep(discogs_artist_profile,$crlf())'],
 ];
 const CHIP_LABEL = { catno: 'Cat. no.', label: 'Label', country: 'Country', format: 'Format', released: 'Released', genre: 'Genre', style: 'Style', quality: 'Quality' };
-const albumKey = t => t[3] + '\u0002' + t[4] + '\u0002' + t[9];
+const albumKey = t => t[3] + '\u0002' + t[4] + '\u0002' + t[9] + '\u0002' + t[26];
 
 class PlaylistScreen {
 	constructor(app) {
@@ -80,11 +82,15 @@ class PlaylistScreen {
 		if (this.pl >= 0) {
 			this.items = plman.GetPlaylistItems(this.pl);
 			this.tracks = fb.TitleFormat(PL_FIELDS(this.group)).EvalWithMetadbs(this.items).map(s => s.split('\u0001'));
+			if (this.untangleCopies()) return; // the playlist was reordered; it loads again
 			// names without Discogs' (2); groups of the same label or artist merge,
 			// different ones that share a name stay apart (see core/names.js)
 			const gid = this.group.id, memo = new Map();
 			const once = (k, f) => { let v = memo.get(k); if (v === undefined) memo.set(k, (v = f())); return v; };
 			const lfm = LastfmCounts.has(); // imported Last.fm counts (core/lastfm.js), matched on artist and title
+			// the same release in more than one folder: its headers name the folder
+			const folders = new Map(), relKey = t => (t[9] && t[9] !== '?' ? t[9] : t[3] + '\u0002' + t[4]);
+			for (const t of this.tracks) { const k = relKey(t); if (!folders.has(k)) folders.set(k, new Set()); folders.get(k).add(t[26]); }
 			for (const t of this.tracks) {
 				// counts: the larger of Playback Statistics and Enhanced's list of plays (core/plays.js)
 				if (t[24]) t[6] = String(Math.max(parseInt(t[6], 10) || 0, Plays.count(t[24])));
@@ -96,6 +102,7 @@ class PlaylistScreen {
 				t[22] = once('A' + t[3] + '|' + aid, () => Names.show('artist', t[3], aid));
 				t[3] = once('a' + t[3], () => Names.strip(t[3]));
 				t[15] = once('d' + t[15], () => Names.strip(t[15]));
+				if (folders.get(relKey(t)).size > 1 && t[27]) t[15] = (t[15] ? t[15] + '  \u00B7  ' : '') + 'folder: ' + t[27];
 				if (gid === 'label' || gid === 'labelcat') {
 					const ls = once('L' + t[17] + '|' + t[20], () => Names.showLabels(t[17].split('\u0003').join(', '), t[20]));
 					t[14] = gid === 'label' ? (ls || 'No label') : ls + (t[16] ? '  \u00B7  ' + t[16] : '');
@@ -607,13 +614,19 @@ class PlaylistScreen {
 		const l = this.links.find(k => inRect(x, y, k.r));
 		if (l) { l.run(); return; }
 		const ri = this.rowAt(x, y);
-		if (ri < 0) return;
+		if (ri < 0) {
+			// a click on the empty part of the list clears the selection
+			if (inRect(x, y, this.listR) && this.pl >= 0) { plman.ClearPlaylistSelection(this.pl); this.app.repaintRect(this.rect); }
+			return;
+		}
 		const row = this.rows[ri];
 		if (row.t === 'group' && x < this.listR.x + gu(4.5)) { this.fold(row.key, !row.folded, ri); return; }
 		if (row.t === 'group' || row.t === 'album') {
 			const idx = this.rangeUnder(ri);
+			// clicking a header whose tracks are already selected clears them again
+			const all = idx.length > 0 && idx.every(i => plman.IsPlaylistItemSelected(this.pl, i));
 			plman.ClearPlaylistSelection(this.pl);
-			plman.SetPlaylistSelection(this.pl, idx, true);
+			if (!all) plman.SetPlaylistSelection(this.pl, idx, true);
 			if (idx.length) plman.SetPlaylistFocusItem(this.pl, idx[0]);
 		} else if (row.t === 'track') {
 			const ctrl = utils.IsKeyPressed(0x11), shift = utils.IsKeyPressed(0x10);
@@ -632,6 +645,55 @@ class PlaylistScreen {
 			}
 		}
 		this.app.repaintRect(this.rect);
+	}
+
+	// Two copies of one release in different folders, interleaved track by track (A1, A1, A2,
+	// A2…): put each copy's tracks together, in order. Only such runs are touched; the rest of
+	// the playlist keeps its order. Returns true when it reordered.
+	untangleCopies() {
+		if (this.untangling || this.pl < 0 || !this.group.key || plman.IsAutoPlaylist(this.pl)) return false;
+		const locked = typeof plman.GetPlaylistLockedActions === 'function' ? plman.GetPlaylistLockedActions(this.pl) || [] : [];
+		if (locked.includes('ReorderItems')) return false;
+		const T = this.tracks, rel = t => (t[9] && t[9] !== '?' ? t[9] : t[3] + '\u0002' + t[4]), fix = [];
+		for (let a = 0; a < T.length;) {
+			let b = a; while (b + 1 < T.length && rel(T[b + 1]) === rel(T[a])) b++;
+			const seen = new Set(); let tangled = false;
+			for (let i = a; i <= b; i++) { if (i > a && T[i][26] !== T[i - 1][26] && seen.has(T[i][26])) tangled = true; seen.add(T[i][26]); }
+			if (tangled) for (let i = a; i <= b; i++) fix.push(i);
+			a = b + 1;
+		}
+		if (!fix.length) return false;
+		this.untangling = true;
+		try {
+			plman.ClearPlaylistSelection(this.pl);
+			plman.SetPlaylistSelection(this.pl, fix, true);
+			plman.SortByFormat(this.pl, '$directory_path(%path%) | $num($if2(%discnumber%,1),2) | ' + TAG.POS_SORT, true);
+			plman.ClearPlaylistSelection(this.pl);
+			log(`playlist: put ${fix.length} tracks of copies in different folders back together`);
+		} finally { this.untangling = false; }
+		this.dirty = true;
+		return true;
+	}
+
+	// An automatic playlist (or one another component has locked) can't lose tracks.
+	canRemove() {
+		if (this.pl < 0) return false;
+		if (plman.IsAutoPlaylist(this.pl)) return false;
+		const locked = typeof plman.GetPlaylistLockedActions === 'function' ? plman.GetPlaylistLockedActions(this.pl) || [] : [];
+		return !locked.includes('RemoveItems');
+	}
+
+	// Escape clears the selection, Ctrl+A selects every track, Delete removes the selected ones
+	key(vkey) {
+		if (this.pl < 0) return false;
+		if (vkey === 0x1B) { plman.ClearPlaylistSelection(this.pl); this.app.repaintRect(this.rect); return true; }
+		if (vkey === 0x2E) { if (this.canRemove()) plman.RemovePlaylistSelection(this.pl); return true; } // Delete removes the selected tracks
+		if (vkey === 0x41 && utils.IsKeyPressed(0x11)) {
+			const n = plman.PlaylistItemCount(this.pl), idx = [];
+			for (let i = 0; i < n; i++) idx.push(i);
+			plman.SetPlaylistSelection(this.pl, idx, true); this.app.repaintRect(this.rect); return true;
+		}
+		return false;
 	}
 
 	dblclk(x, y) {
@@ -653,6 +715,15 @@ class PlaylistScreen {
 			m.AppendMenuItem(0, act(() => this.fold(g.key, !g.folded, gri)), g.folded ? 'Expand this group' : 'Collapse this group');
 			m.AppendMenuItem(0, act(() => this.fold(null, true, gri)), 'Collapse all groups');
 			m.AppendMenuItem(0, act(() => this.fold(null, false, gri)), 'Expand all groups');
+			m.AppendMenuSeparator();
+		}
+		if (ri >= 0) {
+			// play or remove everything under this header
+			const idx = this.rangeUnder(ri), row = this.rows[ri], n = row.t === 'group' ? row.albums : 1;
+			const what = n > 1 ? `these ${n} albums` : 'this album';
+			m.AppendMenuItem(idx.length ? 0 : 1, act(() => plman.ExecutePlaylistDefaultAction(this.pl, idx[0])), 'Play ' + what);
+			const rm = this.canRemove();
+			m.AppendMenuItem(idx.length && rm ? 0 : 1, act(() => { plman.ClearPlaylistSelection(this.pl); plman.SetPlaylistSelection(this.pl, idx, true); plman.RemovePlaylistSelection(this.pl); }), rm ? `Remove ${what} from the playlist\tDelete` : 'Remove (this playlist is automatic or locked)');
 			m.AppendMenuSeparator();
 		}
 		if (ri >= 0 && Discogger.installed()) {
@@ -700,7 +771,7 @@ class PlaylistScreen {
 		m.AppendMenuItem(mid ? 0 : 1, 6, 'Master on Discogs \u2197');
 		if (Discogger.installed()) m.AppendMenuItem(0, 8, rid ? 'Tag with Discogs…' : 'Find on Discogs and tag…');
 		m.AppendMenuSeparator();
-		m.AppendMenuItem(0, 7, 'Remove from playlist');
+		m.AppendMenuItem(this.canRemove() ? 0 : 1, 7, this.canRemove() ? 'Remove from playlist\tDelete' : 'Remove (this playlist is automatic or locked)');
 		m.AppendNative('foobar2000 commands', (nx, ny) => nativeTrackMenu(null, nx, ny));
 		m.Track(x, y, id => {
 			if (id === 1) plman.ExecutePlaylistDefaultAction(this.pl, i);

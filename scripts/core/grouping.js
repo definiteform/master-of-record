@@ -13,7 +13,7 @@ const YEAR = TAG.YEAR;
 
 const GROUPINGS = [
 	{ id: 'release', name: 'Discogs release', menu: 'Discogs',
-		key: '$if2(%discogs_release_id%,%album artist%|%album%)',
+		key: '$if2(%discogs_release_id%,%album artist%|%album%)|$directory_path(%path%)', // a second copy in another folder is its own group
 		title: '%album%', detail: "[%album artist%][  ·  " + YEAR + "][  ·  %discogs_catalog%][  ·  %discogs_country%]", sortKey: '%album artist%' },
 	{ id: 'master', name: 'Discogs master (all pressings together)', menu: 'Discogs',
 		key: '$if2(%discogs_master_release_id%,$if2(%discogs_release_id%,%album artist%|%album%))',
@@ -29,9 +29,9 @@ const GROUPINGS = [
 		key: '$if2(%discogs_country%,Unknown country)', title: '$if2(%discogs_country%,Unknown country)', detail: '', autoSort: true },
 
 	{ id: 'album', name: 'Album', menu: 'Music',
-		key: '%album artist%|%album%', title: '%album%', detail: '[%album artist%][  ·  ' + TAG.YEAR + ']', sortKey: '%album artist%' },
+		key: '%album artist%|%album%|$directory_path(%path%)', title: '%album%', detail: '[%album artist%][  ·  ' + TAG.YEAR + ']', sortKey: '%album artist%' },
 	{ id: 'albumdisc', name: 'Album and disc', menu: 'Music',
-		key: '%album artist%|%album%|%discnumber%', title: "%album%[  ·  Disc %discnumber%]", detail: '[%album artist%][  ·  ' + TAG.YEAR + ']', sortKey: '%album artist%' },
+		key: '%album artist%|%album%|%discnumber%|$directory_path(%path%)', title: "%album%[  ·  Disc %discnumber%]", detail: '[%album artist%][  ·  ' + TAG.YEAR + ']', sortKey: '%album artist%' },
 	{ id: 'artist', name: 'Artist', menu: 'Music', key: '%album artist%', title: '%album artist%', detail: '', autoSort: true },
 	{ id: 'genre', name: 'Genre and style', menu: 'Music',
 		key: TAG.GENRE + '|' + TAG.STYLE,
@@ -49,7 +49,8 @@ const GROUPINGS = [
 const Grouping = {
 	// Inside a group: releases by full release date (ties: lower Discogs release
 	// id first, as it was listed earlier), then their tracks in order.
-	ALBUM_ORDER: DATE_SORT + " | $num(%discogs_release_id%,10) | %album artist% | %album% | $num($if2(%discnumber%,1),2) | " + TAG.POS_SORT,
+	// Copies of one release in different folders stay apart (folder before disc and position).
+	ALBUM_ORDER: DATE_SORT + " | $num(%discogs_release_id%,10) | %album artist% | %album% | $directory_path(%path%) | $num($if2(%discnumber%,1),2) | " + TAG.POS_SORT,
 	// The grouping for a playlist: per-playlist choice if remembered, else the default.
 	forPlaylist(name) {
 		const per = Settings.get('grouping.perPlaylist') ? (Settings.get('grouping.byPlaylist') || {}) : {};
