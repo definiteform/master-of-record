@@ -219,9 +219,9 @@ class DetailsScreen {
 		gr.PushClip(b.x, r.y, b.w + gu(2), r.h);
 		let y = r.y + gu(3) - this.scroll;
 		// title block
-		txt(gr, d.title || '(no title)', gdi.Font(f.title.Name, px(28), 1), c.text, b.x, y, b.w, gu(5));
+		txtOn(gr, c.bg, d.title || '(no title)', this.font(px(28), 1), c.text, b.x, y, b.w, gu(5));
 		y += gu(5);
-		txt(gr, [d.artistShow, d.album, d.date].filter(Boolean).join('  ·  '), f.body, c.dim, b.x, y, b.w, gu(3));
+		txtOn(gr, c.bg, [d.artistShow, d.album, d.date].filter(Boolean).join('  ·  '), f.body, c.dim, b.x, y, b.w, gu(3));
 		y += gu(3) + px(4);
 		y += gu(1);
 		y = this.paintSheet(gr, b.x, y, b.w);
@@ -236,8 +236,8 @@ class DetailsScreen {
 				for (const [role, names] of list) {
 					const nm = names.join(', ');
 					const lines = Math.min(3, Math.max(1, Math.ceil(textW(gr, nm, f.small) / Math.max(1, b.w - roleW))));
-					txt(gr, role, f.small, c.dim, b.x, y, roleW - gu(1), rh);
-					gr.GdiDrawText(nm, f.small, c.text, b.x + roleW, y + px(4), b.w - roleW, rh * lines, 0x10 | DT.noprefix | 0x8000);
+					txtOn(gr, c.bg, role, f.small, c.dim, b.x, y, roleW - gu(1), rh);
+					txtOn(gr, c.bg, nm, f.small, c.text, b.x + roleW, y + px(4), b.w - roleW, rh * lines, 0x10 | DT.noprefix | 0x8000);
 					y += rh * lines;
 				}
 				y += gu(1);
@@ -250,11 +250,12 @@ class DetailsScreen {
 		// notes: the first lines, with "Show all" when longer
 		if (d.notesText) {
 			y = this.heading(gr, 'Notes', b.x, y, b.w);
-			const full = gr.MeasureString(d.notesText, f.body, 0, 0, b.w, 100000, 0).Height;
-			const lineH = gr.MeasureString('Ag', f.body, 0, 0, b.w, 1000, 0).Height;
+			const nk = `${this.loadId}|${b.w}|${f.body.Size}`;
+			if (this.notesKey !== nk) { this.notesKey = nk; this.notesFull = gr.MeasureString(d.notesText, f.body, 0, 0, b.w, 100000, 0).Height; this.notesLineH = gr.MeasureString('Ag', f.body, 0, 0, b.w, 1000, 0).Height; }
+			const full = this.notesFull, lineH = this.notesLineH;
 			const maxH = Math.ceil(lineH * 6);
 			const h = this.notesOpen ? Math.ceil(full) : Math.min(Math.ceil(full), maxH);
-			gr.DrawString(d.notesText, f.body, c.text, b.x, y, b.w, h + 2, this.notesOpen ? 0 : 0x8000);
+			txtOn(gr, c.bg, d.notesText, f.body, c.text, b.x, y, b.w, h + 2, { gdip: this.notesOpen ? 0 : 0x8000 });
 			y += h + gu(1);
 			if (full > maxH + 1) {
 				this.button(gr, this.notesOpen ? 'Show less' : 'Show all notes', b.x, y, gu(18), () => { this.notesOpen = !this.notesOpen; this.app.repaintRect(this.rect); });
@@ -269,8 +270,9 @@ class DetailsScreen {
 			const rh = gu(3) + px(4);
 			for (const t of d.tracks) {
 				if (t.me) roundRect(gr, b.x, y, b.w, rh, px(6), c.accentSoft);
+				const txt = t.me ? TXT : (g, ...a) => txtOn(g, c.bg, ...a);
 				txt(gr, t.pos, f.small, t.me ? c.accent : c.faint, b.x + gu(1), y, gu(4), rh, DT.right | DT_LINE);
-				txt(gr, t.title, t.me ? f.bodyBold : f.body, c.text, b.x + gu(6), y, b.w - gu(26), rh);
+				txt(gr, t.title, t.me ? f.bodyBold : f.body, c.text, b.x + gu(6), y, b.w - gu(27), rh);
 				const bw = gu(8), bx = b.x + b.w - gu(16), by = y + Math.floor(rh / 2) - px(1);
 				roundRect(gr, bx, by, bw, px(3), px(2), c.line);
 				if (t.plays) roundRect(gr, bx, by, Math.max(px(3), Math.round(bw * t.plays / d.maxPlays)), px(3), px(2), t.me ? c.accent : c.dim);
@@ -326,9 +328,11 @@ class DetailsScreen {
 				if (hot) roundRect(gr, b.x - px(4), y, b.w + px(8), rh, px(4), c.hover);
 				this.hits.push({ r: { x: b.x, y, w: b.w, h: rh }, run: () => { this.openTags = this.openTags || new Set(); if (open) this.openTags.delete(t.name); else this.openTags.add(t.name); this.app.repaintRect(this.rect); }, tip: open ? 'Click to show less' : `Click to show all ${full} lines` });
 			}
-			txt(gr, t.name, f.small, t.name.startsWith('DISCOGS_') ? c.accent : c.dim, b.x, y, nameW - gu(1), gu(3));
-			gr.GdiDrawText(t.value, f.small, c.text, b.x + nameW, y + px(4), vw, lines * lineH, 0x10 | DT.noprefix | 0x8000 | 0x2000);
-			if (full > lines) txt(gr, `+${full - lines} lines`, f.small, c.accent, b.x, y + gu(2.5), nameW - gu(1), gu(2.5));
+			const txt = hot && (full > lines || open) ? TXT : (g, ...a) => txtOn(g, c.bg, ...a); // a plain row: copied from a picture
+			const nameLines = [[t.name, f.small, t.name.startsWith('DISCOGS_') ? c.accent : c.dim, b.x, y, nameW - gu(1), gu(3)]];
+			if (full > lines) nameLines.push([`+${full - lines} lines`, f.small, c.accent, b.x, y + gu(2.5), nameW - gu(1), gu(2.5)]);
+			if (txt === TXT) for (const l of nameLines) TXT(gr, ...l); else txtBlockOn(gr, c.bg, { x: b.x, y, w: nameW - gu(1), h: full > lines ? gu(5) : gu(3) }, nameLines);
+			txt(gr, t.value, f.small, c.text, b.x + nameW, y + px(4), vw, lines * lineH, 0x10 | DT.noprefix | 0x8000 | 0x2000);
 			gr.FillSolidRect(b.x, y + rh, b.w, 1, c.line);
 			y += rh + px(1);
 		}
@@ -346,7 +350,7 @@ class DetailsScreen {
 	}
 
 	heading(gr, text, x, y, w) {
-		txt(gr, text.toUpperCase(), Theme.f.small, Theme.c.accent, x, y, w, gu(3));
+		txtOn(gr, Theme.c.bg, text.toUpperCase(), Theme.f.small, Theme.c.accent, x, y, w, gu(3));
 		gr.FillSolidRect(x, y + gu(3), w, 1, Theme.c.line);
 		return y + gu(4);
 	}
@@ -434,8 +438,8 @@ class DetailsScreen {
 			const tw = Math.round(unit * span + gap * (span - 1)), tx = Math.round(x + col * (unit + gap));
 			const n = Math.min(4, lines.reduce((m, l) => m + Math.max(1, Math.ceil(this.tw(gr, l, f.body) / Math.max(1, tw - px(4)))), 0));
 			if (!this.dry) {
-				txt(gr, cap, f.small, c.faint, tx, rowY, tw, capH);
-				gr.GdiDrawText(v, f.body, c.text, tx, rowY + capH + px(2), tw, n * lineH, 0x10 | DT.noprefix | 0x8000);
+				txtOn(gr, c.raised, cap, f.small, c.faint, tx, rowY, tw, capH); // on the card: copied from a picture
+				txtOn(gr, c.raised, v, f.body, c.text, tx, rowY + capH + px(2), tw, n * lineH, 0x10 | DT.noprefix | 0x8000);
 			}
 			rowH = Math.max(rowH, capH + n * lineH);
 			col += span;

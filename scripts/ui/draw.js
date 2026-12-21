@@ -89,11 +89,11 @@ const TextSprites = {
 	draw(gr, lines, bg, x, y, w, h) {
 		x = Math.round(x); y = Math.round(y); w = Math.ceil(w); h = Math.ceil(h);
 		let k = bg + '\u0001' + w + '\u0001' + h;
-		for (const l of lines) k += '\u0002' + fontId(l[1]) + '\u0001' + l[2] + '\u0001' + Math.round(l[3]) + '\u0001' + Math.round(l[4]) + '\u0001' + Math.ceil(l[5]) + '\u0001' + Math.ceil(l[6]) + '\u0001' + l[7] + '\u0001' + l[0];
+		for (const l of lines) k += '\u0002' + fontId(l[1]) + '\u0001' + l[2] + '\u0001' + Math.round(l[3]) + '\u0001' + Math.round(l[4]) + '\u0001' + Math.ceil(l[5]) + '\u0001' + Math.ceil(l[6]) + '\u0001' + (l[7] && typeof l[7] === 'object' ? 'S' + l[7].gdip : l[7]) + '\u0001' + l[0];
 		const e = this.map.get(k);
 		if (e && e.ready) { gr.GdiDrawBitmap(e.s.raw, x, y, w, h, e.x, e.y, w, h); return; }
-		for (const l of lines) txtDirect(gr, l[0], l[1], l[2], x + Math.round(l[3]), y + Math.round(l[4]), Math.ceil(l[5]), Math.ceil(l[6]), l[7]);
-		if (e || w > this.W || h > 128) return;
+		for (const l of lines) this.line(gr, l, x, y);
+		if (e || w > this.W || h > 256) return;
 		const at = this.place(w, h);
 		if (!at) return;
 		if (!at.s.g) at.s.g = at.s.img.GetGraphics();
@@ -101,13 +101,19 @@ const TextSprites = {
 		g.FillSolidRect(at.x, at.y, w, h, bg);
 		g.SetTextRenderingHint(5);
 		g.PushClip(at.x, at.y, w, h);
-		for (const l of lines) txtDirect(g, l[0], l[1], l[2], at.x + Math.round(l[3]), at.y + Math.round(l[4]), Math.ceil(l[5]), Math.ceil(l[6]), l[7]);
+		for (const l of lines) this.line(g, l, at.x, at.y);
 		g.PopClip();
 		at.s.dirty = true; at.s.keys.push(k);
 		const entry = { s: at.s, x: at.x, y: at.y, ready: false };
 		this.map.set(k, entry);
 		(this.fresh || (this.fresh = [])).push(entry);
 		this.pending = true;
+	},
+	// one line (or wrapped paragraph) of a picture; flags { gdip: format } draws it through GDI+
+	line(g, l, x, y) {
+		const lx = x + Math.round(l[3]), ly = y + Math.round(l[4]), lw = Math.ceil(l[5]), lh = Math.ceil(l[6]);
+		if (l[7] && typeof l[7] === 'object') g.DrawString(l[0], l[1], l[2], lx, ly, lw, lh, l[7].gdip);
+		else txtDirect(g, l[0], l[1], l[2], lx, ly, lw, lh, l[7]);
 	},
 	afterPaint() {
 		if (!this.pending) return;
@@ -143,8 +149,31 @@ function txtBlockOn(gr, bg, box, lines) {
 function roundRect(gr, x, y, w, h, r, col) {
 	if (w <= 0 || h <= 0) return;
 	r = Theme.c && Theme.c.square ? 0 : Math.min(r, Math.floor(w / 2), Math.floor(h / 2)); // signal style: square corners
+	// a large opaque panel: smoothing every pixel of it is slow (about 1 ms for a card),
+	// so the middle is filled plainly and only the four corners are smoothed, each by a
+	// small rounded square with the same corner, so it looks exactly the same
+	if (r > 0 && w * h > 20000 && (col >>> 24) === 255 && w > 4 * r + 4 && h > 4 * r + 4 && x === Math.round(x) && y === Math.round(y)) {
+		// GDI+ draws the shape from x + 0.5 to x + w + 0.5: half-covered pixels along the
+		// four sides (reproduced with half-strength lines), each region drawn exactly once
+		const q = r + 1, d = 2 * r + 2, half = withAlpha(col, 128); // (a rounded square exactly 2r wide comes out square)
+		gr.FillSolidRect(x + 1, y + q, w - 1, h - 2 * q, col);
+		gr.FillSolidRect(x + q, y + 1, w - 2 * q, q - 1, col);
+		gr.FillSolidRect(x + q, y + h - q, w - 2 * q, q, col);
+		gr.FillSolidRect(x, y + q, 1, h - 2 * q, half); gr.FillSolidRect(x + w, y + q, 1, h - 2 * q, half);
+		gr.FillSolidRect(x + q, y, w - 2 * q, 1, half); gr.FillSolidRect(x + q, y + h, w - 2 * q, 1, half);
+		gr.SetSmoothingMode(4);
+		// corners: left and top ones q wide, right and bottom ones q + 1 (the half pixel at x + w)
+		for (const [cx, cy, cw, ch, sx, sy] of [[x, y, q, q, x, y], [x + w - q, y, q + 1, q, x + w - d, y], [x, y + h - q, q, q + 1, x, y + h - d], [x + w - q, y + h - q, q + 1, q + 1, x + w - d, y + h - d]]) {
+			gr.PushClip(cx, cy, cw, ch);
+			gr.FillRoundRect(sx, sy, d, d, r, r, col);
+			gr.PopClip();
+		}
+		gr.SetSmoothingMode(0);
+		return;
+	}
+	if (r <= 0) { gr.FillSolidRect(x, y, w, h, col); return; } // square: no smoothing (25 times faster)
 	gr.SetSmoothingMode(4);
-	if (r > 0) gr.FillRoundRect(x, y, w, h, r, r, col); else gr.FillSolidRect(x, y, w, h, col);
+	gr.FillRoundRect(x, y, w, h, r, r, col);
 	gr.SetSmoothingMode(0);
 }
 
