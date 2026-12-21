@@ -233,6 +233,11 @@ jump to it.
 
 One box for everything: settings, themes, groupings, any foobar2000 menu command,
 playlists, and your library (albums, tracks, artists, labels and catalogue numbers).
+On Home you don't even need Ctrl+K: just start typing.
+
+Enter plays an album or track. Shift+Enter adds it to the current playlist, and
+right-clicking it gives you the rest: play next, add to the current playlist, open it in a
+new playlist, show it in Details, or open the release on Discogs.
 
 ---
 
@@ -344,12 +349,21 @@ I wanted this to stay snappy with a really large library, so:
 
 - Tags are read in one batch in a background worker, and the results are kept in the
   skin's own database, so Home and the Library appear instantly the next time.
-- Screens are only built when you first open them, pictures are resized once and kept,
-  cover thumbnails are cached on disk, and only what's on screen gets drawn.
+- Playing a song doesn't make it re-read your library. When tracks change, it checks
+  whether their tags actually changed or just their play counts, and only does the big
+  re-read for real tag changes, in the background.
+- Covers are read and shrunk in a background worker, newest first, and kept on disk as
+  small thumbnails until an album's tags change. Covers you've scrolled past aren't
+  fetched.
+- Screens are only built when you first open them, and only what's on screen gets drawn.
 
-On the sample library it starts in under 50 ms, draws any screen in under 33 ms, reads and
-groups a 10,000-track playlist in about 120 ms, and reads 10,000 Discogs releases in about
-30 ms.
+I tested it on a library of 220,000 tracks and 16,000 albums: playing a song causes no
+pause at all, a Library redraw takes about 27 ms while scrolling, and opening the Library
+for the first time in a session takes under a second. On the small sample library it
+starts in under 50 ms and reads and groups a 10,000-track playlist in about 120 ms.
+
+If you replace an album's cover without changing any tags, clear the cover cache in
+Settings to see the new one.
 
 ## Privacy
 

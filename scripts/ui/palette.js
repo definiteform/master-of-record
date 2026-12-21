@@ -126,15 +126,16 @@ class Palette {
 					const all = found.Clone ? found.Clone() : found;
 					this.libResults.push({ kind: 'album', title: `Play all ${albums.size} albums matching “${this.query.trim()}”`, detail: `${found.Count} tracks, oldest release first`,
 						run: () => Actions.playItems(Actions.sortHandles(all, Grouping.ALBUM_ORDER)),
+						items: () => Actions.sortHandles(all, Grouping.ALBUM_ORDER), name: this.query.trim(),
 						alt: () => { if (plman.ActivePlaylist >= 0) plman.InsertPlaylistItems(plman.ActivePlaylist, plman.PlaylistItemCount(plman.ActivePlaylist), Actions.sortHandles(all, Grouping.ALBUM_ORDER)); } });
 				}
 				for (const { r, i, n } of [...albums.values()].slice(0, 8)) {
 					const h = found[i], a = { artist: r[0], album: r[1], rid: r[2] };
-					this.libResults.push({ kind: 'album', title: r[1] || '(no album)', detail: [Names.strip(r[0]), r[5], r[6], Names.strip(r[7])].filter(Boolean).join('  ·  '), run: () => Actions.playAlbum(a, h), alt: () => Actions.queueAlbum(a, h) });
+					this.libResults.push({ kind: 'album', title: r[1] || '(no album)', detail: [Names.strip(r[0]), r[5], r[6], Names.strip(r[7])].filter(Boolean).join('  ·  '), run: () => Actions.playAlbum(a, h), alt: () => Actions.queueAlbum(a, h), items: () => Actions.albumItems(a, h), name: r[1] || 'Album', handle: h, rid: r[2] });
 				}
 				for (const { r, i } of tracks) {
 					const h = found[i];
-					this.libResults.push({ kind: 'track', title: r[3], detail: [Names.strip(r[4]), r[1]].filter(Boolean).join('  ·  '), run: () => { const l = fb.CreateHandleList(); l.Add(h); Actions.playItems(l); } });
+					this.libResults.push({ kind: 'track', title: r[3], detail: [Names.strip(r[4]), r[1]].filter(Boolean).join('  ·  '), run: () => { const l = fb.CreateHandleList(); l.Add(h); Actions.playItems(l); }, items: () => { const l = fb.CreateHandleList(); l.Add(h); return l; }, name: r[3] || 'Track', handle: h });
 				}
 			}
 		}
@@ -198,7 +199,7 @@ class Palette {
 		}
 		const note = this.libNote || (!n ? (this.query ? 'Nothing found' : '') : '');
 		if (note) { txt(gr, note, f.small, c.dim, r.x + gu(3), y + gu(1), r.w - gu(6), gu(3)); y += gu(4); }
-		txt(gr, '\u2191 \u2193 to move   ·   Enter to run   ·   Shift+Enter adds an album to the playlist   ·   Esc to close', f.small, c.faint, r.x + gu(3), r.y + r.h - gu(4), r.w - gu(6), gu(3));
+		txt(gr, '\u2191 \u2193 to move   ·   Enter to run   ·   Shift+Enter or right-click to add to a playlist   ·   Esc to close', f.small, c.faint, r.x + gu(3), r.y + r.h - gu(4), r.w - gu(6), gu(3));
 	}
 
 	// ---------------------------------------------------------- input
@@ -244,6 +245,34 @@ class Palette {
 		if (!inRect(x, y, this.rect)) { this.hide(); return; }
 		const hit = this.rowsR.find(k => inRect(x, y, k.r));
 		if (hit) this.run(hit.i, utils.IsKeyPressed(0x10));
+	}
+	// right-click an album or track: the same choices as on Home
+	rup(x, y) {
+		if (!inRect(x, y, this.rect)) { this.hide(); return; }
+		const hit = this.rowsR.find(k => inRect(x, y, k.r)), it = hit && this.results[hit.i];
+		if (!it) return;
+		if (!it.items) { this.run(hit.i); return; }
+		this.sel = hit.i; this.app.repaint();
+		const m = new SkinMenu(), what = it.kind === 'track' ? 'track' : 'album';
+		m.AppendMenuItem(0, 1, 'Play\tEnter');
+		m.AppendMenuItem(0, 2, 'Play next (add to the playback queue)');
+		m.AppendMenuItem(plman.ActivePlaylist >= 0 ? 0 : 1, 3, 'Add to the current playlist\tShift+Enter');
+		m.AppendMenuItem(0, 4, 'Open in a new playlist');
+		if (it.handle) { m.AppendMenuSeparator(); m.AppendMenuItem(0, 5, `Show this ${what} in Details`); }
+		if (it.rid) m.AppendMenuItem(0, 6, 'Release on Discogs \u2197');
+		m.Track(x, y, id => {
+			if (!id) return;
+			this.hide();
+			try {
+				const items = id <= 4 ? it.items() : null;
+				if (id === 1) Actions.playItems(items);
+				else if (id === 2) { if (items) for (let i = 0; i < items.Count; i++) plman.AddItemToPlaybackQueue(items[i]); }
+				else if (id === 3) { if (items && items.Count && plman.ActivePlaylist >= 0) plman.InsertPlaylistItems(plman.ActivePlaylist, plman.PlaylistItemCount(plman.ActivePlaylist), items); }
+				else if (id === 4) { if (items && items.Count) { const pl = plman.CreatePlaylist(plman.PlaylistCount, it.name); plman.InsertPlaylistItems(pl, 0, items); plman.ActivePlaylist = pl; this.app.show('playlist'); } }
+				else if (id === 5) { this.app.show('details'); const d = this.app.screens.details; if (d && d.showItem) d.showItem(it.handle); }
+				else if (id === 6) Actions.openDiscogs('release', it.rid);
+			} catch (e) { log('search menu:', e.message); }
+		});
 	}
 	wheel(step) { this.sel = Math.max(0, Math.min(this.results.length - 1, this.sel - step)); this.app.repaint(); }
 }
