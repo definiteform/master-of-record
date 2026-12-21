@@ -30,7 +30,7 @@ const MenuHost = {
 		this.openPanel(menu, x, y, null);
 		window.Repaint();
 	},
-	hide() { this.active = false; this.panels = []; this.done = null; window.Repaint(); },
+	hide() { this.active = false; this.panels = []; this.done = null; this.stillAt = null; window.Repaint(); },
 
 	// ---------------------------------------------------------- layout
 	rowH() { return gu(4); },
@@ -123,6 +123,7 @@ const MenuHost = {
 		if (it && it.sub && !it.disabled) { const r = this.rows(p)[i].r; this.openPanel(it.sub, r.x, r.y, p); }
 	},
 	move(x, y) {
+		if (this.stillAt) { if (x === this.stillAt.x && y === this.stillAt.y) return; this.stillAt = null; }
 		this.mouse = { x, y };
 		const a = this.at(x, y);
 		if (!a) return;
@@ -162,7 +163,8 @@ const MenuHost = {
 		const items = p.menu.items, ok = i => items[i] && !items[i].sep && !items[i].disabled;
 		const step = d => { let i = p.hot; for (let n = 0; n < items.length; n++) { i = (i + d + items.length) % items.length; if (ok(i)) return i; } return -1; };
 		if (vkey === 0x1B || vkey === 0x25) { // Esc, Left: close a level
-			if (k > 0) { this.panels.length = k; } else if (vkey === 0x1B) { this.hide(); return; }
+			// a closed submenu stays closed until the mouse really moves (the pointer may still rest on its item)
+			if (k > 0) { this.panels.length = k; this.stillAt = { x: this.mouse.x, y: this.mouse.y }; } else if (vkey === 0x1B) { this.hide(); return; }
 		}
 		else if (vkey === 0x28 || vkey === 0x26) { p.hot = step(vkey === 0x28 ? 1 : -1); this.keepVisible(p); }
 		else if (vkey === 0x27 && ok(p.hot) && items[p.hot].sub) { this.setHot(k, p.hot); this.firstHot(); }
