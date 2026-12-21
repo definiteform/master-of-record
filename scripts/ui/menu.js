@@ -139,7 +139,8 @@ const MenuHost = {
 		if (it.sub) { this.setHot(this.panels.indexOf(p), i); window.Repaint(); return; }
 		const done = this.done, r = this.rows(p)[i].r;
 		this.hide();
-		if (it.native) { it.native(p.x + p.w - px(2), r.y); return; }
+		// the skin's menu closes first, so foobar2000's own menu opens where it was, under the pointer
+		if (it.native) { it.native(p.x, r.y); return; }
 		if (done) done(it.id);
 	},
 	up(x, y) {
