@@ -365,8 +365,9 @@ I wanted this to stay snappy with a really large library, so:
   glide off.
 
 I tested it on a library of 220,000 tracks and 16,000 albums: playing a song causes no
-pause at all, a Library redraw takes about 27 ms while scrolling, a hover highlight takes 2 to 5 ms on
-Home, the Library and the playlist, and opening the Library
+pause at all, a hover highlight takes 2 to 5 ms on
+Home, the Library and the playlist, scrolling runs at about 50 frames a second on every
+screen, and opening the Library
 for the first time in a session takes under a second. On the small sample library it
 starts in under 50 ms and reads and groups a 10,000-track playlist in about 120 ms.
 
