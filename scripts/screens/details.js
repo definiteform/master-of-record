@@ -84,8 +84,9 @@ class DetailsScreen {
 		const d = {};
 		DET_FIELDS.forEach((f, i) => { d[f[0]] = vals[i] === '?' ? '' : vals[i]; });
 		// every play, here and on Last.fm (Enhanced Playback Statistics); counts are the larger of the sources
-		const here = Plays.dates(d.ptimes), there = Plays.dates(d.ltimes);
+		const here = Plays.here(d.ptimes, d.artist || d.albumArtist, d.title), there = Plays.dates(d.ltimes);
 		d.plays = Math.max(parseInt(d.plays, 10) || 0, here.length);
+		d.playsAll = d.plays; d.undated = d.plays - here.length; // counted, but nothing recorded when
 		d.lfm = Math.max(LastfmCounts.best(d.lfm, d.artist || d.albumArtist, d.title), there.length);
 		d.here = here; d.there = there;
 		d.yearsHere = Plays.byYear(here); d.yearsLfm = Plays.byYear(there);
@@ -117,22 +118,23 @@ class DetailsScreen {
 			rel = Actions.sortHandles(rel, Grouping.ALBUM_ORDER);
 		} catch (e) { log('details: release query failed:', e.message); }
 		d.tracks = [];
-		d.albumPlays = 0; d.albumLfm = 0;
+		d.albumPlays = 0; d.albumLfm = 0; d.albumUndated = 0; d.albumAll = 0;
 		if (rel && rel.Count) {
 			const rows = fb.TitleFormat(TAG.POS + '$char(1)%title%$char(1)%length%$char(1)' + pc + '$char(1)' + lc + '$char(1)%path%|%subsong%$char(1)$if2(%artist%,%album artist%)$char(1)' + PLAYS_TF_LOCAL + '$char(1)' + PLAYS_TF_LFM).EvalWithMetadbs(rel);
 			const me = h.Path + '|' + h.SubSong, albumH = [], albumL = [];
 			let max = 1;
 			for (const r of rows) {
 				const p = r.split('\u0001');
-				const ph = Plays.dates(p[7]), pl = Plays.dates(p[8]);
+				const ph = Plays.here(p[7], p[6], p[1]), pl = Plays.dates(p[8]);
 				for (const t of ph) albumH.push(t);
 				for (const t of pl) albumL.push(t);
 				const t = { pos: p[0], title: p[1], len: p[2], plays: Math.max(parseInt(p[3], 10) || 0, ph.length), lfm: Math.max(LastfmCounts.best(p[4], p[6], p[1]), pl.length), me: p[5] === me };
+				d.albumUndated += t.plays - ph.length; d.albumAll += t.plays;
 				d.albumPlays += t.plays; d.albumLfm += t.lfm; max = Math.max(max, t.plays);
 				d.tracks.push(t);
 			}
 			d.maxPlays = max;
-			if (rel.Count > 1) { d.albumYearsHere = Plays.byYear(albumH); d.albumYearsLfm = Plays.byYear(albumL); }
+			if (rel.Count > 1) { d.albumYearsHere = Plays.byYear(albumH); d.albumYearsLfm = Plays.byYear(albumL); d.albumHere = albumH; d.albumThere = albumL; }
 			this.relItems = rel;
 		} else this.relItems = null;
 		d.albumPlays = d.albumPlays ? d.albumPlays.toLocaleString() : '';
@@ -562,8 +564,8 @@ class DetailsScreen {
 		}
 		y += gu(8.5);
 		y = this.timeline(gr, x, y, w);
-		y = this.yearStrip(gr, x, y, w, d.yearsHere, d.yearsLfm, 'This track by year');
-		if (d.albumYearsHere) y = this.yearStrip(gr, x, y, w, d.albumYearsHere, d.albumYearsLfm, 'This album by year');
+		y = this.yearStrip(gr, x, y, w, d.yearsHere, d.yearsLfm, 'This track', d.here, d.there, d.undated, d.playsAll);
+		if (d.albumYearsHere) y = this.yearStrip(gr, x, y, w, d.albumYearsHere, d.albumYearsLfm, 'This album', d.albumHere, d.albumThere, d.albumUndated, d.albumAll);
 		return y;
 	}
 
@@ -573,7 +575,7 @@ class DetailsScreen {
 		const c = Theme.c, f = Theme.f, d = this.d, now = Date.now();
 		let lo = Infinity, hi = 0; // a loop, not Math.min(...): a list of many thousand plays is too long to spread
 		for (const l of [d.here, d.there]) for (const t of l) { if (t < lo) lo = t; if (t > hi) hi = t; }
-		const first = d.firstMs || (hi ? lo : 0), last = d.lastMs || hi;
+		const first = hi ? Math.min(d.firstMs || lo, lo) : d.firstMs, last = Math.max(d.lastMs || 0, hi);
 		const start = Math.min(d.addedMs || now, first || now, hi ? lo : now, now);
 		if (start >= now) return y; // no dates at all
 		const span = Math.max(1, now - start), lx = x + px(6), lw = w - px(12);
@@ -590,7 +592,7 @@ class DetailsScreen {
 		}
 		y = ly + gu(2);
 		// the dates in time order, oldest on the left (a Last.fm history can be older than the file)
-		const parts = [['Added', d.addedMs, c.dim], ['First played', first, c.accent], ['Last played', last, c.accent]]
+		const parts = [['Added', d.addedMs, c.dim], [d.undated > 0 && first ? 'First dated play' : 'First played', first, c.accent], ['Last played', last, c.accent]]
 			.sort((a, b) => (a[1] || Infinity) - (b[1] || Infinity));
 		const cw = Math.floor(w / 3);
 		parts.forEach(([label, t, col], i) => {
@@ -606,17 +608,30 @@ class DetailsScreen {
 		return y + gu(d.there.length ? 8 : 6);
 	}
 
-	// small bars, one per year from the first play to this year
-	yearStrip(gr, x, y, w, here, lfm, title) {
+	// small bars, one per year from the first play to this year; when every dated play is
+	// from this year, one per month instead (a single bar would say nothing). Plays that
+	// were counted without a date (an import of play counts, say) are named underneath.
+	yearStrip(gr, x, y, w, here, lfm, what, hereMs = [], thereMs = [], undated = 0, all = 0) {
 		const c = Theme.c, f = Theme.f;
 		const ys = Object.keys(here || {}).concat(Object.keys(lfm || {})).map(Number);
-		if (!ys.length) return y;
-		const from = Math.min(...ys), to = Math.max(new Date().getFullYear(), ...ys), n = to - from + 1;
+		const num = v => v.toLocaleString();
+		const note = yy => {
+			if (undated <= 0) return yy;
+			const s = undated >= all ? (all === 1 ? 'The 1 play has no date' : `None of the ${num(all)} plays has a date`)
+				: `${num(undated)} of ${num(all)} plays ${undated === 1 ? 'has' : 'have'} no date, so ${undated === 1 ? 'it is' : 'they are'} not shown here`;
+			this.T(gr, ys.length ? s : `${what}: ${s[0].toLowerCase()}${s.slice(1)}`, f.small, c.faint, x, yy, w, gu(2.3));
+			return yy + gu(3.5);
+		};
+		if (!ys.length) return note(y);
+		let from = Math.min(...ys), to = Math.max(new Date().getFullYear(), ...ys);
+		const months = from === to, year = from;
+		if (months) { here = Plays.byMonth(year, hereMs); lfm = Plays.byMonth(year, thereMs); from = 0; to = 11; }
+		const n = to - from + 1, MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], name = v => months ? MON[v] : String(v);
 		const tot = yr => ((here || {})[yr] || 0) + ((lfm || {})[yr] || 0);
-		let max = 1, best = from;
+		let max = 0, best = from;
 		for (let yr = from; yr <= to; yr++) { if (tot(yr) > max) { max = tot(yr); best = yr; } }
-		this.T(gr, title, f.small, c.faint, x, y, w, gu(2.3));
-		this.T(gr, `most in ${best}: ${max.toLocaleString()}`, f.small, c.dim, x, y, w, gu(2.3), DT.right | DT_LINE);
+		this.T(gr, months ? `${what} by month, ${year}` : `${what} by year`, f.small, c.faint, x, y, w, gu(2.3));
+		this.T(gr, `most in ${name(best)}: ${num(max)}`, f.small, c.dim, x, y, w, gu(2.3), DT.right | DT_LINE);
 		y += gu(2.8);
 		const H = gu(4.5), gap = n > 30 ? px(1) : px(3), bw = Math.max(px(2), Math.floor((w - gap * (n - 1)) / n));
 		if (!this.dry) for (let i = 0; i < n; i++) {
@@ -628,12 +643,12 @@ class DetailsScreen {
 		}
 		y += H + px(3);
 		if (bw >= gu(4)) { // room: every year under its bar
-			if (!this.dry) for (let i = 0; i < n; i++) txt(gr, (n > 6 ? "'" + String(from + i).slice(2) : String(from + i)), f.small, from + i === best ? c.text : c.faint, x + i * (bw + gap), y, bw, gu(2.3), DT.center | DT_LINE);
+			if (!this.dry) for (let i = 0; i < n; i++) txt(gr, months ? MON[i] : n > 6 ? "'" + String(from + i).slice(2) : String(from + i), f.small, from + i === best ? c.text : c.faint, x + i * (bw + gap), y, bw, gu(2.3), DT.center | DT_LINE);
 		} else {
-			this.T(gr, String(from), f.small, c.faint, x, y, gu(8), gu(2.3));
-			if (to > from) this.T(gr, String(to), f.small, c.faint, x + w - gu(8), y, gu(8), gu(2.3), DT.right | DT_LINE);
+			this.T(gr, name(from), f.small, c.faint, x, y, gu(8), gu(2.3));
+			if (to > from) this.T(gr, name(to), f.small, c.faint, x + w - gu(8), y, gu(8), gu(2.3), DT.right | DT_LINE);
 		}
-		return y + gu(3.5);
+		return undated > 0 ? note(y + gu(2.6)) : y + gu(3.5);
 	}
 
 	// ---- Your Discogs: in your collection, on your wantlist, or neither, as a badge

@@ -31,6 +31,8 @@ const Plays = {
 		if (!js || js.length < 3 || js.length > PLAYS_MAX_JSON) return [];
 		try { const a = JSON.parse(js); return Array.isArray(a) ? a.map(v => this.ms(v)).filter(Boolean) : []; } catch (e) { return []; }
 	},
+	// the dated plays of one track here (a personal add-on may know more: see main.js, my-copy.js)
+	here(js, artist, title) { return this.dates(js); },
 	// how many plays a list holds, without reading every date
 	count(js) {
 		if (!js || js.length < 3 || js.length > PLAYS_MAX_JSON) return 0;
@@ -43,6 +45,12 @@ const Plays = {
 	byYear(...lists) {
 		const out = {};
 		for (const l of lists) for (const t of l) { const y = new Date(t).getFullYear(); out[y] = (out[y] || 0) + 1; }
+		return out;
+	},
+	// { month 0 to 11: plays } in one year
+	byMonth(year, ...lists) {
+		const out = {};
+		for (const l of lists) for (const t of l) { const d = new Date(t); if (d.getFullYear() === year) out[d.getMonth()] = (out[d.getMonth()] || 0) + 1; }
 		return out;
 	},
 	// "Most in 2019 (34) · 2021 (12) · 2024 (9)"

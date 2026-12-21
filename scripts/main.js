@@ -33,6 +33,8 @@ inc('ui/nav.js');
 inc('ui/nowplaying.js');
 inc('ui/titlebar.js');
 inc('core/backup.js');
+// your own additions, if you made any: a script in the data folder, which updates leave alone
+if (utils.IsFile(MOR.dataDir + 'my-copy.js')) try { include(MOR.dataDir + 'my-copy.js'); } catch (e) { log('my-copy.js failed:', e.message); }
 
 // open the Biography screen for one artist (from any screen)
 function showBiography(name, h) {
