@@ -442,10 +442,10 @@ class PlaylistScreen {
 		txt(gr, t[1], isPlaying ? f.bodyBold : f.body, c.text, cx, y, cols.titleW - gu(2), h);
 		cx += cols.titleW;
 		if (cols.artistW) txt(gr, t[2] !== t[3] || !this.group.key ? t[2] : '', f.body, c.dim, cx, y, cols.artistW - gu(2), h);
+		txt(gr, t[5], f.small, c.dim, x + w - cols.lenW - gu(1), y, cols.lenW, h, DT.right | DT_LINE); // before the bar: its box touches the end of it
 		const plays = parseInt(t[6], 10) || 0, bx = x + w - cols.lenW - cols.barW - gu(1), by = y + Math.floor(h / 2) - px(1);
 		roundRect(gr, bx, by, cols.barW, px(3), px(2), c.line);
 		if (plays) roundRect(gr, bx, by, Math.max(px(3), Math.round(cols.barW * plays / this.maxPlays)), px(3), px(2), isPlaying ? c.accent : c.dim);
-		txt(gr, t[5], f.small, c.dim, x + w - cols.lenW - gu(1), y, cols.lenW, h, DT.right | DT_LINE);
 	}
 
 	paintSidebar(gr) {

@@ -58,12 +58,13 @@ function fontId(font) { let id = FONT_IDS.get(font); if (!id) { id = ++fontSeq; 
 // opaque background, so the copy looks exactly like the text drawn in place.
 const TextSprites = {
 	W: 1024, H: 512, MAX_SHEETS: 12, // small sheets: making one copyable after new text is quick
-	map: new Map(), sheets: [], on: true, pending: false,
-	clear() { this.map.clear(); this.sheets = []; },
+	map: new Map(), sheets: [], on: true, queue: [], blends: new Map(), ink: null, scratch: {},
+	clear() { this.map.clear(); this.sheets = []; this.queue = []; },
 	newSheet() {
-		const s = { img: gdi.CreateImage(this.W, this.H), raw: null, g: null, dirty: false, shelves: [], y: 0, keys: [] };
+		const bytes = new Uint8Array(this.W * this.H * 4);
+		const s = { bytes, px: new Uint32Array(bytes.buffer), raw: null, dirty: false, shelves: [], y: 0, keys: [] };
 		this.sheets.push(s);
-		while (this.sheets.length > this.MAX_SHEETS) { const old = this.sheets.shift(); if (old.g) old.img.ReleaseGraphics(old.g); for (const k of old.keys) this.map.delete(k); }
+		while (this.sheets.length > this.MAX_SHEETS) for (const k of this.sheets.shift().keys) this.map.delete(k);
 		return s;
 	},
 	// room for a w x h picture: on a shelf of that height, else a new shelf, else a new sheet
@@ -73,17 +74,9 @@ const TextSprites = {
 			let shelf = s.shelves.find(k => k.h === h && k.x + w <= this.W);
 			if (!shelf && s.y + h <= this.H) { shelf = { y: s.y, h, x: 0 }; s.shelves.push(shelf); s.y += h; }
 			if (shelf) { const at = { s, x: shelf.x, y: shelf.y }; shelf.x += w; return at; }
-			this.flush(s);
 			s = this.newSheet();
 		}
 		return null;
-	},
-	// after each paint: lines drawn onto the sheets become copyable
-	flush(only) {
-		for (const s of only ? [only] : this.sheets) {
-			if (s.g) { s.img.ReleaseGraphics(s.g); s.g = null; }
-			if (s.dirty) { s.raw = s.img.CreateRawBitmap(); s.dirty = false; }
-		}
 	},
 	// lines: [text, font, colour, dx, dy, w, h, flags], placed inside the w x h box at x, y
 	draw(gr, lines, bg, x, y, w, h) {
@@ -93,34 +86,131 @@ const TextSprites = {
 		const e = this.map.get(k);
 		if (e && e.ready) { gr.GdiDrawBitmap(e.s.raw, x, y, w, h, e.x, e.y, w, h); return; }
 		for (const l of lines) this.line(gr, l, x, y);
-		if (e || w > this.W || h > 256) return;
+		if (e || w > this.W || h > 256 || lines.some(l => Math.ceil(l[5]) > this.W || Math.ceil(l[6]) > this.H)) return;
 		const at = this.place(w, h);
 		if (!at) return;
-		if (!at.s.g) at.s.g = at.s.img.GetGraphics();
-		const g = at.s.g;
-		g.FillSolidRect(at.x, at.y, w, h, bg);
-		g.SetTextRenderingHint(5);
-		g.PushClip(at.x, at.y, w, h);
-		for (const l of lines) this.line(g, l, at.x, at.y);
-		g.PopClip();
-		at.s.dirty = true; at.s.keys.push(k);
-		const entry = { s: at.s, x: at.x, y: at.y, ready: false };
+		at.s.keys.push(k);
+		const entry = { s: at.s, x: at.x, y: at.y, w, h, bg, lines, ready: false };
 		this.map.set(k, entry);
-		(this.fresh || (this.fresh = [])).push(entry);
-		this.pending = true;
+		this.queue.push(entry);
 	},
+	smoothed(l) { return (l[7] && typeof l[7] === 'object') || !!(Theme.smooth && Theme.smooth.has(l[1])); }, // drawn through GDI+
 	// one line (or wrapped paragraph) of a picture; flags { gdip: format } draws it through GDI+
-	line(g, l, x, y) {
+	line(g, l, x, y, col = l[2]) {
 		const lx = x + Math.round(l[3]), ly = y + Math.round(l[4]), lw = Math.ceil(l[5]), lh = Math.ceil(l[6]);
-		if (l[7] && typeof l[7] === 'object') g.DrawString(l[0], l[1], l[2], lx, ly, lw, lh, l[7].gdip);
-		else txtDirect(g, l[0], l[1], l[2], lx, ly, lw, lh, l[7]);
+		if (l[7] && typeof l[7] === 'object') g.DrawString(l[0], l[1], col, lx, ly, lw, lh, l[7].gdip);
+		else txtDirect(g, l[0], l[1], col, lx, ly, lw, lh, l[7]);
 	},
+	// Windows cannot draw its text cleanly on a picture: it blends the edges of the
+	// letters with a near-black of its own (SENTINEL) instead of the background, which
+	// looks rough on light themes. So each line is drawn in white, which shows how much
+	// ink every pixel has, and the ink is then blended with the real background by the
+	// same rule Windows uses: in a gamma set by the text contrast of this PC.
+	SENTINEL: [12, 11, 13], // blue, green, red
+	inkTables(gamma) {
+		const top = Math.pow(255, gamma);
+		return this.SENTINEL.map(n => {
+			const low = Math.pow(n, gamma), t = new Float64Array(256);
+			for (let v = 0; v < 256; v++) t[v] = v <= n ? 0 : (Math.pow(v, gamma) - low) / (top - low);
+			return t;
+		});
+	},
+	// finds the gamma by drawing one line in white and in grey; false when no rule fits
+	learn(font) {
+		const W = 400, H = 40, img = gdi.CreateImage(W, H), g = img.GetGraphics();
+		g.FillSolidRect(0, 0, W, H, 0xff000000);
+		for (const [y, col] of [[0, 0xffffffff], [20, 0xff808080]]) g.GdiDrawText('Sample 0123 RagWord', font, col, 0, y, W, 20, 0);
+		img.ReleaseGraphics(g);
+		const d = img.GetPixelData('bgr24'), seen = new Map();
+		for (let i = 0; i < W * 20 * 3; i++) if (d[i]) seen.set((i % 3) * 65536 + d[i] * 256 + d[i + W * 20 * 3], 1);
+		let best = 1e9;
+		for (let gamma = 0.8; gamma < 2.8; gamma += 0.02) {
+			const ink = this.inkTables(gamma), c = Math.pow(128, gamma);
+			let worst = 0;
+			for (const k of seen.keys()) {
+				const ch = k >> 16, a = ink[ch][(k >> 8) & 255];
+				worst = Math.max(worst, Math.abs(Math.pow(c * a + Math.pow(this.SENTINEL[ch], gamma) * (1 - a), 1 / gamma) - (k & 255)));
+			}
+			if (worst < best) { best = worst; this.gamma = gamma; this.ink = ink; }
+		}
+		this.fit = best;
+		return seen.size > 0 && best <= 4;
+	},
+	// what each amount of ink looks like for one text colour on one background
+	blend(col, bg) {
+		const k = col + '\u0001' + bg;
+		let t = this.blends.get(k);
+		if (t) return t;
+		t = [0, 8, 16].map((sh, ch) => {
+			const c = Math.pow((col >>> sh) & 255, this.gamma), b = Math.pow((bg >>> sh) & 255, this.gamma), out = new Uint32Array(256);
+			for (let v = 0; v < 256; v++) { const a = this.ink[ch][v]; out[v] = Math.round(Math.pow(c * a + b * (1 - a), 1 / this.gamma)) << sh; }
+			return out;
+		});
+		if (this.blends.size > 400) this.blends.clear();
+		this.blends.set(k, t);
+		return t;
+	},
+	// draws the waiting lines on a scratch picture, then puts them on their sheets
+	copy(jobs, H) {
+		const W = this.W, img = this.scratch[H] || (this.scratch[H] = gdi.CreateImage(W, H)), g = img.GetGraphics();
+		g.FillSolidRect(0, 0, W, H, 0xff000000);
+		g.SetTextRenderingHint(5);
+		for (const j of jobs) {
+			const l = j.l;
+			if (j.smooth) g.FillSolidRect(j.x, 0, j.w, j.h, j.e.bg);
+			this.line(g, l, j.x - Math.round(l[3]), -Math.round(l[4]), j.smooth ? l[2] : 0xffffffff);
+		}
+		img.ReleaseGraphics(g);
+		const bytes = img.GetPixelData('bgra32'), src = new Uint32Array(bytes.buffer, bytes.byteOffset, W * H);
+		for (const j of jobs) this.lay(src, j);
+	},
+	// one line from the scratch picture to its place on the sheet
+	lay(src, j) {
+		const W = this.W, e = j.e, l = j.l, px = e.s.px, dx = Math.round(l[3]), dy = Math.round(l[4]);
+		const x0 = Math.max(0, -dx), x1 = Math.min(j.w, e.w - dx), y1 = Math.min(j.h, e.h - dy);
+		const t = j.smooth ? null : this.blend(l[2], e.bg), tb = t && t[0], tg = t && t[1], tr = t && t[2];
+		for (let r = Math.max(0, -dy); r < y1; r++) {
+			let i = r * W + j.x + x0, o = (e.y + dy + r) * W + e.x + dx + x0;
+			const end = i + x1 - x0;
+			if (!t) { px.set(src.subarray(i, end), o); continue; }
+			for (; i < end; i++, o++) {
+				const v = src[i];
+				if ((v & 0xffffff) !== 0) px[o] = (0xff000000 | tb[v & 255] | tg[(v >>> 8) & 255] | tr[(v >>> 16) & 255]) >>> 0;
+			}
+		}
+	},
+	// after each paint: the lines seen for the first time are made ready for the next one
 	afterPaint() {
-		if (!this.pending) return;
-		this.pending = false;
-		this.flush();
-		for (const e of this.fresh) e.ready = !!e.s.raw;
-		this.fresh = [];
+		if (!this.queue.length) return;
+		const queue = this.queue;
+		this.queue = [];
+		try {
+			if (!this.ink) {
+				const l = queue[0].lines[0];
+				if (!this.learn(l[1])) { this.on = false; this.clear(); log('text is drawn directly on this PC (no blending rule fits)'); return; }
+			}
+			const W = this.W;
+			// one row of lines at a time, on a scratch picture just tall enough: Windows goes
+			// through the whole picture for every line it draws on it, so small is quick
+			const rows = {};
+			for (const e of queue) {
+				const px = e.s.px;
+				for (let q = 0, o = e.y * W + e.x; q < e.h; q++, o += W) px.fill(e.bg >>> 0, o, o + e.w);
+				for (const l of e.lines) {
+					const w = Math.ceil(l[5]), h = Math.ceil(l[6]);
+					if (w <= 0 || h <= 0) continue;
+					const H = [20, 28, 40, 64, 128, 256].find(n => n >= h) || this.H;
+					let row = rows[H] || (rows[H] = { x: 0, jobs: [] });
+					if (row.x + w > W) { this.copy(row.jobs, H); row = rows[H] = { x: 0, jobs: [] }; }
+					row.jobs.push({ e, l, x: row.x, w, h, smooth: this.smoothed(l) });
+					row.x += w;
+				}
+				e.s.dirty = true;
+			}
+			for (const H in rows) this.copy(rows[H].jobs, +H);
+			for (const s of this.sheets) if (s.dirty) { s.raw = gdi.CreateImageFromPixelData(s.bytes, W, this.H, 'bgra32').CreateRawBitmap(); s.dirty = false; }
+			for (const e of queue) { e.ready = !!e.s.raw; e.lines = null; }
+		} catch (e) { this.on = false; this.clear(); log('text copies are off:', e.message); }
 	},
 };
 
