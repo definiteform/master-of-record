@@ -53,6 +53,36 @@ function homeStatsJob(fields, limits, dbPath) {
 	const t1 = Date.now();
 
 	const albums = new Map();
+	// Copies of one album (another pressing, another rip) are one album in the lists of what
+	// you play. Copies belong together when they share a Discogs master release, or the artist
+	// and title with the same year, or the artist and title where one has no master release.
+	const copies = new Map();
+	for (let i = 0; i < rows.length; i++) {
+		const p = rows[i].split('\u0001', 12), key = p[0] + '\u0002' + p[1] + '\u0002' + p[10];
+		if (!copies.has(key)) copies.set(key, { key, name: (p[0].trim() + '\u0002' + p[1].trim()).toLowerCase(), year: (/\d{4}/.exec(p[2]) || [''])[0], mid: parseInt(p[11], 10) || 0, up: null });
+	}
+	const top = o => { while (o.up) o = o.up; return o; };
+	const join = (x, y) => { x = top(x); y = top(y); if (x !== y) y.up = x; };
+	const same = new Map(), byName = new Map();
+	for (const o of copies.values()) {
+		for (const k of [o.mid ? 'm' + o.mid : '', o.year ? 'y' + o.year + '\u0002' + o.name : '']) if (k) { const q = same.get(k); if (q) join(q, o); else same.set(k, o); }
+		const l = byName.get(o.name); if (l) l.push(o); else byName.set(o.name, [o]);
+	}
+	for (const l of byName.values()) {
+		const loose = l.filter(o => !o.mid); if (l.length < 2 || !loose.length) continue;
+		for (const o of loose) join(loose[0], o);
+		// different master releases of one name (two self-titled albums) stay apart
+		const masters = new Set(l.filter(o => o.mid).map(top)); if (masters.size === 1) join([...masters][0], loose[0]);
+	}
+	const groups = new Map(), groupOf = new Map();
+	for (const o of copies.values()) {
+		const id = top(o).key; let g = groups.get(id);
+		if (!g) groups.set(id, g = { id, copies: [], plays: 0, lfm: 0, last: '', added: '', records: new Map(), lfmBy: new Map(), times: new Map() });
+		g.copies.push(o.key); groupOf.set(o.key, g);
+	}
+	// true when another copy already brought the same thing: copies with the same tags share
+	// their play record, and every copy has the same Last.fm plays, which count once
+	const elsewhere = (map, k, key) => { const q = map.get(k); if (q === undefined) { map.set(k, key); return false; } return q !== key; };
 	let tracks = 0, playedTracks = 0, seconds = 0;
 	for (let i = 0; i < rows.length; i++) {
 		const p = rows[i].split('\u0001');
@@ -66,9 +96,19 @@ function homeStatsJob(fields, limits, dbPath) {
 		}
 		const here = timesOf(p[21]), there = timesOf(p[22]);
 		const plays = Math.max(parseInt(p[3], 10) || 0, here.length);
-		a.plays += plays; a.lfm += Math.max(lfmOf(p[5], p[19], p[20]), there.length); a.tracks++;
+		const lfm = Math.max(lfmOf(p[5], p[19], p[20]), there.length);
+		a.plays += plays; a.lfm += lfm; a.tracks++;
+		const g = groupOf.get(key), many = g.copies.length > 1, name = many ? p[20].trim().toLowerCase() : '';
+		if (!many) { g.plays += plays; g.lfm += lfm; }
+		else {
+			if (plays && !elsewhere(g.records, name + '\u0002' + plays + '\u0002' + p[4] + '\u0002' + p[21], key)) g.plays += plays;
+			const was = g.lfmBy.get(name) || 0; if (lfm > was) { g.lfm += lfm - was; g.lfmBy.set(name, lfm); }
+		}
+		if (p[4] && p[4] > g.last) g.last = p[4];
+		if (p[18] && p[18] > g.added) g.added = p[18];
 		for (const [list, src] of [[here, 'here'], [there, 'lfm']]) {
 			for (const t of list) {
+				if (many && elsewhere(g.times, src + t + name, key)) continue;
 				const yi = yearIdx(t), y = 1990 + yi;
 				const Y = years[y] || (years[y] = { here: 0, lfm: 0 }); Y[src]++;
 				if (t >= monthStart) {
@@ -77,7 +117,7 @@ function homeStatsJob(fields, limits, dbPath) {
 					const M = months[k] || (months[k] = { here: 0, lfm: 0 }); M[src]++;
 				}
 				if (y < today.y && t >= dayOf[yi][0] && t < dayOf[yi][1]) {
-					let o = onday.get(key); if (!o) onday.set(key, o = { key, years: new Set(), n: 0 });
+					let o = onday.get(g.id); if (!o) onday.set(g.id, o = { g, years: new Set(), n: 0 });
 					o.years.add(y); o.n++;
 				}
 				if (src === 'here') playsHere++; else playsLfm++;
@@ -91,18 +131,26 @@ function homeStatsJob(fields, limits, dbPath) {
 		tracks++;
 	}
 	const all = [...albums.values()];
-	const recent = all.filter(a => a.last).sort((x, y) => (x.last < y.last ? 1 : -1)).slice(0, limits.recent);
-	const most = all.filter(a => a.plays > 0).sort((x, y) => y.plays - x.plays).slice(0, limits.most);
+	// one entry for each album, shown as the copy that has the most of `by`
+	const one = (g, by) => {
+		let r = null;
+		for (const k of g.copies) { const a = albums.get(k); if (!r || a[by] > r[by] || (a[by] === r[by] && a.tracks > r.tracks)) r = a; }
+		return Object.assign({}, r, { gid: g.id, plays: g.plays, lfm: g.lfm, last: g.last, added: g.added });
+	};
+	const every = [...groups.values()];
+	const pick = (list, by) => list.map(g => one(g, by));
+	const recent = pick(every.filter(a => a.last).sort((x, y) => (x.last < y.last ? 1 : -1)).slice(0, limits.recent), 'last');
+	const most = pick(every.filter(a => a.plays > 0).sort((x, y) => y.plays - x.plays).slice(0, limits.most), 'plays');
 	// more choices for Jump back in: newest in the library, never played, played a lot but not for a
 	// year or more, and a random handful (a new handful each time Home is read)
 	const n2 = limits.recent;
-	const added = all.filter(a => a.added).sort((x, y) => (x.added < y.added ? 1 : -1)).slice(0, n2);
-	const unplayed = all.filter(a => a.plays === 0).sort((x, y) => (x.added < y.added ? 1 : -1)).slice(0, n2);
+	const added = pick(every.filter(a => a.added).sort((x, y) => (x.added < y.added ? 1 : -1)).slice(0, n2), 'added');
+	const unplayed = pick(every.filter(a => a.plays === 0).sort((x, y) => (x.added < y.added ? 1 : -1)).slice(0, n2), 'added');
 	const yearAgo = new Date(Date.now() - 365 * 86400000), pad = v => String(v).padStart(2, '0');
 	const cutoff = yearAgo.getFullYear() + '-' + pad(yearAgo.getMonth() + 1) + '-' + pad(yearAgo.getDate());
-	const rediscover = all.filter(a => a.plays >= 3 && a.last && a.last < cutoff).sort((x, y) => y.plays - x.plays).slice(0, n2);
+	const rediscover = pick(every.filter(a => a.plays >= 3 && a.last && a.last < cutoff).sort((x, y) => y.plays - x.plays).slice(0, n2), 'plays');
 	const random = [];
-	for (let k = 0, pool = all.slice(); k < n2 && pool.length; k++) random.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+	for (let k = 0, pool = every.slice(); k < n2 && pool.length; k++) random.push(one(pool.splice(Math.floor(Math.random() * pool.length), 1)[0], 'plays'));
 
 	// Discogs shelf: formats and countries
 	const formats = {}, countries = {}, media = {};
@@ -150,8 +198,8 @@ function homeStatsJob(fields, limits, dbPath) {
 
 	keepLatest();
 	const ondayList = [...onday.values()].sort((x, y) => y.n - x.n).slice(0, limits.onday || 20)
-		.map(o => Object.assign({}, albums.get(o.key), { years: [...o.years].sort((x, y) => y - x), dayPlays: o.n }));
-	const history = latest.map(l => Object.assign({}, albums.get(l.key), { t: l.t, src: l.src, track: l.title, trackArtist: l.artist, i: l.i }));
+		.map(o => Object.assign(one(o.g, 'plays'), { years: [...o.years].sort((x, y) => y - x), dayPlays: o.n }));
+	const history = latest.map(l => Object.assign({}, albums.get(l.key), { gid: groupOf.get(l.key).id, t: l.t, src: l.src, track: l.title, trackArtist: l.artist, i: l.i }));
 	const yearList = Object.keys(years).map(Number).sort((x, y) => x - y).map(y => ({ y, here: years[y].here, lfm: years[y].lfm }));
 	const monthList = [];
 	for (let k = 0; k < 12; k++) { const dt = new Date(today.y, today.m - 11 + k, 1), m = months[dt.getFullYear() * 12 + dt.getMonth()] || { here: 0, lfm: 0 }; monthList.push({ y: dt.getFullYear(), m: dt.getMonth(), here: m.here, lfm: m.lfm }); }
@@ -162,7 +210,7 @@ function homeStatsJob(fields, limits, dbPath) {
 	for (const a of ondayList) handles.Add(lib[a.first]);
 	for (const a of history) handles.Add(lib[a.i]);
 	for (const list of [added, unplayed, rediscover, random]) for (const a of list) handles.Add(lib[a.first]);
-	const strip = a => ({ key: a.key, artist: a.artist, album: a.album, date: a.date, plays: a.plays, lfm: a.lfm, last: a.last,
+	const strip = a => ({ key: a.key, gid: a.gid, artist: a.artist, album: a.album, date: a.date, plays: a.plays, lfm: a.lfm, last: a.last,
 		tracks: a.tracks, rid: a.rid, format: a.format, country: a.country, label: a.label, catno: a.catno,
 		years: a.years, dayPlays: a.dayPlays, t: a.t, src: a.src, track: a.track, trackArtist: a.trackArtist, added: a.added });
 

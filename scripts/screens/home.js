@@ -313,9 +313,10 @@ class HomeScreen {
 		const c = Theme.c, f = Theme.f;
 		const show = JUMP_SHOWS.find(o => o.id === Settings.get('home.jumpShow')) || JUMP_SHOWS[0];
 		const primary = this.data[show.id] || [];
-		const seen = new Set(primary.map(a => a.key)), list = primary.map((a, i) => ({ a, section: show.id, i }));
+		const idOf = a => a.gid || a.key; // copies of one album share a gid (workers/home-stats.js)
+		const seen = new Set(primary.map(idOf)), list = primary.map((a, i) => ({ a, section: show.id, i }));
 		// recently played: when they don't fill the space, your favourites follow
-		if (show.id === 'recent') for (const sec of ['most', 'onday', 'history']) (this.data[sec] || []).forEach((a, i) => { if (a.key && !seen.has(a.key)) { seen.add(a.key); list.push({ a, section: sec, i }); } });
+		if (show.id === 'recent') for (const sec of ['most', 'onday', 'history']) (this.data[sec] || []).forEach((a, i) => { if (a.key && !seen.has(idOf(a))) { seen.add(idOf(a)); list.push({ a, section: sec, i }); } });
 		// heading, with what it lists as a choice on the right
 		txt(gr, 'Jump back in', f.bodyBold, c.text, x, y, w, gu(3));
 		const pl = (show.short || show.name) + '  \u25BE', pw = Math.min(textW(gr, pl, f.small) + gu(2.5), Math.floor(w * 0.6)), pr = { x: x + w - pw, y: y - px(2), w: pw, h: gu(3.2) };
