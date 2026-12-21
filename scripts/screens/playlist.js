@@ -344,6 +344,8 @@ class PlaylistScreen {
 			roundRect(gr, x, y + px(10), px(3), h - px(18), px(2), c.accent);
 		} else if (hot) roundRect(gr, x, y + px(4), w, h - px(6), px(8), c.hover);
 		const n = row.last - row.i + 1;
+		// a plain header (no band, tint or highlight): its text is copied from a picture
+		const txt = row.banded || row.loved || hot ? TXT : (g, ...r) => txtOn(g, c.bg, ...r);
 		const detail = (row.folded ? `${n} ${n === 1 ? 'track' : 'tracks'}  \u00B7  ` : '') + (t[15] || (row.albums === 1 ? [t[22], t[4], t[8]].filter(Boolean).join('  ·  ') : row.albums + ' albums'));
 		const right = this.paintMarks(gr, row, x, y + px(2), w - gu(1), h - px(2), Settings.get('grouping.covers'));
 		let tx = x + gu(1); // same place for every group, loved or not, so arrows and covers line up
@@ -355,8 +357,8 @@ class PlaylistScreen {
 			const cs = h - gu(2);
 			drawCover(gr, this.groupCover(row), tx, y + gu(1), cs);
 			tx += cs + gu(2);
-			txt(gr, t[14] || '—', f.bodyBold, c.text, tx, y + gu(2) - px(2), right - tx, gu(3));
-			txt(gr, detail, f.small, c.dim, tx, y + gu(5) - px(4), right - tx, gu(2) + px(2));
+			const two = [[t[14] || '—', f.bodyBold, c.text, tx, y + gu(2) - px(2), right - tx, gu(3)], [detail, f.small, c.dim, tx, y + gu(5) - px(4), right - tx, gu(2) + px(2)]];
+			if (txt === TXT) for (const l of two) TXT(gr, ...l); else txtBlockOn(gr, c.bg, { x: tx, y: y + gu(2) - px(2), w: right - tx, h: gu(5) }, two);
 		} else {
 			const tw = Math.min(textW(gr, t[14] || '—', f.bodyBold) + gu(2), Math.floor((right - tx) * 0.6));
 			txt(gr, t[14] || '—', f.bodyBold, c.text, tx, y + gu(1), tw, h - gu(1));
@@ -434,6 +436,7 @@ class PlaylistScreen {
 		else if (sel) roundRect(gr, x, y, w, h, px(6), c.raised);
 		else if (hot) roundRect(gr, x, y, w, h, px(6), c.hover);
 		if (isPlaying) roundRect(gr, x, y + px(8), px(3), h - px(16), px(2), c.accent);
+		const txt = isPlaying || sel || hot ? TXT : (g, ...r) => txtOn(g, c.bg, ...r); // plain background: copied from a picture
 		let cx = x + gu(1);
 		txt(gr, isPlaying ? (fb.IsPaused ? ICON.pause : ICON.play) : t[0], isPlaying ? f.icon : f.small, isPlaying ? c.accent : c.faint, cx, y, cols.posW - gu(1), h, DT.right | DT_LINE);
 		cx += cols.posW + gu(1);
@@ -814,7 +817,16 @@ class PlaylistScreen {
 		return true;
 	}
 
-	wheel(step) { this.scroll -= step * gu(12); this.clampScroll(); this.app.repaintRect(this.rect); }
+	// scrolling: only the list and its scroll bar move, the side panel and header stay
+	wheel(step) {
+		const clamp = v => { const o = this.scroll; this.scroll = v; this.clampScroll(); v = this.scroll; this.scroll = o; return v; };
+		Glide.by(this, 'scroll', -step * gu(12), clamp, () => {
+			const lr = this.listR, r = this.rect;
+			if (!lr) { this.app.repaintRect(r); return; }
+			const x = lr.x - px(4);
+			this.app.repaintRect({ x, y: lr.y, w: r.x + r.w - x, h: lr.h });
+		});
+	}
 
 	playlistMenu(x, y) {
 		const m = new SkinMenu();

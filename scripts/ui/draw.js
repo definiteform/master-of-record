@@ -12,9 +12,13 @@ const ICON = {
 function txt(gr, s, font, col, x, y, w, h, flags = DT_LINE) {
 	if (s === '' || s === null || s === undefined || w <= 0) return; // nothing to draw: skip the GDI call
 	if (Paint.clip && Paint.outside(gr, x, y, w, h)) return; // not in the part being redrawn
+	if (Theme.upper && Theme.upper.has(font)) s = String(s).toUpperCase(); // signal style: capitals for titles
+	txtDirect(gr, s, font, col, x, y, w, h, flags);
+}
+const TXT = txt; // for screens that name their own text helper txt
+function txtDirect(gr, s, font, col, x, y, w, h, flags = DT_LINE) {
 	// thin display fonts (the console style's light capitals) look jagged through
 	// classic GDI text, so they are drawn smoothed through GDI+ instead
-	if (Theme.upper && Theme.upper.has(font)) s = String(s).toUpperCase(); // signal style: capitals for titles
 	if (Theme.smooth && Theme.smooth.has(font)) {
 		const ha = flags & DT.right ? 2 : flags & DT.center ? 1 : 0, va = flags & DT.vcenter ? 1 : 0;
 		const fmt = (ha << 28) | (va << 24) | (3 << 20) | 0x1000; // align, ellipsis, one line
@@ -28,7 +32,112 @@ function txt(gr, s, font, col, x, y, w, h, flags = DT_LINE) {
 
 function textW(gr, s, font) {
 	if (Theme.upper && Theme.upper.has(font)) s = String(s).toUpperCase(); // measured as drawn
-	return Math.ceil(gr.CalcTextWidth(String(s), font));
+	s = String(s);
+	const k = fontId(font) + '\u0001' + s;
+	let v = TEXT_W.get(k);
+	if (v === undefined) {
+		v = Math.ceil(gr.CalcTextWidth(s, font));
+		if (TEXT_W.size > 20000) TEXT_W.clear();
+		TEXT_W.set(k, v);
+	}
+	return v;
+}
+const TEXT_W = new Map(); // text widths already measured, by font and text
+// a number for each font object (fonts are made afresh when the theme changes)
+const FONT_IDS = new WeakMap();
+let fontSeq = 0;
+function fontId(font) { let id = FONT_IDS.get(font); if (!id) { id = ++fontSeq; FONT_IDS.set(font, id); } return id; }
+
+// Text on a known solid background, drawn once and then copied.
+// Drawing text is the slowest thing the skin does (about 0.07 ms a line, a few
+// hundred lines a screen); copying a picture of it is about 14 times faster. The
+// pictures live on a few large sheets: Windows limits how many pictures a program
+// may hold, so there is no picture per line. A line seen for the first time is
+// drawn the ordinary way and put on a sheet, ready for the next frame; when the
+// sheets are full the oldest is emptied. Only for the window itself, and only on an
+// opaque background, so the copy looks exactly like the text drawn in place.
+const TextSprites = {
+	W: 1024, H: 512, MAX_SHEETS: 12, // small sheets: making one copyable after new text is quick
+	map: new Map(), sheets: [], on: true, pending: false,
+	clear() { this.map.clear(); this.sheets = []; },
+	newSheet() {
+		const s = { img: gdi.CreateImage(this.W, this.H), raw: null, g: null, dirty: false, shelves: [], y: 0, keys: [] };
+		this.sheets.push(s);
+		while (this.sheets.length > this.MAX_SHEETS) { const old = this.sheets.shift(); if (old.g) old.img.ReleaseGraphics(old.g); for (const k of old.keys) this.map.delete(k); }
+		return s;
+	},
+	// room for a w x h picture: on a shelf of that height, else a new shelf, else a new sheet
+	place(w, h) {
+		let s = this.sheets[this.sheets.length - 1] || this.newSheet();
+		for (let tries = 0; tries < 2; tries++) {
+			let shelf = s.shelves.find(k => k.h === h && k.x + w <= this.W);
+			if (!shelf && s.y + h <= this.H) { shelf = { y: s.y, h, x: 0 }; s.shelves.push(shelf); s.y += h; }
+			if (shelf) { const at = { s, x: shelf.x, y: shelf.y }; shelf.x += w; return at; }
+			this.flush(s);
+			s = this.newSheet();
+		}
+		return null;
+	},
+	// after each paint: lines drawn onto the sheets become copyable
+	flush(only) {
+		for (const s of only ? [only] : this.sheets) {
+			if (s.g) { s.img.ReleaseGraphics(s.g); s.g = null; }
+			if (s.dirty) { s.raw = s.img.CreateRawBitmap(); s.dirty = false; }
+		}
+	},
+	// lines: [text, font, colour, dx, dy, w, h, flags], placed inside the w x h box at x, y
+	draw(gr, lines, bg, x, y, w, h) {
+		x = Math.round(x); y = Math.round(y); w = Math.ceil(w); h = Math.ceil(h);
+		let k = bg + '\u0001' + w + '\u0001' + h;
+		for (const l of lines) k += '\u0002' + fontId(l[1]) + '\u0001' + l[2] + '\u0001' + Math.round(l[3]) + '\u0001' + Math.round(l[4]) + '\u0001' + Math.ceil(l[5]) + '\u0001' + Math.ceil(l[6]) + '\u0001' + l[7] + '\u0001' + l[0];
+		const e = this.map.get(k);
+		if (e && e.ready) { gr.GdiDrawBitmap(e.s.raw, x, y, w, h, e.x, e.y, w, h); return; }
+		for (const l of lines) txtDirect(gr, l[0], l[1], l[2], x + Math.round(l[3]), y + Math.round(l[4]), Math.ceil(l[5]), Math.ceil(l[6]), l[7]);
+		if (e || w > this.W || h > 128) return;
+		const at = this.place(w, h);
+		if (!at) return;
+		if (!at.s.g) at.s.g = at.s.img.GetGraphics();
+		const g = at.s.g;
+		g.FillSolidRect(at.x, at.y, w, h, bg);
+		g.SetTextRenderingHint(5);
+		g.PushClip(at.x, at.y, w, h);
+		for (const l of lines) txtDirect(g, l[0], l[1], l[2], at.x + Math.round(l[3]), at.y + Math.round(l[4]), Math.ceil(l[5]), Math.ceil(l[6]), l[7]);
+		g.PopClip();
+		at.s.dirty = true; at.s.keys.push(k);
+		const entry = { s: at.s, x: at.x, y: at.y, ready: false };
+		this.map.set(k, entry);
+		(this.fresh || (this.fresh = [])).push(entry);
+		this.pending = true;
+	},
+	afterPaint() {
+		if (!this.pending) return;
+		this.pending = false;
+		this.flush();
+		for (const e of this.fresh) e.ready = !!e.s.raw;
+		this.fresh = [];
+	},
+};
+
+// text on a background of one known colour (bg, opaque): copied from TextSprites
+// when it is the window being painted, else drawn the ordinary way
+function txtOn(gr, bg, s, font, col, x, y, w, h, flags = DT_LINE) {
+	if (s === '' || s === null || s === undefined || w <= 0 || h <= 0) return;
+	if (Paint.clip && Paint.outside(gr, x, y, w, h)) return;
+	if (!TextSprites.on || gr !== Paint.windowGr || (bg >>> 24) !== 255) { txt(gr, s, font, col, x, y, w, h, flags); return; }
+	if (Theme.upper && Theme.upper.has(font)) s = String(s).toUpperCase();
+	TextSprites.draw(gr, [[String(s), font, col, 0, 0, w, h, flags]], bg, x, y, w, h);
+}
+
+// several lines of text as one picture, for lines whose boxes overlap a little
+// (a title and the artist under it): lines are [text, font, colour, x, y, w, h, flags?]
+// in window coordinates; the box is the area they share
+function txtBlockOn(gr, bg, box, lines) {
+	lines = lines.filter(l => l[0] !== '' && l[0] !== null && l[0] !== undefined && l[5] > 0);
+	if (!lines.length || box.w <= 0 || box.h <= 0) return;
+	if (Paint.clip && Paint.outside(gr, box.x, box.y, box.w, box.h)) return;
+	if (!TextSprites.on || gr !== Paint.windowGr || (bg >>> 24) !== 255) { for (const l of lines) txt(gr, l[0], l[1], l[2], l[3], l[4], l[5], l[6], l[7] === undefined ? DT_LINE : l[7]); return; }
+	const bx = Math.round(box.x), by = Math.round(box.y);
+	TextSprites.draw(gr, lines.map(l => [Theme.upper && Theme.upper.has(l[1]) ? String(l[0]).toUpperCase() : String(l[0]), l[1], l[2], l[3] - bx, l[4] - by, l[5], l[6], l[7] === undefined ? DT_LINE : l[7]]), bg, bx, by, box.w, box.h);
 }
 
 function roundRect(gr, x, y, w, h, r, col) {
@@ -58,7 +167,19 @@ function drawCover(gr, img, x, y, size, alpha = 255, live = false) {
 	// Faded and animated covers take the ordinary path below.
 	if (alpha === 255 && !live && size > 0) {
 		const fit = scaledCover(img, size);
-		if (fit) { gr.SetInterpolationMode(5); gr.DrawImage(fit, x, y, size, size, 0, 0, size, size); gr.SetInterpolationMode(0); return; }
+		if (fit) {
+			// in the window, an opaque cover is copied as a plain bitmap: many times
+			// faster than drawing it through GDI+ (a cover with see-through parts isn't)
+			if (gr === Paint.windowGr) {
+				let raw = COVER_RAW.get(fit);
+				if (raw === undefined) {
+					try { raw = img.HasTransparency && img.HasTransparency() ? null : fit.CreateRawBitmap(); } catch (e) { raw = null; }
+					COVER_RAW.set(fit, raw);
+				}
+				if (raw) { gr.GdiDrawBitmap(raw, Math.round(x), Math.round(y), size, size, 0, 0, size, size); return; }
+			}
+			gr.SetInterpolationMode(5); gr.DrawImage(fit, x, y, size, size, 0, 0, size, size); gr.SetInterpolationMode(0); return;
+		}
 	}
 	const s = Math.min(img.Width, img.Height);
 	gr.DrawImage(img, x, y, size, size, (img.Width - s) / 2, (img.Height - s) / 2, s, s, 0, alpha);
@@ -67,6 +188,7 @@ function drawCover(gr, img, x, y, size, alpha = 255, live = false) {
 // Scaled copies of covers at the sizes they are shown at (up to three per cover), made
 // with good-quality scaling. Weakly held: the copies go when their cover goes.
 const CoverFit = { map: new WeakMap(), off: false };
+const COVER_RAW = new WeakMap(); // scaled cover -> its plain bitmap for copying (null: has see-through parts)
 function scaledCover(img, size) {
 	if (CoverFit.off || !img || img.isMotion) return null;
 	if (img.Width === size && img.Height === size) return img; // already the right size
@@ -296,3 +418,44 @@ class SkinScroll {
 	}
 	up() { const was = !!this.dragging; this.dragging = null; return was; }
 }
+
+// Smooth scrolling: a wheel notch glides to its place over a few frames instead of
+// jumping there in one go. Several notches in a row add up. Anything else that moves
+// the same scroll value (a drag, a jump to the playing track) takes over at once.
+// With "Reduce motion" on, scrolling jumps as before.
+const Glide = {
+	jobs: [], timer: 0, last: 0,
+	TAU: 45, // ms: how quickly it settles (about 200 ms for a notch)
+	// obj[key] += delta, kept in range by clamp(v); paint() asks for the frame
+	by(obj, key, delta, clamp, paint) {
+		let j = this.jobs.find(k => k.obj === obj && k.key === key);
+		if (j && obj[key] !== j.at) { this.jobs.splice(this.jobs.indexOf(j), 1); j = null; }
+		const target = Math.round(clamp((j ? j.target : obj[key]) + delta));
+		if (Settings.get('motion.reduce')) { if (target !== obj[key]) { obj[key] = target; paint(); } return; }
+		if (!j) {
+			if (target === obj[key]) return;
+			j = { obj, key, at: obj[key] };
+			this.jobs.push(j);
+		}
+		j.target = target; j.paint = paint;
+		if (!this.timer) { this.last = Date.now(); this.timer = window.SetInterval(() => this.step(), 15); this.step(16); }
+	},
+	// where a scroll value is heading (its current value when it isn't gliding)
+	target(obj, key) { const j = this.jobs.find(k => k.obj === obj && k.key === key); return j && obj[key] === j.at ? j.target : obj[key]; },
+	stop(obj) { this.jobs = this.jobs.filter(j => j.obj !== obj); },
+	step(dtFirst) {
+		const now = Date.now(), dt = dtFirst || Math.min(64, Math.max(1, now - this.last));
+		this.last = now;
+		const k = 1 - Math.exp(-dt / this.TAU);
+		for (const j of this.jobs.slice()) {
+			if (j.obj[j.key] !== j.at) { this.jobs.splice(this.jobs.indexOf(j), 1); continue; } // moved by something else
+			const d = j.target - j.at;
+			let v = Math.abs(d) <= 1 ? j.target : Math.round(j.at + d * k);
+			if (v === j.at) v += Math.sign(d);
+			j.at = v; j.obj[j.key] = v;
+			if (v === j.target) this.jobs.splice(this.jobs.indexOf(j), 1);
+			try { j.paint(); } catch (e) { this.stop(j.obj); }
+		}
+		if (!this.jobs.length) { window.ClearInterval(this.timer); this.timer = 0; }
+	},
+};

@@ -331,10 +331,10 @@ class LibraryScreen {
 			const row = rows[i], id = 'f:' + i, on = row.all ? !this.picked.size : this.picked.has(row.value);
 			const rr = { x: s.x + gu(1), y, w: s.w - gu(2), h: rh };
 			if (on || this.isHot(id)) roundRect(gr, rr.x, rr.y + px(1), rr.w, rr.h - px(2), px(6), on ? c.accentSoft : c.hover);
-			const label = row.all ? fc.all : row.value;
-			const cw = textW(gr, row.count.toLocaleString(), f.small) + gu(1);
-			txt(gr, label, on ? f.bodyBold : f.body, on ? c.text : row.all ? c.text : c.dim, rr.x + gu(1), y, rr.w - cw - gu(2), rh);
-			txt(gr, row.count.toLocaleString(), f.small, c.faint, rr.x, y, rr.w - gu(1), rh, DT.right | DT_LINE);
+			const label = row.all ? fc.all : row.value, n = row.count.toLocaleString();
+			const cw = textW(gr, n, f.small) + gu(1), T = on || this.isHot(id) ? txt : (g, ...r) => txtOn(g, c.side, ...r);
+			T(gr, label, on ? f.bodyBold : f.body, on ? c.text : row.all ? c.text : c.dim, rr.x + gu(1), y, rr.w - cw - gu(2), rh);
+			T(gr, n, f.small, c.faint, rr.x + rr.w - cw - gu(1), y, cw, rh, DT.right | DT_LINE);
 			this.hit(id, this.clip(rr, area), {
 				run: () => this.pick(row, utils.IsKeyPressed(0x11)), facet: row,
 				tip: row.all ? '' : 'Click to pick, Ctrl+click to pick several, right-click for more',
@@ -396,9 +396,11 @@ class LibraryScreen {
 				// (small, at the end of the last line, so the album name keeps the whole width)
 				if (a.media === undefined) a.media = Media.kindOf(a.format);
 				const ms = a.media ? gu(2.3) : 0, ly = compact ? ty + gu(2.6) : ty + gu(4.9);
-				txt(gr, a.album || 'Untitled', f.bodyBold, c.text, x, ty, cs, gu(2.6));
-				txt(gr, a.artist, f.small, c.dim, x, ty + gu(2.6), compact && ms ? cs - ms - gu(0.75) : cs, gu(2.3));
-				if (!compact) txt(gr, [a.year, a.catno, ms ? '' : a.kind].filter(Boolean).join('  ·  '), f.small, c.faint, x, ly, ms ? cs - ms - gu(0.75) : cs, gu(2.3));
+				const lines = [[a.album || 'Untitled', f.bodyBold, c.text, x, ty, cs, gu(2.6)], [a.artist, f.small, c.dim, x, ty + gu(2.6), compact && ms ? cs - ms - gu(0.75) : cs, gu(2.3)]];
+				if (!compact) lines.push([a.meta || (a.meta = [a.year, a.catno, ms ? '' : a.kind].filter(Boolean).join('  ·  ')), f.small, c.faint, x, ly, ms ? cs - ms - gu(0.75) : cs, gu(2.3)]);
+				// on a plain background the card's text is copied from a picture (ui/draw.js, TextSprites)
+				if (sel || hot) for (const l of lines) txt(gr, ...l);
+				else txtBlockOn(gr, c.bg, { x, y: ty, w: cs, h: ly + gu(2.3) - ty }, lines);
 				if (ms) Media.draw(gr, a.media, x + cs - ms, ly, ms);
 				this.hit(id, this.clip({ x, y, w: cs, h: rh - gu(2) }, R), { album: a, index: i, tip: this.albumTip(a) });
 				if (hot) { // play button on the cover
@@ -455,27 +457,29 @@ class LibraryScreen {
 		this.scrollArea = { x: R.x, y: top, w: R.w, h: R.h - gu(4) };
 		this.contentH = list.length * rh + gu(1);
 		this.clamp();
-		const maxPlays = Math.max(1, ...list.map(a => a.plays));
+		if (this.maxPlaysOf !== list) { this.maxPlaysOf = list; this.maxPlays = list.reduce((m, a) => Math.max(m, a.plays || 0), 1); }
+		const maxPlays = this.maxPlays;
 		gr.PushClip(R.x - gu(1), top, R.w + gu(2), R.h - gu(4));
 		const first = Math.max(0, Math.floor(this.scroll / rh)), last = Math.min(list.length - 1, Math.floor((this.scroll + R.h) / rh));
 		for (let i = first; i <= last; i++) {
 			const a = list[i], y = top + i * rh - this.scroll, id = 'a:' + a.key, sel = a.key === this.sel;
 			if (sel || this.isHot(id)) roundRect(gr, R.x, y + px(1), R.w - gu(1), rh - px(2), px(6), sel ? c.accentSoft : c.hover);
 			drawCover(gr, this.cover(a, thumb), R.x + gu(0.5), y + (rh - thumb) / 2, thumb);
+			const tx = sel || this.isHot(id) ? txt : (g, ...r) => txtOn(g, c.bg, ...r); // plain background: copied from a picture
 			for (const k of cols) {
 				const x = R.x + k.x, w = k.cw - gu(1.5);
 				if (k.id === 'title') {
-					txt(gr, a.album || 'Untitled', f.body, c.text, x, y + gu(0.6), w, gu(2.6));
-					txt(gr, a.artist, f.small, c.dim, x, y + gu(3), w, gu(2.4));
+					const two = [[a.album || 'Untitled', f.body, c.text, x, y + gu(0.6), w, gu(2.6)], [a.artist, f.small, c.dim, x, y + gu(3), w, gu(2.4)]];
+					if (tx === txt) for (const l of two) txt(gr, ...l); else txtBlockOn(gr, c.bg, { x, y, w, h: rh }, two);
 				} else if (k.id === 'plays') {
 					const bw = Math.max(0, w - gu(4));
 					roundRect(gr, x, y + rh / 2 - px(2), bw, px(4), px(2), c.raised);
 					if (a.plays) roundRect(gr, x, y + rh / 2 - px(2), Math.max(px(4), Math.round(bw * a.plays / maxPlays)), px(4), px(2), c.accent);
-					txt(gr, a.plays ? String(a.plays) : '', f.small, c.dim, x + bw, y, gu(4), rh, DT.right | DT_LINE);
+					tx(gr, a.plays ? String(a.plays) : '', f.small, c.dim, x + bw, y, gu(4), rh, DT.right | DT_LINE);
 				} else {
 					const v = k.id === 'year' ? libReleased(a) : k.id === 'label' ? a.labels.join(', ') : k.id === 'tracks' ? String(a.tracks)
 						: k.id === 'styles' ? (a.styles.length ? a.styles : a.genres).join(', ') : a[k.id] || '';
-					txt(gr, v, f.small, k.id === 'catno' ? c.text : c.dim, x, y, w, rh);
+					tx(gr, v, f.small, k.id === 'catno' ? c.text : c.dim, x, y, w, rh);
 				}
 			}
 			this.hit(id, this.clip({ x: R.x, y, w: R.w - gu(1), h: rh }, this.scrollArea), { album: a, index: i, tip: '' });
@@ -653,15 +657,27 @@ class LibraryScreen {
 	wheel(step) {
 		const m = this.mouse || { x: 0, y: 0 };
 		if (this.facetArea && inRect(m.x, m.y, this.facetArea)) {
-			this.fScroll = Math.max(0, Math.min(this.fContentH - this.facetArea.h, this.fScroll - step * gu(3.5) * 3));
+			const area = this.facetArea;
+			Glide.by(this, 'fScroll', -step * gu(3.5) * 3, v => Math.max(0, Math.min(this.fContentH - area.h, v)), () => this.app.repaintRect(this.sideR || area));
+			return;
 		} else if (utils.IsKeyPressed(0x11) && this.grid) { // Ctrl + wheel: zoom
 			this.setZoom(this.zoom + (step > 0 ? 1 : -1));
 		} else {
-			this.scroll -= step * (this.geo ? Math.min(this.geo.rh, gu(12)) * 2 : gu(10));
-			this.clamp();
+			Glide.by(this, 'scroll', -step * (this.geo ? Math.min(this.geo.rh, gu(12)) * 2 : gu(10)), v => this.clampValue(v), () => this.repaintList());
+			return;
 		}
 		this.app.repaintRect(this.rect);
 	}
+
+	// scrolling the albums: only the albums and their scroll bar move
+	repaintList() {
+		const R = this.listR, r = this.rect;
+		if (!R) { this.app.repaintRect(r); return; }
+		const x = R.x - gu(1);
+		this.app.repaintRect({ x, y: R.y, w: r.x + r.w - x, h: R.h });
+	}
+
+	clampValue(v) { const o = this.scroll; this.scroll = v; this.clamp(); v = this.scroll; this.scroll = o; return v; }
 
 	clamp() {
 		if (!this.listR) return;

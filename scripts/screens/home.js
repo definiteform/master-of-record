@@ -175,6 +175,13 @@ class HomeScreen {
 		this.sb.paint(gr, r, this.scroll, this.contentH);
 	}
 
+	// a row's text: copied from a picture when the row isn't highlighted (ui/draw.js, TextSprites)
+	lines(gr, hot, box, lines) {
+		if (hot) { for (const l of lines) txt(gr, ...l); return; }
+		const l0 = lines[0];
+		txtBlockOn(gr, Theme.c.bg, box || { x: l0[3], y: l0[4], w: l0[5], h: l0[6] }, lines);
+	}
+
 	heading(gr, s, x, y, w, note) {
 		txt(gr, s, Theme.f.bodyBold, Theme.c.text, x, y, w, gu(3));
 		if (note) txt(gr, note, Theme.f.small, Theme.c.faint, x, y, w, gu(3), DT.right | DT_LINE);
@@ -335,9 +342,8 @@ class HomeScreen {
 				gr.SetSmoothingMode(0);
 				txt(gr, ICON.play, f.icon, c.onAccent, cx + cs - gu(6), y + cs - gu(6), gu(5), gu(5), DT.center | DT_LINE);
 			}
-			txt(gr, a.album, f.bodyBold, c.text, cx, y + cs + gu(0.8), cs, gu(2.8));
-			txt(gr, Names.strip(a.artist), f.small, c.dim, cx, y + cs + gu(3.4), cs, gu(2.2));
-			txt(gr, [a.format.split(',')[0], a.country, a.date].filter(Boolean).join(' · '), f.small, c.faint, cx, y + cs + gu(5.4), cs, gu(2.2));
+			this.lines(gr, hot, { x: cx, y: y + cs + gu(0.8), w: cs, h: gu(6.8) }, [[a.album, f.bodyBold, c.text, cx, y + cs + gu(0.8), cs, gu(2.8)], [Names.strip(a.artist), f.small, c.dim, cx, y + cs + gu(3.4), cs, gu(2.2)],
+				[[a.format.split(',')[0], a.country, a.date].filter(Boolean).join(' · '), f.small, c.faint, cx, y + cs + gu(5.4), cs, gu(2.2)]]);
 			this.hits.push({ kind: 'album', section, i: si, block: 'jump', r: { x: cx, y, w: cs, h: cs + gu(7.5) }, playR: { x: cx + cs - gu(6), y: y + cs - gu(6), w: gu(5), h: gu(5) } });
 		}
 		return y + cs + gu(10);
@@ -356,13 +362,12 @@ class HomeScreen {
 			const cs = rh - gu(1.5);
 			drawCover(gr, this.covers.get(a.key) || null, rx, ry + px(4), cs);
 			const tx = rx + cs + gu(2), tw = colW - cs - gu(2), numW = gu(14);
-			txt(gr, `${i + 1}.  ${a.album}`, f.body, c.text, tx, ry + px(3), tw - numW, gu(2.8));
-			txt(gr, Names.strip(a.artist), f.small, c.dim, tx, ry + gu(2.5), tw - numW, gu(2.2));
+			this.lines(gr, hot, { x: tx, y: ry, w: tw - numW, h: rh - px(4) }, [[`${i + 1}.  ${a.album}`, f.body, c.text, tx, ry + px(3), tw - numW, gu(2.8)], [Names.strip(a.artist), f.small, c.dim, tx, ry + gu(2.5), tw - numW, gu(2.2)]]);
 			// quiet play-count bar
 			const bw = tw - numW - gu(2), by = ry + rh - px(6);
 			roundRect(gr, tx, by, bw, px(3), px(2), c.line);
 			roundRect(gr, tx, by, Math.max(px(3), Math.round(bw * a.plays / max)), px(3), px(2), c.accent);
-			txt(gr, a.plays.toLocaleString() + (a.lfm ? '  ·  ' + a.lfm.toLocaleString() : ''), f.small, c.dim, tx + tw - numW, ry, numW, rh - px(4), DT.right | DT_LINE);
+			this.lines(gr, hot, null, [[a.plays.toLocaleString() + (a.lfm ? '  ·  ' + a.lfm.toLocaleString() : ''), f.small, c.dim, tx + tw - numW, ry, numW, rh - px(4), DT.right | DT_LINE]]);
 			this.hits.push({ kind: 'album', section: 'most', i, r: { x: rx, y: ry, w: colW, h: rh } });
 		});
 		return y + Math.ceil(list.length / cols) * rh + gu(3);
@@ -393,10 +398,9 @@ class HomeScreen {
 			const cs = rh - gu(1.5), numW = gu(18);
 			drawCover(gr, this.covers.get(a.key) || null, x, ry + px(4), cs);
 			const tx = x + cs + gu(2), tw = w - cs - gu(2);
-			txt(gr, a.album, f.body, c.text, tx, ry + px(3), tw - numW, gu(2.8));
-			txt(gr, Names.strip(a.artist), f.small, c.dim, tx, ry + gu(2.5), tw - numW, gu(2.2));
+			this.lines(gr, hot, { x: tx, y: ry, w: tw - numW, h: rh - px(4) }, [[a.album, f.body, c.text, tx, ry + px(3), tw - numW, gu(2.8)], [Names.strip(a.artist), f.small, c.dim, tx, ry + gu(2.5), tw - numW, gu(2.2)]]);
 			const yrs = a.years.map(yr => { const n = day.getFullYear() - yr; return n === 1 ? 'a year ago' : `${n} years ago`; });
-			txt(gr, yrs.slice(0, 2).join(', ') + (yrs.length > 2 ? '…' : ''), f.small, c.dim, tx + tw - numW, ry, numW, rh - px(4), DT.right | DT_LINE);
+			this.lines(gr, hot, null, [[yrs.slice(0, 2).join(', ') + (yrs.length > 2 ? '…' : ''), f.small, c.dim, tx + tw - numW, ry, numW, rh - px(4), DT.right | DT_LINE]]);
 			this.hits.push({ kind: 'album', section: 'onday', i, r: { x, y: ry, w, h: rh } });
 		});
 		return y + list.length * rh + gu(3);
@@ -439,9 +443,8 @@ class HomeScreen {
 			const cs = rh - gu(1.2), tw = w - cs - gu(2), timeW = gu(16);
 			drawCover(gr, this.covers.get(a.key) || null, x, ry + px(3), cs);
 			const tx = x + cs + gu(2);
-			txt(gr, a.track || a.album, f.body, c.text, tx, ry, tw - timeW, gu(2.6));
-			txt(gr, Names.strip(a.trackArtist || a.artist) + '  ·  ' + a.album, f.small, c.dim, tx, ry + gu(2.3), tw - timeW, gu(2.2));
-			txt(gr, this.ago(a.t) + (a.src === 'lfm' ? '  ·  Last.fm' : ''), f.small, c.faint, tx + tw - timeW, ry, timeW, rh - px(4), DT.right | DT_LINE);
+			this.lines(gr, hot, { x: tx, y: ry, w: tw - timeW, h: rh - px(4) }, [[a.track || a.album, f.body, c.text, tx, ry, tw - timeW, gu(2.6)], [Names.strip(a.trackArtist || a.artist) + '  ·  ' + a.album, f.small, c.dim, tx, ry + gu(2.3), tw - timeW, gu(2.2)]]);
+			this.lines(gr, hot, null, [[this.ago(a.t) + (a.src === 'lfm' ? '  ·  Last.fm' : ''), f.small, c.faint, tx + tw - timeW, ry, timeW, rh - px(4), DT.right | DT_LINE]]);
 			this.hits.push({ kind: 'album', section: 'history', i, r: { x, y: ry, w, h: rh } });
 		});
 		return y + list.length * rh + gu(3);
@@ -643,7 +646,10 @@ class HomeScreen {
 		});
 	}
 
-	wheel(step) { this.scroll -= step * gu(8); this.clamp(); this.app.repaintRect(this.rect); }
+	wheel(step) {
+		const clamp = v => { const o = this.scroll; this.scroll = v; this.clamp(); v = this.scroll; this.scroll = o; return v; };
+		Glide.by(this, 'scroll', -step * gu(8), clamp, () => this.app.repaintRect(this.rect));
+	}
 
 	action(id) {
 		if (id === 'library') { this.app.show('library'); return; }

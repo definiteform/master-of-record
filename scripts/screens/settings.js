@@ -561,7 +561,6 @@ class SettingsScreen {
 		if (k && k.run) k.run();
 	}
 	wheel(step) {
-		const v = Math.max(0, Math.min(Math.max(0, this.contentH - this.bodyR.h), this.scroll - step * gu(8)));
-		if (v !== this.scroll) { this.scroll = v; this.app.repaintRect(this.rect); }
+		Glide.by(this, 'scroll', -step * gu(8), v => Math.max(0, Math.min(Math.max(0, this.contentH - this.bodyR.h), v)), () => this.app.repaintRect(this.rect));
 	}
 }

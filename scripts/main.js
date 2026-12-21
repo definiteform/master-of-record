@@ -89,6 +89,7 @@ const Paint = {
 	area: null,        // what the skin asked to redraw since the last paint ('all', a rectangle or null)
 	clip: null,        // while painting: the only part that will reach the screen, if known
 	clipGr: null,
+	windowGr: null,    // while painting the window itself (not a picture of it)
 	hostRepaint: window.Repaint,
 	hostRepaintRect: window.RepaintRect,
 
@@ -140,8 +141,8 @@ const Paint = {
 			// (and only a paint that follows the request at once: one that waited, for
 			// a minimised window say, may be Windows redrawing all of it)
 			const part = this.ok && area && area !== 'all' && (area.w < w || area.h < h) && Date.now() - this.askedAt < 200;
-			this.clip = part ? area : null; this.clipGr = part ? gr : null;
-			try { App.paint(gr); } finally { this.clip = null; this.clipGr = null; }
+			this.clip = part ? area : null; this.clipGr = part ? gr : null; this.windowGr = gr;
+			try { App.paint(gr); } finally { this.clip = null; this.clipGr = null; this.windowGr = null; TextSprites.afterPaint(); }
 			return;
 		}
 		if (this.stale || !this.cache || this.cache.Width !== w || this.cache.Height !== h) {

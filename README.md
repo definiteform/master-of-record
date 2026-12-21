@@ -358,6 +358,11 @@ I wanted this to stay snappy with a really large library, so:
 - Screens are only built when you first open them, and only what's on screen gets drawn.
 - Moving the mouse redraws only the item you leave and the item you enter, not the whole
   screen.
+- Text is drawn once and then copied as a picture, which is about 14 times faster than
+  drawing it again for every frame. Covers are copied the same way.
+- Scrolling glides smoothly at about 60 frames a second instead of jumping a screenful per
+  wheel notch, and redraws only the list that moves. *Reduce motion* in Settings turns the
+  glide off.
 
 I tested it on a library of 220,000 tracks and 16,000 albums: playing a song causes no
 pause at all, a Library redraw takes about 27 ms while scrolling, a hover highlight takes 2 to 5 ms on

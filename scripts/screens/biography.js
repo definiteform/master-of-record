@@ -461,11 +461,7 @@ class BiographyScreen {
 	// clamp to the page height from the last paint, so scrolling past the end
 	// never draws a frame that is too far down (that made the page bounce)
 	wheel(step) {
-		const max = Math.max(0, this.contentH - this.rect.h);
-		const v = Math.max(0, Math.min(max, this.scroll - step * gu(10)));
-		if (v === this.scroll) return;
-		this.scroll = v;
-		this.app.repaintRect(this.rect);
+		Glide.by(this, 'scroll', -step * gu(10), v => Math.max(0, Math.min(Math.max(0, this.contentH - this.rect.h), v)), () => this.app.repaintRect(this.rect));
 	}
 	key(vkey) {
 		if (vkey === 0x1B && this.pinned) { this.pinned = null; this.follow = true; this.pick(true); return true; }
