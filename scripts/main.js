@@ -86,14 +86,17 @@ const Paint = {
 	cache: null,
 	building: false,
 	motion: [],        // animated covers in the picture: drawn fresh on every paint
+	area: null,        // what the skin asked to redraw since the last paint ('all', a rectangle or null)
+	clip: null,        // while painting: the only part that will reach the screen, if known
+	clipGr: null,
 	hostRepaint: window.Repaint,
 	hostRepaintRect: window.RepaintRect,
 
 	init() {
 		const self = this;
 		try {
-			window.Repaint = function (force) { self.dirty = true; return self.hostRepaint.call(window, force); };
-			window.RepaintRect = function (x, y, w, h, force) { self.dirty = true; return self.hostRepaintRect.call(window, x, y, w, h, force); };
+			window.Repaint = function (force) { self.dirty = true; self.area = 'all'; return self.hostRepaint.call(window, force); };
+			window.RepaintRect = function (x, y, w, h, force) { self.dirty = true; self.ask(x, y, w, h); return self.hostRepaintRect.call(window, x, y, w, h, force); };
 			this.ok = window.Repaint !== this.hostRepaint && window.RepaintRect !== this.hostRepaintRect;
 		} catch (e) { this.ok = false; }
 		if (!this.ok) log('painting: repaint requests cannot be watched; animated covers repaint the whole window');
@@ -102,7 +105,21 @@ const Paint = {
 	motionRect(r) {
 		if (!this.ok) { window.RepaintRect(r.x, r.y, r.w, r.h); return; }
 		this.step = true;
+		this.ask(r.x, r.y, r.w, r.h);
 		this.hostRepaintRect.call(window, r.x, r.y, r.w, r.h);
+	},
+	// add a rectangle to what the next paint has to cover
+	ask(x, y, w, h) {
+		if (this.area === 'all') return;
+		if (!this.area) { this.area = { x, y, w, h }; this.askedAt = Date.now(); return; }
+		const a = this.area, x0 = Math.min(a.x, x), y0 = Math.min(a.y, y);
+		this.area = { x: x0, y: y0, w: Math.max(a.x + a.w, x + w) - x0, h: Math.max(a.y + a.h, y + h) - y0 };
+	},
+	// true when a rectangle is wholly outside the part of the window being redrawn,
+	// so drawing it (text above all) would be wasted: Windows would not show it
+	outside(gr, x, y, w, h) {
+		const c = this.clip;
+		return gr === this.clipGr && (x >= c.x + c.w || y >= c.y + c.h || x + w <= c.x || y + h <= c.y);
 	},
 	// a menu or panel drawn over the screens: animations pause underneath it
 	overlay() {
@@ -113,12 +130,18 @@ const Paint = {
 	// the window, built the first time it is needed after something changed; GDI
 	// text in that picture would come out blotchy, but none of it is ever shown.
 	paint(gr) {
-		const w = App.w, h = App.h, step = this.ok && this.step && !this.dirty;
-		this.step = false;
+		const w = App.w, h = App.h, step = this.ok && this.step && !this.dirty, area = this.area;
+		this.step = false; this.area = null;
 		if (!step) {
 			this.dirty = false;
 			this.stale = true;
-			App.paint(gr);
+			// a paint the skin asked for, for part of the window only: skip text and
+			// covers elsewhere (a paint Windows asks for itself draws everything)
+			// (and only a paint that follows the request at once: one that waited, for
+			// a minimised window say, may be Windows redrawing all of it)
+			const part = this.ok && area && area !== 'all' && (area.w < w || area.h < h) && Date.now() - this.askedAt < 200;
+			this.clip = part ? area : null; this.clipGr = part ? gr : null;
+			try { App.paint(gr); } finally { this.clip = null; this.clipGr = null; }
 			return;
 		}
 		if (this.stale || !this.cache || this.cache.Width !== w || this.cache.Height !== h) {
@@ -234,6 +257,14 @@ const App = {
 
 	repaint() { window.Repaint(); },
 	repaintRect(r) { if (r) window.RepaintRect(r.x, r.y, r.w, r.h); },
+	// redraw a hover area with a margin for highlights drawn a little outside it,
+	// kept inside the screen's own rectangle
+	repaintAround(r, inside) {
+		if (!r) return;
+		const m = gu(1.5), b = inside || { x: 0, y: 0, w: window.Width, h: window.Height };
+		const x0 = Math.max(b.x, r.x - m), y0 = Math.max(b.y, r.y - m), x1 = Math.min(b.x + b.w, r.x + r.w + m), y1 = Math.min(b.y + b.h, r.y + r.h + m);
+		if (x1 > x0 && y1 > y0) window.RepaintRect(x0, y0, x1 - x0, y1 - y0);
+	},
 
 	tooltip(text) {
 		if (text === this.tipText) return;
@@ -321,7 +352,7 @@ Names.onChange = () => { if (App.screens.playlist) App.screens.playlist.changed(
 LovedLabels.onChange = () => { if (App.screens.playlist) App.screens.playlist.labelsChanged(); App.repaint(); };
 
 // ------------------------------------------------------------------ callbacks
-function on_size(w, h) { App.w = w; App.h = h; if (w && h) App.layout(); }
+function on_size(w, h) { App.w = w; App.h = h; Paint.area = 'all'; if (w && h) App.layout(); }
 // each paint is timed (cheap): the speed check reads these
 function on_paint(gr) { if (!App.w || !App.h) return; const t0 = Date.now(); Paint.paint(gr); Paint.lastMs = Date.now() - t0; Paint.count = (Paint.count || 0) + 1; }
 

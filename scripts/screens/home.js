@@ -546,8 +546,7 @@ class HomeScreen {
 		if (this.sb.dragging) { const v = this.sb.drag(y); if (v !== null && v !== this.scroll) { this.scroll = v; this.app.repaintRect(this.rect); } return; }
 		if (this.sb.hover(x, y)) this.app.repaintRect(this.rect);
 		const h = this.hitAt(x, y);
-		const same = (h && this.hot && h.kind === this.hot.kind && h.i === this.hot.i && h.id === this.hot.id && h.section === this.hot.section && h.list === this.hot.list && h.op === this.hot.op && h.idx === this.hot.idx && h.block === this.hot.block) || (!h && !this.hot);
-		if (!same) { this.hot = h; this.app.repaintRect(this.rect); }
+		if (!this.sameHit(h, this.hot)) { const was = this.hot; this.hot = h; this.repaintHot(was, h); }
 		if (h && h.kind === 'album') {
 			const a = this.data[h.section][h.i];
 			this.app.tooltip([a.album + ' — ' + Names.strip(a.artist), [Names.strip(a.label), a.catno, a.country, a.format].filter(Boolean).join('  ·  '), h.playR ? 'Click for choices  ·  the round button plays it' : 'Click to play  ·  right-click for more'].join('\n'));
@@ -557,7 +556,22 @@ class HomeScreen {
 		else if (h && h.kind === 'disc') this.app.tooltip(h.here ? 'Click to play it' : 'Not in your library. Click to open it on discogs.com');
 		else this.app.tooltip('');
 	}
-	leave() { if (this.hot) { this.hot = null; this.app.repaintRect(this.rect); } }
+	leave() { if (this.hot) { const was = this.hot; this.hot = null; this.repaintHot(was); } }
+
+	sameHit(a, b) {
+		if (!a || !b) return !a && !b;
+		return a.kind === b.kind && a.i === b.i && a.id === b.id && a.section === b.section && a.list === b.list && a.op === b.op && a.idx === b.idx && a.block === b.block;
+	}
+	// a hover change redraws only the thing left and the thing entered (found again
+	// in the latest hit list, as scrolling moves things)
+	repaintHot(...hs) {
+		for (const h of hs) {
+			if (!h) continue;
+			const now = this.hits.find(k => this.sameHit(k, h));
+			if (!now) { this.app.repaintRect(this.rect); return; }
+			this.app.repaintAround(now.r, this.rect);
+		}
+	}
 
 	up(x, y) {
 		if (this.sb.up()) { this.app.repaintRect(this.rect); return; }

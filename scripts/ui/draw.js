@@ -11,6 +11,7 @@ const ICON = {
 
 function txt(gr, s, font, col, x, y, w, h, flags = DT_LINE) {
 	if (s === '' || s === null || s === undefined || w <= 0) return; // nothing to draw: skip the GDI call
+	if (Paint.clip && Paint.outside(gr, x, y, w, h)) return; // not in the part being redrawn
 	// thin display fonts (the console style's light capitals) look jagged through
 	// classic GDI text, so they are drawn smoothed through GDI+ instead
 	if (Theme.upper && Theme.upper.has(font)) s = String(s).toUpperCase(); // signal style: capitals for titles
@@ -46,6 +47,7 @@ function drawCover(gr, img, x, y, size, alpha = 255, live = false) {
 		if (Paint.building && !live) { Paint.motion.push({ img, x, y, size, alpha }); roundRect(gr, x, y, size, size, px(4), Theme.c.raised); return; }
 		img = Motion.frame(img, { x, y, w: size, h: size });
 	}
+	if (Paint.clip && Paint.outside(gr, x, y, size, size)) return; // not in the part being redrawn
 	if (!img) {
 		roundRect(gr, x, y, size, size, px(4), Theme.c.raised);
 		txt(gr, ICON.album, Theme.f.iconBig, Theme.c.faint, x, y, size, size, DT.center | DT_LINE);

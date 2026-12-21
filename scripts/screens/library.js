@@ -614,10 +614,21 @@ class LibraryScreen {
 		}
 		this.mouse = { x, y };
 		const k = this.hitAt(x, y), id = k ? k.id : '';
-		if (id !== this.hot) { this.hot = id; this.app.repaintRect(this.rect); }
+		if (id !== this.hot) { const was = this.hot; this.hot = id; this.repaintHot(was, id); }
 		this.app.tooltip(k && k.tip ? k.tip : '');
 	}
-	leave() { if (this.hot) { this.hot = ''; this.app.repaintRect(this.rect); } }
+	leave() { if (this.hot) { const was = this.hot; this.hot = ''; this.repaintHot(was, ''); } }
+
+	// a hover change redraws only the thing left and the thing entered
+	repaintHot(...ids) {
+		for (const id of ids) {
+			if (!id) continue;
+			if (id.startsWith('sb:')) { this.app.repaintRect(this.rect); return; }
+			const hs = this.hits.filter(h => h.id === id);
+			if (!hs.length) { this.app.repaintRect(this.rect); return; }
+			for (const h of hs) this.app.repaintAround(h.r, this.rect);
+		}
+	}
 
 	down(x, y) {
 		const k = this.hitAt(x, y);
