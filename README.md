@@ -121,7 +121,12 @@ volume, and a hi-res or lossless mark when it applies.
 Home is a page of blocks that you pick, order and size yourself. Hit **Customise** to make
 each one full, 2/3, 1/2 or 1/3 width and choose how much detail it shows. The blocks are:
 
-- **Jump back in**: albums you played recently.
+- **Jump back in**: a row of albums to pick from. By default it's what you played recently
+  (topped up with your favourites if that's only a few), but the picker on its heading
+  switches it to recently added, most played, on this day, never played, rediscover
+  (albums you played a lot but not in the last year) or random picks. Click a cover for
+  choices (play, play next, add to the playlist, open in a new playlist, Details, the
+  artist, Discogs, tag), or hit its round button to just play it.
 - **Most played**: your top 5, 10 or 20, with plays here and on Last.fm.
 - **On this day**: what you were listening to on this date in earlier years.
 - **Plays by year**, or **the last 12 months**: here and on Last.fm, stacked.
@@ -145,11 +150,26 @@ album and disc, artist, or genre and style; by year or decade; or by folder or a
 quality. You can also write your own with title formatting, and have each playlist
 remember its own grouping.
 
-Vinyl sides and discs become section breaks (Side A, Side B…). Each group header shows the
-cover, a picture of the medium, the hi-res or lossless mark and, if it's a label you love,
-the label's logo. Click the arrow to fold a group away, or right-click to fold them all.
+Vinyl sides and discs become section breaks (Side A, Side B…), and tracks show their vinyl
+position (A1, A2, B1…) whichever tag it's stored in. Each group header shows the cover, a
+picture of the medium, the hi-res or lossless mark and, if it's a label you love, the
+label's logo. Click the arrow to fold a group away, or right-click a header to fold them
+all, play the album or remove it from the playlist.
 
-Next to it is the **album sidebar**: the cover (animated covers play), label, catalogue
+If you've got two copies of the same release in different folders (say, a needle drop and
+a second rip), they stay apart: each gets its own header naming its folder, and if their
+tracks were mixed together in the playlist, the skin puts each copy back in order.
+
+Selecting works the way you'd expect: click a track, Ctrl+click to add more, Shift+click for
+a range, or click a header to take the whole album. Click it again, click empty space or
+press **Escape** to clear the selection, **Ctrl+A** selects everything, and **Delete**
+removes what's selected (automatic playlists can't be edited, and the menu says so).
+
+Right-clicking a track also gives you **foobar2000 commands**, foobar2000's own menu with
+everything your other components add (converters, ReplayGain, tagging and so on). It opens
+right where you clicked.
+
+Next to the list is the **album sidebar**: the cover (animated covers play), label, catalogue
 number, release date, country, format, genre, style, Discogs rating, audio quality, plays
 here and on Last.fm, links to the release and master on Discogs, and the release's notes
 and credits. Every track also gets a quiet little bar showing how often you've played it.
