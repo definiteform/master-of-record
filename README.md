@@ -1,199 +1,218 @@
 # Master of Record
 
-**A Discogs-first skin for foobar2000, made for digital archivists.**
+**A foobar2000 skin for people whose music collection lives on Discogs.**
 
-Discogs is the master of record: every screen is built around the Discogs data in your
-files (release, label, catalogue number, pressing, country, format, credits, notes) and
-around what you actually listen to. It is fast with large libraries, it never sends your
-library anywhere, and it looks good doing it.
+I keep a big library of digital rips, most of it tagged from Discogs, and I wanted a player
+that actually *uses* all that data: the label, the catalogue number, the pressing, the
+country, the credits, the notes. Most skins show you a title, an artist and a cover. This
+one puts the Discogs record front and centre, next to what you really listen to.
+
+It's quick with big libraries, it doesn't send your library anywhere, and I think it looks
+pretty good too.
 
 ![Home](docs/screenshots/home.png)
 
-> Every picture here shows a made-up sample library (`tools/make_synthetic_library.py`),
-> with made-up plays.
+> All the pictures here use a made-up sample library (`tools/make_synthetic_library.py`)
+> with made-up plays, so none of it is anyone's real collection.
 
 ---
 
 ## Contents
 
-- [Install](#install)
-- [The screens](#the-screens): Home · Playlist · Library · Details · Biography · Lyrics · Search
+- [Installing it](#installing-it)
+- [A tour of the screens](#a-tour-of-the-screens): Home · Playlist · Library · Details · Biography · Lyrics · Search
 - [Themes](#themes)
 - [Discogs: tags, collection and wantlist](#discogs-tags-collection-and-wantlist)
 - [Plays and listening history](#plays-and-listening-history)
 - [Labels you love](#labels-you-love)
-- [Moving your music: Move library](#moving-your-music-move-library)
+- [Moved your music? Move library](#moved-your-music-move-library)
 - [Settings](#settings)
 - [Speed](#speed)
-- [Privacy and security](#privacy-and-security)
+- [Privacy](#privacy)
 - [Credits and licence](#credits-and-licence)
 
 ---
 
-## Install
+## Installing it
 
-You need **foobar2000 2.x, 64-bit** for Windows ([foobar2000.org](https://www.foobar2000.org/windows)).
-A normal install and a portable one both work. Everything else comes with the installer.
+You'll need **foobar2000 2.x, 64-bit**, for Windows ([foobar2000.org](https://www.foobar2000.org/windows)).
+A normal install or a portable one both work. The installer takes care of everything else.
 
-1. **Download** `master-of-record-<version>.zip` from [Releases](../../releases) and unzip it.
-2. **Close foobar2000** with File › Exit. If it sits in the system tray, closing its window is not enough.
-3. **Double-click `Install Master of Record.cmd`.** It finds foobar2000 and asks before it
-   changes anything. For a portable foobar2000, type its folder when asked.
-4. **Start foobar2000.** That's it.
+1. Download `master-of-record-<version>.zip` from [Releases](../../releases) and unzip it.
+2. Close foobar2000 properly with **File › Exit**. If it hides in the system tray, closing
+   the window isn't enough.
+3. Double-click **`Install Master of Record.cmd`**. It finds foobar2000 by itself and asks
+   before changing anything. If yours is portable, it'll ask you for the folder.
+4. Start foobar2000. That's it.
 
-### What the installer does
+### What the installer actually does
 
-- Copies the skin into your foobar2000 profile folder (`master-of-record`).
-- Installs the components the skin needs, skipping any you already have (a JSplitter older than 4.4.8 is upgraded, and the old one kept in `component-backups`):
+It copies the skin into your foobar2000 profile folder (as `master-of-record`), then
+installs whatever components are missing:
 
-  | Component | Why | Where it comes from |
-  |---|---|---|
-  | **Columns UI** 3.7.1 | the layout the skin lives in | included (LGPL-3.0) |
-  | **JSplitter** 4.4.8 | runs the skin | downloaded from its author's GitHub releases |
-  | **Playback Statistics** 3.1.11 | play counts, dates, ratings | downloaded from foobar2000.org |
-  | **Enhanced Playback Statistics** 5.0.3 | the date of every play | downloaded from its author's GitHub releases |
-  | **foo_discogger** 1.0.20 Beta | tags your files from Discogs (optional, asked) | downloaded from its author's GitHub repository |
-  | **foo_scrobble** 1.6.0 | scrobbles to Last.fm (optional, asked) | included (MIT) |
+| Component | What it's for | Where it comes from |
+|---|---|---|
+| **Columns UI** 3.7.1 | the layout the skin lives in | included (LGPL-3.0) |
+| **JSplitter** 4.4.8 | runs the skin | downloaded from its author's GitHub releases |
+| **Playback Statistics** 3.1.11 | play counts, dates, ratings | downloaded from foobar2000.org |
+| **Enhanced Playback Statistics** 5.0.3 | the date of every play | downloaded from its author's GitHub releases |
+| **foo_discogger** 1.0.20 Beta | tags your files from Discogs (optional, it asks) | downloaded from its author's GitHub repository |
+| **foo_scrobble** 1.6.0 | scrobbles to Last.fm (optional, it asks) | included (MIT) |
 
-  Every downloaded file is checked against a known fingerprint (SHA-256) and is not
-  installed if it differs. Components whose authors haven't given permission to share
-  them are downloaded from their official places, never from this project.
-- Sets up the layout:
-  - **New to Columns UI:** done for you. foobar2000 opens straight into the skin.
-  - **Already use Columns UI:** your settings are left alone. Open *File › Preferences ›
-    Display › Columns UI*, click **Import configuration…** and pick
-    `master-of-record\setup\Master of Record.fcl`. It adds only the Master of Record layout.
-  - If foobar2000 asks **which user interface to use**, choose **Columns UI**.
-- Never touches your music, library, playlists, play counts or the skin's own data. Running
-  it again updates the skin and keeps all of these.
+A few things worth knowing:
 
-### After installing
+- Components you already have are left alone. The one exception is a JSplitter older than
+  4.4.8, which the skin can't run on: that gets upgraded, and the old copy is kept in
+  `component-backups` in case you want it back.
+- Every download is checked against a known SHA-256 fingerprint and skipped if it doesn't
+  match. Components whose authors haven't said they can be shared are always fetched from
+  their official homes, never from here.
+- **If you've never used Columns UI**, the layout is set up for you and foobar2000 opens
+  straight into the skin. If it asks which user interface to use, pick Columns UI.
+- **If you already use Columns UI**, your setup isn't touched. Go to *File › Preferences ›
+  Display › Columns UI*, click **Import configuration…** and choose
+  `master-of-record\setup\Master of Record.fcl`. That only adds the Master of Record layout.
+- It never touches your music, library, playlists or play counts. Run it again any time to
+  update the skin.
 
-- *Settings › Discogs and Last.fm*: put your **Discogs username**, then **Update now** to
-  bring in your collection and wantlist. If your collection is private on Discogs, also paste
-  a **personal access token** (made on discogs.com, *Settings › Developers*).
-- To tag files from Discogs with foo_discogger: in the same settings page, **Open Tag
-  mappings…** and import `master-of-record\setup\Master of Record tags.tm`. It switches on
-  every Discogs field the skin shows (foo_discogger ships with about half of them off) and
-  fixes the swapped have/want counts.
+### Once it's running
 
-### Install by hand
+Open *Settings › Discogs and Last.fm* and type your **Discogs username**, then hit
+**Update now** to pull in your collection and wantlist. If your collection is private on
+Discogs, you'll also need to paste a **personal access token** (you can make one on
+discogs.com under *Settings › Developers*).
 
-Prefer to do it yourself? Install foobar2000 2.x (64-bit), Columns UI and JSplitter 4.4+
-(Playback Statistics and Enhanced Playback Statistics are recommended). Then:
+If you tag your files with foo_discogger, it's worth importing the skin's tag setup: on the
+same settings page, click **Open Tag mappings…** and import
+`master-of-record\setup\Master of Record tags.tm`. Out of the box foo_discogger leaves about
+half the fields the skin can show switched off, and it has the have/want counts the wrong
+way round. This fixes both.
 
-1. Put the `master-of-record` folder in your foobar2000 profile folder: usually
-   `%APPDATA%\foobar2000-v2`, or the `profile` folder of a portable install.
-2. Either import `setup\Master of Record.fcl` as above, or in *Preferences › Display ›
-   Columns UI › Layout* make a layout with one **JSplitter** panel, click **Configure panel…**,
-   choose **In-memory**, click **Edit script…** and put in this one line:
+### Rather do it by hand?
+
+Install foobar2000 2.x (64-bit), Columns UI and JSplitter 4.4 or later. Playback Statistics
+and Enhanced Playback Statistics are optional but recommended. Then:
+
+1. Put the `master-of-record` folder in your foobar2000 profile folder. That's usually
+   `%APPDATA%\foobar2000-v2`, or the `profile` folder if foobar2000 is portable.
+2. Either import `setup\Master of Record.fcl` as described above, or build it yourself: in
+   *Preferences › Display › Columns UI › Layout*, make a layout with a single **JSplitter**
+   panel, click **Configure panel…**, choose **In-memory**, click **Edit script…** and put
+   in this one line:
 
    ```js
    include(fb.ProfilePath + 'master-of-record\\scripts\\main.js');
    ```
 
-The skin keeps its own data next to its scripts, in `<profile>\master-of-record\`: its
-database, cover thumbnails, log and backups. Nothing is installed in Windows itself (its
-fonts load for foobar2000 only).
+The skin keeps everything it makes (its database, cover thumbnails, log and backups) in
+`<profile>\master-of-record\`. Nothing gets installed into Windows itself, not even the
+fonts, which load for foobar2000 only.
 
 ---
 
-## The screens
+## A tour of the screens
 
-A rail on the left switches screens (keys H, P, L, D, B, Y, or click). One now-playing
-bar runs along the bottom of every screen: cover, title, controls, seekbar, volume, and
-the hi-res or lossless mark.
+There's a rail down the left to switch screens (or press H, P, L, D, B or Y), and a
+now-playing bar along the bottom of every screen with the cover, title, controls, seekbar,
+volume, and a hi-res or lossless mark when it applies.
 
 ### Home
 
-Home is made of blocks you choose, order and size yourself (**Customise**: full, 2/3, 1/2
-or 1/3 width, and how much detail each shows):
+Home is a page of blocks that you pick, order and size yourself. Hit **Customise** to make
+each one full, 2/3, 1/2 or 1/3 width and choose how much detail it shows. The blocks are:
 
-- **Jump back in**: recently played albums.
-- **Most played**: Top 5, 10 or 20, with plays here and on Last.fm.
-- **On this day**: albums you played on this date in earlier years.
-- **Plays by year** or **the last 12 months**: here and on Last.fm, stacked.
+- **Jump back in**: albums you played recently.
+- **Most played**: your top 5, 10 or 20, with plays here and on Last.fm.
+- **On this day**: what you were listening to on this date in earlier years.
+- **Plays by year**, or **the last 12 months**: here and on Last.fm, stacked.
 - **Recently played**: your latest plays, track by track.
-- **By medium**: how much of your library is vinyl, CD, cassette, reel-to-reel tape,
-  shellac, SACD, DVD/Blu-ray or files, each with its own picture.
-- **Your Discogs shelf**: formats and countries.
-- **Your Discogs collection**: the newest 5, 10 or 20 in your collection and wantlist,
-  marked when the files are in your library.
-- **Start something**: random album, open library, add files, unplayed vinyl, never played.
+- **By medium**: how much of your library came from vinyl, CD, cassette, reel-to-reel,
+  shellac, SACD, DVD/Blu-ray or plain files, each with its own picture.
+- **Your Discogs shelf**: your formats and countries.
+- **Your Discogs collection**: the newest 5, 10 or 20 additions to your collection and
+  wantlist, marked when you've got the files.
+- **Start something**: a random album, the library, add files, unplayed vinyl, never played.
 
-A search bar sits at the top: on Home, just start typing.
+There's a search bar at the top, too. On Home you can just start typing.
 
 ### Playlist
 
 ![Playlist](docs/screenshots/playlist.png)
 
-- **Group by** one of 14 presets in four families: *Discogs* (release, master, label,
-  label + catalogue number, format, country), *Music* (album, album + disc, artist,
-  genre + style), *Time* (year, decade) and *Files* (folder, quality), or your own title
-  formatting. Remembered per playlist if you like.
-- **Vinyl sides and discs** as section breaks (Side A, Side B…).
-- Group headers with cover, the medium's picture, the hi-res or lossless mark, and the
-  logo of a label you love. Click the arrow to collapse a group; right-click for all.
-- **Album sidebar**: cover (animated covers play), label, catalogue number, released,
-  country, format, genre, style, Discogs rating, audio quality, plays here and on
-  Last.fm, links to the Discogs release and master, the release notes and credits.
-- A quiet play-count bar on every track.
+The playlist groups tracks however suits you. There are 14 ready-made groupings: by
+Discogs release, master, label, label and catalogue number, format or country; by album,
+album and disc, artist, or genre and style; by year or decade; or by folder or audio
+quality. You can also write your own with title formatting, and have each playlist
+remember its own grouping.
+
+Vinyl sides and discs become section breaks (Side A, Side B…). Each group header shows the
+cover, a picture of the medium, the hi-res or lossless mark and, if it's a label you love,
+the label's logo. Click the arrow to fold a group away, or right-click to fold them all.
+
+Next to it is the **album sidebar**: the cover (animated covers play), label, catalogue
+number, release date, country, format, genre, style, Discogs rating, audio quality, plays
+here and on Last.fm, links to the release and master on Discogs, and the release's notes
+and credits. Every track also gets a quiet little bar showing how often you've played it.
 
 ### Library
 
 ![Library](docs/screenshots/library.png)
 
-- **Browse** by album artist, label, genre, style, decade, year, format or country, with
-  counts. Ctrl+click to pick several.
-- **Covers or list.** Covers show title, artist, year, catalogue number and the medium;
-  hover for the full Discogs summary and a play button. **Ctrl + wheel** (or − and +)
-  zooms the covers. The list has Released, Label, Cat. no., Format, Country, Genre and
-  style, Tracks and Plays; click a heading to sort.
-- **Sort** by release date (oldest or newest first, to the day), recently added, album
-  artist, title, label and catalogue number, most played, or Discogs rating.
-- **Filter** (F): matches artist, title, label, catalogue number, year, genre, style,
-  country and format.
-- **Right-click** a release: play, add, new playlist, show in Details, browse its artist,
-  label or style, open it on Discogs, tag it with foo_discogger.
+Browse by album artist, label, genre, style, decade, year, format or country, with counts
+next to each (Ctrl+click picks several). Albums show as **covers or a list**:
+
+- Covers show the title, artist, year, catalogue number and medium. Hover one for the full
+  Discogs summary and a play button, and use **Ctrl + wheel** (or − and +) to make them
+  bigger or smaller.
+- The list has columns for release date, label, catalogue number, format, country, genre
+  and style, tracks and plays. Click a heading to sort by it.
+
+You can sort by release date (to the day, either way round), recently added, album artist,
+title, label and catalogue number, most played, or Discogs rating. Press **F** to filter:
+it matches artist, title, label, catalogue number, year, genre, style, country and format.
+Right-click a release to play it, add it, start a new playlist, look at it in Details,
+browse its artist, label or style, open it on Discogs or tag it with foo_discogger.
 
 ### Details
 
 ![Details](docs/screenshots/details.png)
 
-The full record for the playing (or selected) track, as cards:
+Everything about the track that's playing (or the one you've selected), laid out as cards:
 
-- **Release**: the label (its logo if it is one you love), the catalogue number as a
-  stamp, the medium's picture, the facts, Discogs rating stars, a have/want bar, and
-  links to the release, master, artist and label on Discogs.
-- **Your listening**: plays here and on Last.fm (track and album), your rating, a
-  timeline from the date you added it to today with a tick for every play, and plays by
-  year for the track and the album.
-- **Your Discogs**: in your collection (with folder and your rating), on your wantlist,
-  or neither, and other pressings you own.
-- **Track and file**: the lossless or hi-res mark, sample rate and bit depth, codec,
-  bitrate, channels, size, and the credits on the track.
-- Then the release's credits and notes, its tracklist from your library with play bars,
-  **other pressings of the same Discogs master** in your library, and **every tag** on
-  the file (Discogs tags first; press F to filter).
+- **Release**: the label (with its logo if you love it), the catalogue number stamped on,
+  the medium, the facts, Discogs rating stars, a have/want bar, and links to the release,
+  master, artist and label on Discogs.
+- **Your listening**: plays here and on Last.fm for the track and the album, your rating, a
+  timeline from the day you added it to today with a tick for every play, and plays by
+  year.
+- **Your Discogs**: whether it's in your collection (with the folder and your rating), on
+  your wantlist, or neither, plus any other pressings you own.
+- **Track and file**: lossless or hi-res, sample rate and bit depth, codec, bitrate,
+  channels, size, and the track's credits.
+
+Below those come the release's credits and notes, its tracklist with play bars, **other
+pressings of the same Discogs master** that you have, and **every tag** on the file, with
+the Discogs ones first. Press F to filter them.
 
 ### Biography
 
 ![Biography](docs/screenshots/biography.png)
 
-Everything known about an artist from the Discogs tags and your library (nothing is
-fetched online): picture or a mosaic of their covers, profile, aliases, members, groups,
-labels, links, releases in your library, appearances, credits with their roles, and
-their most-played tracks.
+An artist page built entirely from your Discogs tags and your library, so nothing is
+fetched online: their picture (or a mosaic of their covers), profile, aliases, members,
+groups, labels and links, the releases you have, their appearances and credits, and the
+tracks of theirs you play most.
 
 ### Lyrics
 
-From the lyrics tags, or an `.lrc` or `.txt` file beside the track (nothing is fetched).
-Synced lyrics follow the song with the sung line lit; click a line to jump there.
+Lyrics come from the lyrics tags, or from an `.lrc` or `.txt` file next to the track. Again,
+nothing is fetched. Synced lyrics follow along with the current line lit up; click a line to
+jump to it.
 
 ### Search (Ctrl+K)
 
-One box for everything: settings, themes, groupings, every foobar2000 menu command,
-playlists, and the library: albums, tracks, artists, labels and catalogue numbers.
+One box for everything: settings, themes, groupings, any foobar2000 menu command,
+playlists, and your library (albums, tracks, artists, labels and catalogue numbers).
 
 ---
 
@@ -201,8 +220,8 @@ playlists, and the library: albums, tracks, artists, labels and catalogue number
 
 ![Themes](docs/screenshots/themes-grid.png)
 
-Open the gallery with a right-click, Ctrl+K "themes", or *Settings › Look*. Hover a
-theme to try it on the whole skin, click to keep it.
+Right-click anywhere, type "themes" into Ctrl+K, or go to *Settings › Look* to open the
+gallery. Hovering a theme tries it on the whole skin; click to keep it.
 
 ![Theme gallery](docs/screenshots/themes-gallery.png)
 
@@ -211,83 +230,89 @@ theme to try it on the whole skin, click to keep it.
 | Light | Paper, White, Cream |
 | Dark | Black, Midnight, Blue, Oxblood |
 | Neon | Neon blue, Neon green, Neon red, Neon gold |
-| From the cover | **Cover** tints the surfaces from the album cover, **Album** takes its colour, **Shuffle** gives every album its own colour (the same each time) |
-| Labels | **Sheffield Night** and **Sheffield Day**, after the Warp Records website: electric violet, heavy capitals, square corners, a dot-matrix progress bar, and a WARP callout on Warp releases. Full credit to Warp; not made or endorsed by them. The logo is not included: add it yourself if you want it in the rail |
-| Sci-fi | **Event Horizon**: deep blue, a stone-grey rail, amber chevrons, and a progress bar of nine chevrons. **Ops Console**: black panels framed by rounded coloured blocks, and tall narrow capitals |
-| Your themes | pick a background and an accent; rename, change or delete them later |
+| From the cover | **Cover** tints everything from the album cover, **Album** borrows its colour, and **Shuffle** gives every album a colour of its own (the same one each time) |
+| Labels | **Sheffield Night** and **Sheffield Day**, inspired by the Warp Records website: electric violet, heavy capitals, square corners, a dot-matrix progress bar, and a WARP callout on Warp releases. All credit to Warp, who didn't make or endorse them. Their logo isn't included; add it yourself if you want it in the rail |
+| Sci-fi | **Event Horizon**: deep blue, a stone-grey rail, amber chevrons and a nine-chevron progress bar. **Ops Console**: black panels framed in rounded coloured blocks, with tall narrow capitals |
+| Your own | pick a background and an accent; rename, tweak or delete them later |
 
-Also: **day and night** (follow Windows' light/dark mode, or switch by the clock, with
-a theme for each), **accent from the cover**, **text size** (Small, Normal, Large),
-Inter or Segoe UI type, and **Reduce motion**.
+You can also switch between a **day and a night theme** (following Windows' light/dark
+mode, or by the clock), take the **accent colour from the cover**, change the **text size**
+(Small, Normal, Large), use Inter or Segoe UI, and turn on **Reduce motion**.
 
 ---
 
 ## Discogs: tags, collection and wantlist
 
-- The skin reads 36 `DISCOGS_*` fields written by foo_discogger and keeps its own
-  database of your releases, so every screen can use them at once.
-- Discogs' numbers after names ("Warp (2)") are never shown. Two names are the same
-  artist or label only when their Discogs IDs say so; different ones get a short hint
-  ("Ines Calder · Japan").
-- **Your collection and wantlist** (Home, Details, Library) come straight from Discogs
-  with your username: once a day, or when you press **Update now**. A private collection also
-  needs a personal access token, which stays on your computer, is sent only to Discogs, and is
-  never logged or put in settings backups. Folders whose names say sold, gone or similar don't
-  count as owned, and you can choose them yourself.
-- **Tag with Discogs** is one click from the Playlist, Library and Details: foo_discogger
-  opens, and you check the tags before anything is saved.
+The skin reads 36 `DISCOGS_*` fields that foo_discogger writes into your files, and keeps
+its own database of your releases so every screen can use them straight away.
+
+Those numbers Discogs puts after names, like "Warp (2)", are never shown. Two names only
+count as the same artist or label when their Discogs IDs match, and when two different ones
+share a name you get a short hint to tell them apart ("Ines Calder · Japan").
+
+**Your collection and wantlist** (on Home, in Details and in the Library) come straight from
+Discogs using your username, once a day or whenever you press **Update now**. A private
+collection also needs a personal access token. It stays on your computer, is only ever sent
+to Discogs, and never ends up in the log or in settings backups. Folders with names like
+"sold" or "gone" don't count as owned, and you can pick which folders count yourself.
+
+**Tag with Discogs** is one click away in the Playlist, Library and Details. foo_discogger
+opens, and you check the tags before anything is saved.
 
 ## Plays and listening history
 
-- **Counts**: the larger of Playback Statistics' count and Enhanced Playback
-  Statistics' list of plays.
-- **Last.fm counts**: from Enhanced Playback Statistics, a Last.fm count tag, or an
-  **imported export** (*Settings › Discogs and Last.fm › Last.fm play counts*): a CSV or
-  JSON export of your scrobbles, or Georgia-ReBORN's `lastfm-import.json`. Since
-  December 2026 Last.fm gives play history only to Last.fm Pro API keys; when there is
-  none, the skin says so instead of showing 0.
-- **History** (with Enhanced Playback Statistics): On this day, plays by year and
-  month, recently played, and the Details timeline.
+- **Play counts** use whichever is higher: Playback Statistics' count, or the number of
+  plays Enhanced Playback Statistics has on record.
+- **Last.fm counts** come from Enhanced Playback Statistics, a Last.fm count tag, or an
+  export of your scrobbles that you import (*Settings › Discogs and Last.fm › Last.fm play
+  counts*): CSV, JSON, or Georgia-ReBORN's `lastfm-import.json`. Since December 2026
+  Last.fm only hands out play history to Last.fm Pro API keys, so without one the skin
+  tells you that rather than showing a misleading 0.
+- **History** needs Enhanced Playback Statistics and powers On this day, plays by year and
+  month, recently played, and the timeline in Details.
 
 ## Labels you love
 
-Keep a list of labels and series you care about. Their releases get a tinted header and
-the label's logo in the Playlist, and a logo plate in the sidebar. Logos are drawn as
-see-through shapes in the theme's colours. The skin fetches a logo from Wikipedia only
-when its file page marks it public domain or CC0; any other logo you add yourself, and it
-stays on your computer. A series (such as a label's audiophile line) shows its owner's
-logo with the series name under it.
+Keep a list of the labels and series you care about, and their releases get a tinted
+header and the label's logo in the Playlist, plus a logo plate in the sidebar. Logos are
+drawn as see-through shapes in your theme's colours.
 
-## Moving your music: Move library
+The skin will only fetch a logo from Wikipedia when its file page says it's public domain
+or CC0. Any other logo you add yourself, and it stays on your computer. A series (say, a
+label's audiophile line) shows its parent label's logo with the series name underneath.
 
-Moved your music to another drive, or restored it from a backup somewhere new?
-*Settings › Library › Move library* points foobar2000's library at the new place
-**without reading every file again**, keeping play counts, ratings, dates and playlists:
+## Moved your music? Move library
 
-1. Pick the library folder that moved and paste where it is now.
-2. The skin checks that a sample of tracks are really there, by size, and refuses if not.
-3. foobar2000 closes for a moment. A small script backs up the library files, puts the
-   corrected ones in place, updates your playlists and starts foobar2000 again. On any
-   error it puts everything back.
-4. The result is shown, with **Undo**.
+If you've moved your music to another drive, or restored it from a backup into a new
+place, *Settings › Library › Move library* points foobar2000 at the new location **without
+rescanning every file**, and keeps your play counts, ratings, dates and playlists:
+
+1. Pick the library folder that moved and paste in where it lives now.
+2. The skin checks that a sample of tracks really are there, matching by size, and won't go
+   ahead if they aren't.
+3. foobar2000 closes for a moment while a small script backs up the library files, swaps in
+   the corrected ones, updates your playlists and starts foobar2000 again. If anything goes
+   wrong, it puts everything back the way it was.
+4. You see what changed, with an **Undo** button.
 
 ## Settings
 
 ![Settings, Look](docs/screenshots/settings-look.png)
 
-Everything is on one screen, each setting with a line of help; changes apply at once.
+All the settings are on one screen, each with a line explaining what it does, and changes
+take effect immediately.
 
-| Section | Settings |
+| Section | What's in it |
 |---|---|
 | **Look** | theme, day and night, accent colour, font, reduce motion, animated covers, text size |
-| **Playlist** | grouping, remember grouping per playlist, groups start collapsed, covers in group headers, vinyl sides and discs, sort by release date, custom grouping |
-| **Library** | view (covers or list), cover size, Move library |
+| **Playlist** | grouping, per-playlist grouping, start groups collapsed, covers in group headers, vinyl sides and discs, sort by release date, custom grouping |
+| **Library** | covers or list, cover size, Move library |
 | **Labels you love** | your labels and series, where logos come from, hi-res and lossless marks |
-| **Discogs and Last.fm** | Discogs username, foo_discogger and its tag setup, collection and wantlist (update now, once a day, folders that don't count as owned), Discogs fields in your files, Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics, foo_scrobble |
+| **Discogs and Last.fm** | Discogs username and token, foo_discogger and its tag setup, collection and wantlist (update now, once a day, which folders count as owned), the Discogs fields in your files, Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics, foo_scrobble |
 | **Lyrics** | lyrics text size |
-| **Window and start-up** | windowless, which screen to open on, foobar2000 preferences |
-| **Play counts** | where the play count, last played and Last.fm count are read from |
-| **About** | version, skin data folder, **back up and restore your settings** (themes, Home, loved labels and their logos, grouping, accounts: one file), clear and remake cover pictures, log, refresh Home |
+| **Window and start-up** | windowless mode, which screen to open on, foobar2000 preferences |
+| **Play counts** | where play counts, last played and Last.fm counts are read from |
+| **About** | version, the skin's data folder, **back up and restore your settings** (themes, Home, loved labels and their logos, grouping and accounts, all in one file), rebuild cover pictures, the log, refresh Home |
 
 ![Settings, Playlist](docs/screenshots/settings-playlist.png)
 
@@ -295,50 +320,54 @@ Everything is on one screen, each setting with a line of help; changes apply at 
 
 ## Speed
 
-Built to stay quick with very large libraries:
+I wanted this to stay snappy with a really large library, so:
 
-- Tags are read in one batch, in a background worker; the skin's own database keeps
-  the results, so Home and the Library show at once next time.
-- Screens are built only when first opened; pictures are resized once and kept; cover
-  thumbnails are cached on disk; only what is on screen is drawn.
-- Typical timings on the sample library: start-up under 50 ms, every screen drawn in
-  under 33 ms, a 10,000-track playlist read and grouped in about 120 ms, 10,000 Discogs
-  releases read in about 30 ms.
+- Tags are read in one batch in a background worker, and the results are kept in the
+  skin's own database, so Home and the Library appear instantly the next time.
+- Screens are only built when you first open them, pictures are resized once and kept,
+  cover thumbnails are cached on disk, and only what's on screen gets drawn.
 
-## Privacy and security
+On the sample library it starts in under 50 ms, draws any screen in under 33 ms, reads and
+groups a 10,000-track playlist in about 120 ms, and reads 10,000 Discogs releases in about
+30 ms.
 
-- Your library and plays never leave your computer. The skin itself fetches only your
-  Discogs collection and wantlist (from Discogs) and label logos from Wikipedia (free ones
-  only); foo_discogger and foo_scrobble do their own fetching.
-- The skin never asks for a password. The optional Discogs access token is kept in its own
-  file, sent only to Discogs, and never logged or backed up.
-- The skin's log holds counts and timings, not titles or file paths.
+## Privacy
+
+- Your library and your plays never leave your computer. The only things the skin itself
+  fetches are your Discogs collection and wantlist (from Discogs) and free label logos (from
+  Wikipedia). foo_discogger and foo_scrobble do their own fetching.
+- The skin never asks for a password. The optional Discogs token lives in its own file, is
+  only sent to Discogs, and is never logged or backed up.
+- The log holds counts and timings, not titles or file paths.
 
 ## Credits and licence
 
 Master of Record is released under the [MIT licence](LICENSE).
 
-- It grew out of a redesign of **Georgia-ReBORN** (MIT, © 2023 TT), whose ideas and
-  some of whose code it builds on. See [CREDITS.md](CREDITS.md).
-- Type: **Inter** and **Saira ExtraCondensed** (SIL Open Font License, in `fonts/`).
-- The Hi-Res Audio logo and the FLAC logo's meter bars are public domain
-  (see `images/CREDITS.txt`).
-- Needs **foobar2000**, **Columns UI** and **JSplitter**; works with **foo_discogger**,
-  **Playback Statistics**, **Enhanced Playback Statistics** and **foo_scrobble**.
-  Thanks to their authors. Columns UI (LGPL-3.0) and foo_scrobble (MIT) are included
-  unchanged, with their licences, in `setup/components/`.
-- The Sheffield themes are after the Warp Records website, with full credit to Warp.
-- Discogs is a trademark of Zink Media, LLC, and Last.fm of Last.fm Ltd. Master of
-  Record is not affiliated with Discogs, Last.fm or Warp.
+- It started life as a redesign of **Georgia-ReBORN** (MIT, © 2023 TT), and it still builds
+  on its ideas and some of its code. See [CREDITS.md](CREDITS.md).
+- The type is **Inter** and **Saira ExtraCondensed**, both under the SIL Open Font License
+  (in `fonts/`).
+- The Hi-Res Audio logo and the meter bars from the FLAC logo are public domain (see
+  `images/CREDITS.txt`).
+- It needs **foobar2000**, **Columns UI** and **JSplitter**, and works with
+  **foo_discogger**, **Playback Statistics**, **Enhanced Playback Statistics** and
+  **foo_scrobble**. Many thanks to their authors. Columns UI (LGPL-3.0) and foo_scrobble
+  (MIT) are included unchanged, with their licences, in `setup/components/`.
+- The Sheffield themes are a tribute to the Warp Records website, with full credit to Warp.
+- Discogs is a trademark of Zink Media, LLC, and Last.fm of Last.fm Ltd. Master of Record
+  isn't affiliated with Discogs, Last.fm or Warp.
 
 ## Making a release
 
-`tools\release.ps1` builds the zip, installs it into a fresh portable foobar2000 exactly as a
-user would, checks the skin starts, installs it again to check an update keeps everything,
-and only then (with `-Publish`) creates the GitHub release:
+`tools\release.ps1` does the whole thing in one go. It builds the zip, installs it into a
+fresh portable foobar2000 exactly as a user would, checks the skin starts, installs it again
+on top to make sure an update keeps everything, and only then (with `-Publish`) creates the
+GitHub release:
 
 ```powershell
 tools\release.ps1 -FoobarTemplate <a portable foobar2000 folder> [-ComponentCache <folder>] [-Publish]
 ```
 
-The version comes from `scripts\core\util.js`; the release notes from `docs\releases\v<version>.md`.
+It takes the version from `scripts\core\util.js` and the release notes from
+`docs\releases\v<version>.md`.
