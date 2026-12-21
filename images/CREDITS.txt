@@ -1,0 +1,14 @@
+Pictures shipped with Master of Record
+
+hi-res-audio.png  The Hi-Res Audio logo.
+                  https://en.wikipedia.org/wiki/File:Hi-Res_Audio_(logo).svg
+                  Public domain (as marked on the file page).
+
+flac.png          The FLAC logo; the skin uses only its level-meter bars and
+                  sets "lossless" beside them.
+                  https://commons.wikimedia.org/wiki/File:FLAC_logo_transparent.svg
+                  Public domain (as marked on the file page).
+
+Label logos are not shipped. The skin downloads a label's logo from Wikipedia
+only when its file page marks it CC0 or public domain; any other logo is added
+by you in the Labels you love panel and stays on your computer.

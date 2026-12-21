@@ -1,0 +1,610 @@
+﻿'use strict';
+// Home screen: search and greeting, then blocks you arrange yourself (Customise):
+// Jump back in, Most played, Start something, Discogs shelf, By medium, Discogs collection.
+// Each block has a width (full, 2/3, 1/2, 1/3) and a detail level; blocks fill rows
+// left to right and wrap, so three thirds make three columns.
+// The numbers are worked out in a background Worker in one batch; the last
+// result is kept in the skin database so Home shows instantly at start-up.
+
+inc('workers/home-stats.js');
+
+const HOME_LIMITS = { recent: 24, most: 20, onday: 20, history: 20 };
+const HOME_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const HOME_SECTIONS = ['recent', 'most', 'onday', 'history']; // the order of their handles from the worker
+const HOME_BLOCKS = {
+	recent:     { name: 'Jump back in',            details: ['Small covers', 'One row', 'Two rows'] },
+	most:       { name: 'Most played',             details: ['Top 5', 'Top 10', 'Top 20'] },
+	actions:    { name: 'Start something',         details: null },
+	shelf:      { name: 'Your Discogs shelf',      details: ['Formats', 'Formats and countries'] },
+	media:      { name: 'By medium',               details: ['Small', 'Normal', 'Large'] },
+	collection: { name: 'Your Discogs collection', details: ['Newest 5', 'Newest 10', 'Newest 20'] },
+	onday:      { name: 'On this day',             details: ['5 albums', '10 albums', '20 albums'] },
+	years:      { name: 'Plays by year',           details: ['Every year', 'Last 12 months'] },
+	history:    { name: 'Recently played',         details: ['Last 5', 'Last 10', 'Last 20'] },
+};
+const HOME_DEFAULT = [
+	{ id: 'recent', width: 1, detail: 1 }, { id: 'most', width: 1, detail: 1 },
+	{ id: 'actions', width: 0.5, detail: 0 }, { id: 'shelf', width: 0.5, detail: 1 },
+	{ id: 'media', width: 1, detail: 1 }, { id: 'collection', width: 1, detail: 1 },
+	{ id: 'onday', width: 0.5, detail: 0 }, { id: 'years', width: 0.5, detail: 0 },
+];
+const HOME_WIDTHS = [1, 2 / 3, 1 / 2, 1 / 3];
+const HOME_WIDTH_NAMES = ['Full', '2/3', '1/2', '1/3'];
+const HOME_ACTIONS = [
+	{ id: 'random',   icon: ICON.random,  label: 'Random album' },
+	{ id: 'library',  icon: ICON.library, label: 'Open library' },
+	{ id: 'add',      icon: ICON.add,     label: 'Add files' },
+	{ id: 'unvinyl',  icon: ICON.disc,    label: 'Unplayed vinyl' },
+	{ id: 'never',    icon: ICON.filter,  label: 'Never played' },
+];
+const SAVED_FILTERS = {
+	unvinyl: { name: 'Unplayed vinyl', query: 'discogs_format HAS vinyl AND (play_count MISSING OR play_count IS 0)' },
+	never:   { name: 'Never played',   query: 'play_count MISSING OR play_count IS 0' },
+};
+
+class HomeScreen {
+	constructor(app) {
+		this.app = app; this.rect = null; this.scroll = 0; this.contentH = 0; this.sb = new SkinScroll();
+		this.data = Db.getCache('home'); this.handles = null; this.loading = false; this.stale = true;
+		this.covers = new ImageCache(16); this.hot = null; this.hits = [];
+		this.refreshSoon = debounce(() => this.refresh(), 2500);
+		this.loadDiskCovers();
+		// the first read happens as soon as the library is ready, not after a pause
+		this.waitTimer = window.SetInterval(() => {
+			if (fb.IsLibraryInitialised && fb.IsLibraryInitialised()) { window.ClearInterval(this.waitTimer); this.waitTimer = 0; if (!this.handles && !this.loading) this.refresh(); }
+		}, 100);
+	}
+
+	loadDiskCovers() {
+		if (!this.data) return;
+		const t = Date.now(), size = gu(20);
+		let n = 0;
+		for (const a of HOME_SECTIONS.flatMap(s => this.data[s] || [])) {
+			if (this.covers.get(a.key) !== undefined) continue;
+			const img = CoverDisk.loadNow(a.key, size);
+			if (img) { this.covers.set(a.key, img); n++; }
+		}
+		log(`Home: ${n} covers from disk in ${Date.now() - t} ms`);
+	}
+
+	layout(x, y, w, h) { this.rect = { x, y, w, h }; this.clamp(); }
+	onShow() { if (this.stale) this.refresh(); }
+
+	refresh() {
+		if (this.loading) { this.stale = true; return; }
+		if (!fb.IsLibraryInitialised || !fb.IsLibraryInitialised()) { this.stale = true; return; }
+		this.loading = true; this.stale = false;
+		const fields = { playCount: Settings.get('stats.playCount'), lastPlayed: Settings.get('stats.lastPlayed'), lastfmCount: Settings.get('stats.lastfmCount'), lastfmFile: LASTFM_FILE };
+		const done = res => {
+			this.loading = false;
+			this.handles = res.handles;
+			delete res.handles;
+			this.data = res;
+			Db.setCache('home', res);
+			log(`Home: ${res.totals.tracks} tracks in ${res.timing.totalMs} ms (one batch ${res.timing.evalMs} ms, Discogs record ${res.timing.dbMs} ms)`);
+			this.loadCovers();
+			this.app.repaintRect(this.rect);
+			if (this.stale) this.refreshSoon();
+		};
+		const fail = e => { log('Home worker failed, using panel thread:', e && e.message); try { done(homeStatsJob(fields, HOME_LIMITS, DB_PATH)); } catch (e2) { this.loading = false; log('Home failed:', e2.message); } };
+		try {
+			if (typeof Worker !== 'undefined' && Worker.RunAsync) Worker.RunAsync(homeStatsJob, fields, HOME_LIMITS, DB_PATH).then(done, fail);
+			else fail(new Error('no Worker'));
+		} catch (e) { fail(e); }
+	}
+
+	handleFor(section, i) {
+		if (!this.handles || !this.data) return null;
+		let idx = 0;
+		for (const s of HOME_SECTIONS) { if (s === section) break; idx += (this.data[s] || []).length; }
+		idx += i;
+		return idx < this.handles.Count ? this.handles[idx] : null;
+	}
+
+	async loadCovers() {
+		if (!this.data || !this.handles) return;
+		const jobs = [];
+		for (const s of HOME_SECTIONS) (this.data[s] || []).forEach((a, i) => jobs.push([a.key, this.handleFor(s, i)]));
+		const size = gu(20), fresh = this.freshCovers || (this.freshCovers = new Set());
+		const one = async ([key, h]) => {
+			if (!h || fresh.has(key)) return;
+			fresh.add(key);
+			let thumb = null;
+			try {
+				const res = await utils.GetAlbumArtAsyncV2(window.ID, h, 0, false);
+				thumb = res && res.image ? makeThumb(res.image, size) : null;
+			} catch (e) {}
+			this.covers.set(key, thumb);
+			if (thumb) CoverDisk.save(key, size, thumb);
+			this.app.repaintRect(this.rect);
+		};
+		for (let i = 0; i < jobs.length; i += 4) await Promise.all(jobs.slice(i, i + 4).map(one));
+	}
+
+	clamp() { if (this.rect) this.scroll = Math.max(0, Math.min(this.scroll, this.contentH - this.rect.h)); }
+
+	// ---------------------------------------------------------------- paint
+	paint(gr) {
+		const c = Theme.c, f = Theme.f, r = this.rect;
+		this.hits = [];
+		gr.SetTextRenderingHint(5);
+		const left = r.x + gu(5), width = r.w - gu(10);
+		let y = r.y + gu(2.5) - this.scroll;
+
+		// search, always at the top: click it, or just start typing on Home
+		const sb = { x: left, y, w: width, h: gu(4.5) }, sHot = this.hot && this.hot.kind === 'search';
+		roundRect(gr, sb.x, sb.y, sb.w, sb.h, px(10), sHot ? c.hover : c.raised);
+		txt(gr, '\uE721', f.icon, c.dim, sb.x + gu(1.5), sb.y, gu(3), sb.h, DT.center | DT_LINE);
+		txt(gr, 'Search releases, artists, labels, catalogue numbers, settings…   just start typing', f.body, c.faint, sb.x + gu(5.5), sb.y, sb.w - gu(16), sb.h);
+		txt(gr, 'Ctrl+K', f.small, c.faint, sb.x, sb.y, sb.w - gu(2), sb.h, DT.right | DT_LINE);
+		this.hits.push({ kind: 'search', r: sb });
+		this.searchR = sb;
+		y += sb.h + gu(2.5);
+
+		const hour = new Date().getHours();
+		const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+		// greeting and the library summary on one line
+		txt(gr, hello, f.title, c.text, left, y, width, gu(4));
+		const hw = textW(gr, hello, f.title) + gu(2.5);
+		const d = this.data;
+		const summary = d ? `${d.totals.albums.toLocaleString()} albums  ·  ${d.totals.tracks.toLocaleString()} tracks  ·  ${d.totals.withDiscogs.toLocaleString()} in the Discogs record`
+			: (this.loading ? 'Reading your library…' : 'Your library is empty. Add a music folder in Preferences › Media Library.');
+		// Customise: arrange the blocks below
+		const cl = this.editing ? 'Done' : 'Customise', cw = textW(gr, cl, f.small) + gu(4.5), cr = { x: left + width - cw, y: y + px(4), w: cw, h: gu(3.2) };
+		const cHot = this.hot && this.hot.kind === 'customise';
+		roundRect(gr, cr.x, cr.y, cr.w, cr.h, px(12), this.editing ? c.accent : cHot ? c.hover : c.raised);
+		txt(gr, '\uE70F', f.small, this.editing ? c.onAccent : c.dim, cr.x + gu(1), cr.y, gu(2), cr.h, DT.center | DT_LINE);
+		txt(gr, cl, f.small, this.editing ? c.onAccent : c.text, cr.x + gu(3.2), cr.y, cw - gu(3.8), cr.h, DT_LINE);
+		this.hits.push({ kind: 'customise', r: cr });
+		txt(gr, summary, f.small, c.dim, left + hw, y + px(3), width - hw - cw - gu(2), gu(4), DT_LINE);
+		y += gu(6);
+
+		y = this.paintBlocks(gr, left, y, width);
+		this.contentH = y + this.scroll - r.y + gu(2);
+		this.sb.paint(gr, r, this.scroll, this.contentH);
+	}
+
+	heading(gr, s, x, y, w, note) {
+		txt(gr, s, Theme.f.bodyBold, Theme.c.text, x, y, w, gu(3));
+		if (note) txt(gr, note, Theme.f.small, Theme.c.faint, x, y, w, gu(3), DT.right | DT_LINE);
+		return y + gu(3.5);
+	}
+
+	// ---------------------------------------------------------------- blocks
+	layoutList() {
+		const saved = Settings.get('home.layout');
+		const list = Array.isArray(saved) ? saved.filter(b => HOME_BLOCKS[b.id]) : HOME_DEFAULT.map(b => ({ ...b }));
+		return list;
+	}
+	saveLayout(list) { Settings.set('home.layout', list); this.app.repaintRect(this.rect); }
+
+	// blocks fill rows left to right; a row's height is its tallest block
+	paintBlocks(gr, left, y, width) {
+		const c = Theme.c, f = Theme.f, list = this.layoutList(), gap = gu(5), edit = this.editing;
+		let row = [], used = 0;
+		const flush = () => {
+			if (!row.length) return;
+			let bottom = y;
+			for (const it of row) {
+				const top = y + (edit ? gu(4.5) : 0);
+				let end = this.paintBlock(gr, it.b, it.x, top, it.w);
+				if (end === null) continue; // nothing to show yet (and not editing)
+				if (edit) end = this.paintEditFrame(gr, it, y, end);
+				bottom = Math.max(bottom, end);
+			}
+			y = bottom; row = []; used = 0;
+		};
+		list.forEach((b, i) => {
+			const share = Math.min(1, Math.max(0.2, +b.width || 1));
+			if (used + share > 1.001) flush();
+			const x = left + Math.round(used * (width + gap)), w = Math.round(share * (width + gap)) - gap;
+			row.push({ b, i, x, w, n: list.length });
+			used += share;
+		});
+		flush();
+		if (edit) y = this.paintAddRow(gr, left, y, width, list);
+		return y;
+	}
+
+	// one block; null when it has nothing to show (outside Customise)
+	paintBlock(gr, b, x, y, w) {
+		const d = this.data, det = b.detail === undefined ? 1 : b.detail;
+		const empty = s => { if (!this.editing) return null; txt(gr, HOME_BLOCKS[b.id].name, Theme.f.bodyBold, Theme.c.text, x, y, w, gu(3)); txt(gr, s, Theme.f.small, Theme.c.faint, x, y + gu(3.5), w, gu(3)); return y + gu(8); };
+		switch (b.id) {
+			case 'recent': return d ? this.paintRecent(gr, x, y, w, det) : empty('Reading your library…');
+			case 'most': return d ? this.paintMost(gr, x, y, w, det) : empty('Reading your library…');
+			case 'actions': return this.paintActions(gr, x, y, w);
+			case 'shelf': return d ? this.paintShelf(gr, x, y, w, det) : empty('Reading your library…');
+			case 'media': return d && d.media ? this.paintMedia(gr, x, y, w, det) : empty('Reading your library…');
+			case 'collection': return DiscogsCollection.data ? this.paintCollection(gr, x, y, w, det) : empty('Shows once your Discogs collection is saved: Settings, Discogs and Last.fm, Update now.');
+			case 'onday': return d && d.onday ? this.paintOnDay(gr, x, y, w, det) : empty('Reading your library…');
+			case 'years': return d && d.listening ? this.paintYears(gr, x, y, w, det) : empty('Reading your library…');
+			case 'history': return d && d.history ? this.paintHistory(gr, x, y, w, det) : empty('Reading your library…');
+		}
+		return null;
+	}
+
+	// Customise: a frame round each block with its buttons above it
+	paintEditFrame(gr, it, top, end) {
+		const c = Theme.c, f = Theme.f, b = it.b, spec = HOME_BLOCKS[b.id];
+		const r = { x: it.x - gu(1.5), y: top, w: it.w + gu(3), h: end - top };
+		gr.SetSmoothingMode(4);
+		gr.DrawRoundRect(r.x, r.y, r.w, r.h, px(10), px(10), px(1.5), c.accent);
+		gr.SetSmoothingMode(0);
+		const wi = HOME_WIDTHS.findIndex(v => Math.abs(v - b.width) < 0.01);
+		const btns = [
+			['earlier', '\uE76B', 'Move earlier', it.i > 0],
+			['later', '\uE76C', 'Move later', it.i < it.n - 1],
+			['width', 'Width ' + HOME_WIDTH_NAMES[wi < 0 ? 0 : wi], 'Change its width: Full, 2/3, 1/2, 1/3', true],
+			spec.details ? ['detail', spec.details[Math.min(b.detail || 0, spec.details.length - 1)], 'Show less or more', true] : null,
+			['remove', '\uE711', 'Take it off Home (Add to Home brings it back)', true],
+		].filter(Boolean);
+		let bx = r.x + r.w - gu(1);
+		const bh = gu(3);
+		for (let k = btns.length - 1; k >= 0; k--) {
+			const [op, label, tip, on] = btns[k], icon = label.length === 1, bw = icon ? gu(3.5) : textW(gr, label, f.small) + gu(2.5);
+			bx -= bw;
+			const br = { x: bx, y: top + gu(0.75), w: bw, h: bh }, hot = this.hot && this.hot.kind === 'edit' && this.hot.op === op && this.hot.idx === it.i;
+			roundRect(gr, br.x, br.y, br.w, br.h, px(12), hot ? c.accent : c.raised);
+			txt(gr, label, icon ? f.icon : f.small, hot ? c.onAccent : on ? c.text : c.faint, br.x, br.y, br.w, br.h, DT.center | DT_LINE);
+			if (on) this.hits.push({ kind: 'edit', op, idx: it.i, r: br, tip });
+			bx -= gu(0.75);
+		}
+		return end + gu(1);
+	}
+
+	// Customise: blocks you took off, to put back; Reset and Done
+	paintAddRow(gr, x, y, w, list) {
+		const c = Theme.c, f = Theme.f, off = Object.keys(HOME_BLOCKS).filter(id => !list.some(b => b.id === id));
+		y += gu(1);
+		txt(gr, off.length ? 'Add to Home' : 'Every block is on Home', f.bodyBold, c.text, x, y, w, gu(3));
+		y += gu(4);
+		let bx = x;
+		const pill = (kind, label, extra, primary) => {
+			const bw = textW(gr, label, f.body) + gu(4), r = { x: bx, y, w: bw, h: gu(4) }, hot = this.hot && this.hot.kind === kind && this.hot.id === extra;
+			roundRect(gr, r.x, r.y, r.w, r.h, px(16), hot || primary ? c.accent : c.raised);
+			txt(gr, label, f.body, hot || primary ? c.onAccent : c.text, r.x, r.y, r.w, r.h, DT.center | DT_LINE);
+			this.hits.push({ kind, id: extra, r });
+			bx += bw + gu(1);
+		};
+		for (const id of off) pill('add', '+  ' + HOME_BLOCKS[id].name, id);
+		bx += gu(2);
+		pill('reset', 'Start again', 'reset');
+		pill('done', 'Done', 'done', true);
+		return y + gu(7);
+	}
+
+	editOp(h) {
+		const list = this.layoutList();
+		if (h.kind === 'add') list.push({ id: h.id, width: 1, detail: 1 });
+		else if (h.kind === 'reset') { Settings.set('home.layout', null); this.app.repaintRect(this.rect); return; }
+		else if (h.kind === 'done') { this.editing = false; this.app.repaintRect(this.rect); return; }
+		else {
+			const b = list[h.idx];
+			if (!b) return;
+			if (h.op === 'earlier' && h.idx > 0) [list[h.idx - 1], list[h.idx]] = [list[h.idx], list[h.idx - 1]];
+			if (h.op === 'later' && h.idx < list.length - 1) [list[h.idx + 1], list[h.idx]] = [list[h.idx], list[h.idx + 1]];
+			if (h.op === 'width') { const wi = HOME_WIDTHS.findIndex(v => Math.abs(v - b.width) < 0.01); b.width = HOME_WIDTHS[(wi + 1) % HOME_WIDTHS.length]; }
+			if (h.op === 'detail') { const n = HOME_BLOCKS[b.id].details.length; b.detail = ((b.detail || 0) + 1) % n; }
+			if (h.op === 'remove') list.splice(h.idx, 1);
+		}
+		this.saveLayout(list);
+	}
+
+	paintRecent(gr, x, y, w, detail = 1) {
+		const c = Theme.c, f = Theme.f, list = this.data.recent;
+		y = this.heading(gr, 'Jump back in', x, y, w, list.length ? 'Recently played albums' : '');
+		if (!list.length) { txt(gr, 'Albums you play will appear here.', f.body, c.dim, x, y, w, gu(3)); return y + gu(6); }
+		const cs = detail === 0 ? gu(12) : gu(17), gap = gu(2.5), perRow = Math.max(1, Math.floor((w + gap) / (cs + gap)));
+		const n = Math.min(list.length, perRow * (detail === 2 ? 2 : 1));
+		for (let i = 0; i < n; i++) {
+			const a = list[i], cx = x + (i % perRow) * (cs + gap), hot = this.isHot('recent', i);
+			if (i && i % perRow === 0) y += cs + gu(10);
+			const img = this.covers.get(a.key);
+			if (hot) roundRect(gr, cx - px(6), y - px(6), cs + px(12), cs + gu(7.5) + px(6), px(10), c.hover);
+			drawCover(gr, img || null, cx, y, cs);
+			if (hot) {
+				gr.SetSmoothingMode(4);
+				gr.FillEllipse(cx + cs - gu(6), y + cs - gu(6), gu(5), gu(5), c.accent);
+				gr.SetSmoothingMode(0);
+				txt(gr, ICON.play, f.icon, c.onAccent, cx + cs - gu(6), y + cs - gu(6), gu(5), gu(5), DT.center | DT_LINE);
+			}
+			txt(gr, a.album, f.bodyBold, c.text, cx, y + cs + gu(0.8), cs, gu(2.8));
+			txt(gr, Names.strip(a.artist), f.small, c.dim, cx, y + cs + gu(3.4), cs, gu(2.2));
+			txt(gr, [a.format.split(',')[0], a.country, a.date].filter(Boolean).join(' · '), f.small, c.faint, cx, y + cs + gu(5.4), cs, gu(2.2));
+			this.hits.push({ kind: 'album', section: 'recent', i, r: { x: cx, y, w: cs, h: cs + gu(7.5) } });
+		}
+		return y + cs + gu(10);
+	}
+
+	paintMost(gr, x, y, w, detail = 1) {
+		const c = Theme.c, f = Theme.f, list = this.data.most.slice(0, [5, 10, 20][detail] || 10);
+		y = this.heading(gr, 'Most played', x, y, w, list.length ? 'Plays here  ·  Last.fm' : '');
+		if (!list.length) { txt(gr, 'No play counts yet.', f.body, c.dim, x, y, w, gu(3)); return y + gu(6); }
+		const cols = w > px(900) ? 2 : 1, colW = Math.floor((w - (cols - 1) * gu(4)) / cols), rh = gu(6);
+		const max = Math.max(...list.map(a => a.plays), 1);
+		list.forEach((a, i) => {
+			const perCol = Math.ceil(list.length / cols), col = Math.floor(i / perCol), row = i % perCol; // 1-5 down the left, 6-10 down the right
+			const rx = x + col * (colW + gu(4)), ry = y + row * rh, hot = this.isHot('most', i);
+			if (hot) roundRect(gr, rx - gu(1), ry, colW + gu(2), rh - px(4), px(8), c.hover);
+			const cs = rh - gu(1.5);
+			drawCover(gr, this.covers.get(a.key) || null, rx, ry + px(4), cs);
+			const tx = rx + cs + gu(2), tw = colW - cs - gu(2), numW = gu(14);
+			txt(gr, `${i + 1}.  ${a.album}`, f.body, c.text, tx, ry + px(3), tw - numW, gu(2.8));
+			txt(gr, Names.strip(a.artist), f.small, c.dim, tx, ry + gu(2.5), tw - numW, gu(2.2));
+			// quiet play-count bar
+			const bw = tw - numW - gu(2), by = ry + rh - px(6);
+			roundRect(gr, tx, by, bw, px(3), px(2), c.line);
+			roundRect(gr, tx, by, Math.max(px(3), Math.round(bw * a.plays / max)), px(3), px(2), c.accent);
+			txt(gr, a.plays.toLocaleString() + (a.lfm ? '  ·  ' + a.lfm.toLocaleString() : ''), f.small, c.dim, tx + tw - numW, ry, numW, rh - px(4), DT.right | DT_LINE);
+			this.hits.push({ kind: 'album', section: 'most', i, r: { x: rx, y: ry, w: colW, h: rh } });
+		});
+		return y + Math.ceil(list.length / cols) * rh + gu(3);
+	}
+
+	// ------------------------------------------------ listening history (Enhanced Playback Statistics)
+	noHistory(gr, x, y, w) {
+		const s = Plays.enhanced() ? 'Builds up as you listen: Enhanced Playback Statistics keeps the date of every play.'
+			: 'Needs Enhanced Playback Statistics (foo_enhanced_playcount): it keeps the date of every play.';
+		txt(gr, s, Theme.f.small, Theme.c.dim, x, y, w, gu(3));
+		return y + gu(6);
+	}
+	ago(t) {
+		const s = (Date.now() - t) / 1000;
+		return s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : s < 864000 ? `${Math.round(s / 86400)} days ago` : Plays.stamp(t);
+	}
+
+	// albums played on this date in earlier years
+	paintOnDay(gr, x, y, w, detail = 0) {
+		const c = Theme.c, f = Theme.f, list = this.data.onday.slice(0, [5, 10, 20][detail] || 5), day = new Date();
+		y = this.heading(gr, 'On this day', x, y, w, `${day.getDate()} ${HOME_MONTHS[day.getMonth()]}, in earlier years`);
+		if (!list.length) return this.data.listening && (this.data.listening.playsHere || this.data.listening.playsLfm)
+			? (txt(gr, 'Nothing was played on this date in earlier years.', f.small, c.dim, x, y, w, gu(3)), y + gu(6)) : this.noHistory(gr, x, y, w);
+		const rh = gu(6);
+		list.forEach((a, i) => {
+			const ry = y + i * rh, hot = this.isHot('onday', i);
+			if (hot) roundRect(gr, x - gu(1), ry, w + gu(2), rh - px(4), px(8), c.hover);
+			const cs = rh - gu(1.5), numW = gu(18);
+			drawCover(gr, this.covers.get(a.key) || null, x, ry + px(4), cs);
+			const tx = x + cs + gu(2), tw = w - cs - gu(2);
+			txt(gr, a.album, f.body, c.text, tx, ry + px(3), tw - numW, gu(2.8));
+			txt(gr, Names.strip(a.artist), f.small, c.dim, tx, ry + gu(2.5), tw - numW, gu(2.2));
+			const yrs = a.years.map(yr => { const n = day.getFullYear() - yr; return n === 1 ? 'a year ago' : `${n} years ago`; });
+			txt(gr, yrs.slice(0, 2).join(', ') + (yrs.length > 2 ? '…' : ''), f.small, c.dim, tx + tw - numW, ry, numW, rh - px(4), DT.right | DT_LINE);
+			this.hits.push({ kind: 'album', section: 'onday', i, r: { x, y: ry, w, h: rh } });
+		});
+		return y + list.length * rh + gu(3);
+	}
+
+	// plays per year (or per month for the last twelve), here and on Last.fm
+	paintYears(gr, x, y, w, detail = 0) {
+		const c = Theme.c, f = Theme.f, L = this.data.listening;
+		const bars = detail === 1 ? L.months.map(m => ({ label: HOME_MONTHS[m.m], here: m.here, lfm: m.lfm, tip: `${HOME_MONTHS[m.m]} ${m.y}` }))
+			: L.years.slice(-24).map(v => ({ label: String(v.y), here: v.here, lfm: v.lfm, tip: String(v.y) }));
+		const total = L.playsHere + L.playsLfm;
+		y = this.heading(gr, detail === 1 ? 'Plays, last 12 months' : 'Plays by year', x, y, w,
+			total ? `${L.playsHere.toLocaleString()} here  ·  ${L.playsLfm.toLocaleString()} on Last.fm` + (L.firstPlay ? `  ·  since ${Plays.stamp(L.firstPlay)}` : '') : '');
+		if (!total) return this.noHistory(gr, x, y, w);
+		const H = gu(14), n = bars.length, gap = gu(0.75), bw = Math.max(px(4), Math.floor((w - (n - 1) * gap) / Math.max(1, n)));
+		const max = Math.max(...bars.map(b => b.here + b.lfm), 1);
+		bars.forEach((b, i) => {
+			const bx = x + i * (bw + gap), hh = Math.round(H * b.here / max), lh = Math.round(H * b.lfm / max);
+			roundRect(gr, bx, y, bw, H, px(3), c.line);
+			if (lh) roundRect(gr, bx, y + H - hh - lh, bw, lh, px(3), mix(c.accent, c.bg, 0.55));
+			if (hh) roundRect(gr, bx, y + H - hh, bw, hh, px(3), c.accent);
+			const every = Math.ceil(n / Math.max(1, Math.floor(w / gu(6))));
+			if (i % every === 0 || i === n - 1) txt(gr, detail === 1 ? b.label : (n > 8 ? "'" + b.label.slice(2) : b.label), f.small, c.faint, bx - gu(1), y + H + px(4), bw + gu(2), gu(2.5), DT.center | DT_LINE);
+		});
+		y += H + gu(3);
+		roundRect(gr, x, y + px(6), px(10), px(10), px(2), c.accent); txt(gr, 'Here', f.small, c.dim, x + gu(2), y, gu(8), gu(2.5));
+		roundRect(gr, x + gu(9), y + px(6), px(10), px(10), px(2), mix(c.accent, c.bg, 0.55)); txt(gr, 'Last.fm', f.small, c.dim, x + gu(11), y, gu(10), gu(2.5));
+		return y + gu(5);
+	}
+
+	// the latest plays, here and on Last.fm
+	paintHistory(gr, x, y, w, detail = 1) {
+		const c = Theme.c, f = Theme.f, list = this.data.history.slice(0, [5, 10, 20][detail] || 10);
+		y = this.heading(gr, 'Recently played', x, y, w);
+		if (!list.length) return this.noHistory(gr, x, y, w);
+		const rh = gu(5);
+		list.forEach((a, i) => {
+			const ry = y + i * rh, hot = this.isHot('history', i);
+			if (hot) roundRect(gr, x - gu(1), ry, w + gu(2), rh - px(4), px(8), c.hover);
+			const cs = rh - gu(1.2), tw = w - cs - gu(2), timeW = gu(16);
+			drawCover(gr, this.covers.get(a.key) || null, x, ry + px(3), cs);
+			const tx = x + cs + gu(2);
+			txt(gr, a.track || a.album, f.body, c.text, tx, ry, tw - timeW, gu(2.6));
+			txt(gr, Names.strip(a.trackArtist || a.artist) + '  ·  ' + a.album, f.small, c.dim, tx, ry + gu(2.3), tw - timeW, gu(2.2));
+			txt(gr, this.ago(a.t) + (a.src === 'lfm' ? '  ·  Last.fm' : ''), f.small, c.faint, tx + tw - timeW, ry, timeW, rh - px(4), DT.right | DT_LINE);
+			this.hits.push({ kind: 'album', section: 'history', i, r: { x, y: ry, w, h: rh } });
+		});
+		return y + list.length * rh + gu(3);
+	}
+
+	paintActions(gr, x, y, w) {
+		const c = Theme.c, f = Theme.f;
+		y = this.heading(gr, 'Start something', x, y, w);
+		let cx = x;
+		const h = gu(4.5);
+		HOME_ACTIONS.forEach(a => {
+			let label = a.label;
+			if (a.id === 'unvinyl' && this.data) label += '  ' + this.data.totals.unplayedVinyl;
+			const bw = textW(gr, label, f.body) + gu(7);
+			if (cx + bw > x + w) { cx = x; y += h + gu(1); }
+			const hot = this.hot && this.hot.kind === 'action' && this.hot.id === a.id;
+			roundRect(gr, cx, y, bw, h, px(20), hot ? c.hover : c.raised);
+			txt(gr, a.icon, f.icon, c.accent, cx + gu(2), y, gu(2), h, DT.center | DT_LINE);
+			txt(gr, label, f.body, c.text, cx + gu(5), y, bw - gu(6), h);
+			this.hits.push({ kind: 'action', id: a.id, r: { x: cx, y, w: bw, h } });
+			cx += bw + gu(1);
+		});
+		return y + h + gu(3);
+	}
+
+	// how many albums on each medium, with the media pictures (ui/media.js)
+	paintMedia(gr, x, y, w, detail = 1) {
+		const c = Theme.c, f = Theme.f, d = this.data;
+		const order = ['vinyl', 'shellac', 'cd', 'sacd', 'video', 'cassette', 'reel', 'file'], list = order.filter(k => d.media[k]);
+		const total = list.reduce((s, k) => s + d.media[k], 0);
+		y = this.heading(gr, 'By medium', x, y, w, `${total} of ${d.totals.albums} albums have a Discogs format`);
+		if (!list.length) { txt(gr, 'Tag your albums with Discogs to see what they were issued on.', f.body, c.dim, x, y, w, gu(3)); return y + gu(6); }
+		const is = [gu(5), gu(8), gu(12)][detail] || gu(8), cw = Math.max(is + gu(2), gu(14)), per = Math.max(1, Math.floor(w / cw));
+		list.forEach((k, i) => {
+			const cx = x + (i % per) * cw, cy = y + Math.floor(i / per) * (is + gu(6));
+			Media.draw(gr, k, cx + Math.floor((cw - is) / 2), cy, is);
+			txt(gr, d.media[k].toLocaleString(), f.bodyBold, c.text, cx, cy + is + px(4), cw, gu(2.8), DT.center | DT_LINE);
+			txt(gr, Media.name(k), f.small, c.dim, cx, cy + is + gu(2.8), cw, gu(2.4), DT.center | DT_LINE);
+		});
+		return y + Math.ceil(list.length / per) * (is + gu(6)) + gu(2);
+	}
+
+	paintShelf(gr, x, y, w, detail = 1) {
+		const c = Theme.c, f = Theme.f, d = this.data;
+		y = this.heading(gr, 'Your Discogs shelf', x, y, w, `${d.totals.withDiscogs} of ${d.totals.albums} matched to Discogs`);
+		const entries = Object.entries(d.formats).sort((a, b) => b[1] - a[1]);
+		const max = Math.max(...entries.map(e => e[1]), 1), lw = gu(12), nw = gu(6), bw = Math.max(gu(6), Math.min(px(520), w - lw - nw - gu(1)));
+		entries.forEach(([k, n], i) => {
+			const ry = y + i * gu(3);
+			txt(gr, k, f.small, c.dim, x, ry, lw, gu(3));
+			roundRect(gr, x + lw, ry + gu(1), Math.max(px(3), Math.round(bw * n / max)), px(8), px(4), k === 'No Discogs data' ? c.line : c.accent);
+			txt(gr, n, f.small, c.dim, x + lw + bw + gu(1), ry, nw, gu(3));
+		});
+		y += entries.length * gu(3) + gu(2);
+		const top = Object.entries(d.countries).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${k} ${n}`).join('   ·   ');
+		if (top && detail >= 1) { txt(gr, 'Countries:   ' + top, f.small, c.faint, x, y, w, gu(3)); y += gu(3); }
+		return y + gu(3);
+	}
+
+	// your Discogs collection and wantlist: the newest of each, marked when the files are here
+	paintCollection(gr, x, y, w, detail = 1) {
+		const c = Theme.c, f = Theme.f, C = DiscogsCollection, cd = C.data;
+		y = this.heading(gr, 'Your Discogs collection', x, y, w,
+			`${cd.owned.size.toLocaleString()} releases  ·  ${cd.wanted.size.toLocaleString()} wanted  ·  saved ${C.ago(cd.updated)}`);
+		const cols = w > px(900) ? 2 : 1, cw = cols === 2 ? Math.floor((w - gu(5)) / 2) : w, rh = gu(5.5), n = [5, 10, 20][detail] || 10;
+		const lists = [['Newest in your collection', cd.collection.slice(0, n), 'own'], ['Newest on your wantlist', cd.wants.slice(0, n), 'want']];
+		let bottom = y;
+		lists.forEach(([title, list, kind], li) => {
+			const lx = cols === 2 ? x + li * (cw + gu(5)) : x;
+			let ly = cols === 2 ? y : bottom;
+			txt(gr, title.toUpperCase(), f.small, c.accent, lx, ly, cw, gu(3));
+			ly += gu(3.5);
+			if (!list.length) { txt(gr, kind === 'own' ? 'Nothing in your collection yet.' : 'Nothing on your wantlist.', f.small, c.faint, lx, ly, cw, gu(3)); ly += gu(4); }
+			list.forEach((e, i) => {
+				const here = C.inLibrary(e.id), r = { x: lx, y: ly, w: cw, h: rh - px(4) };
+				const hot = this.hot && this.hot.kind === 'disc' && this.hot.list === kind && this.hot.i === i;
+				if (hot) roundRect(gr, r.x - gu(1), r.y, r.w + gu(2), r.h, px(8), c.hover);
+				const tag = here ? 'In your library' : '', tw = tag ? textW(gr, tag, f.small) + gu(1) : 0;
+				txt(gr, `${e.title || '?'}  —  ${Names.strip(e.artist || '')}`, f.body, c.text, r.x, r.y + px(2), r.w - tw, gu(3));
+				txt(gr, [Names.strip(e.label || ''), e.catno, e.format, e.year || '', C.date(e.added)].filter(Boolean).join('  ·  '), f.small, c.dim, r.x, r.y + gu(3), r.w - tw, gu(2.5));
+				if (tag) txt(gr, tag, f.small, c.accent, r.x + r.w - tw, r.y, tw, r.h, DT.right | DT_LINE);
+				this.hits.push({ kind: 'disc', list: kind, i, e, here, r });
+				ly += rh;
+			});
+			bottom = Math.max(bottom, ly);
+		});
+		return bottom + gu(3);
+	}
+
+	isHot(section, i) { return this.hot && this.hot.kind === 'album' && this.hot.section === section && this.hot.i === i; }
+	hitAt(x, y) { return this.hits.find(h => inRect(x, y, h.r)) || null; }
+
+	// ---------------------------------------------------------------- input
+	// the skin scroll bar takes clicks on its strip
+	down(x, y) {
+		if (!this.sb.down(x, y, this.scroll)) return false;
+		if (this.sb.dragging.page) { this.scroll = this.sb.pageValue(this.scroll); this.clamp(); }
+		this.app.repaintRect(this.rect);
+		return true;
+	}
+	move(x, y) {
+		if (this.sb.dragging) { const v = this.sb.drag(y); if (v !== null && v !== this.scroll) { this.scroll = v; this.app.repaintRect(this.rect); } return; }
+		if (this.sb.hover(x, y)) this.app.repaintRect(this.rect);
+		const h = this.hitAt(x, y);
+		const same = (h && this.hot && h.kind === this.hot.kind && h.i === this.hot.i && h.id === this.hot.id && h.section === this.hot.section && h.list === this.hot.list && h.op === this.hot.op && h.idx === this.hot.idx) || (!h && !this.hot);
+		if (!same) { this.hot = h; this.app.repaintRect(this.rect); }
+		if (h && h.kind === 'album') {
+			const a = this.data[h.section][h.i];
+			this.app.tooltip([a.album + ' — ' + Names.strip(a.artist), [Names.strip(a.label), a.catno, a.country, a.format].filter(Boolean).join('  ·  '), 'Click to play'].join('\n'));
+		} else if (h && h.kind === 'edit') this.app.tooltip(h.tip || '');
+		else if (h && h.kind === 'customise') this.app.tooltip('Choose what Home shows, in what order, how wide and how much detail');
+		else if (h && h.kind === 'disc') this.app.tooltip(h.here ? 'Click to play it' : 'Not in your library. Click to open it on discogs.com');
+		else this.app.tooltip('');
+	}
+	leave() { if (this.hot) { this.hot = null; this.app.repaintRect(this.rect); } }
+
+	up(x, y) {
+		if (this.sb.up()) { this.app.repaintRect(this.rect); return; }
+		const h = this.hitAt(x, y);
+		if (!h) return;
+		if (h.kind === 'album') Actions.playAlbum(this.data[h.section][h.i], this.handleFor(h.section, h.i));
+		else if (h.kind === 'search') this.app.search(this.searchR);
+		else if (h.kind === 'edit' || h.kind === 'add' || h.kind === 'reset' || h.kind === 'done') this.editOp(h);
+		else if (h.kind === 'customise') { this.editing = !this.editing; this.app.repaintRect(this.rect); }
+		else if (h.kind === 'disc') { if (h.here) Actions.playAlbum({ rid: h.e.id }); else Actions.openDiscogs('release', h.e.id); }
+		else this.action(h.id);
+	}
+
+	// On Home, letters and numbers go to the search instead of switching screens.
+	key(vkey) {
+		if (utils.IsKeyPressed(0x11) || utils.IsKeyPressed(0x12)) return false;
+		return (vkey >= 0x30 && vkey <= 0x39) || (vkey >= 0x41 && vkey <= 0x5A);
+	}
+	char(code) {
+		if (code <= 32 || utils.IsKeyPressed(0x11)) return;
+		this.app.search(this.searchR);
+		this.app.palette.char(code);
+	}
+
+	rup(x, y) {
+		const h = this.hitAt(x, y);
+		if (!h || h.kind !== 'album') {
+			const m = new SkinMenu();
+			m.AppendMenuItem(0, 1, this.editing ? 'Done customising' : 'Customise Home…');
+			m.AppendMenuItem(0, 2, 'Start Home again (the original blocks)');
+			m.Track(x, y, id => { if (id === 1) { this.editing = !this.editing; this.app.repaintRect(this.rect); } if (id === 2) { Settings.set('home.layout', null); this.app.repaintRect(this.rect); } });
+			return true;
+		}
+		const a = this.data[h.section][h.i];
+		const m = new SkinMenu();
+		m.AppendMenuItem(0, 1, 'Play');
+		m.AppendMenuItem(0, 2, 'Add to current playlist');
+		if (Discogger.installed()) { m.AppendMenuSeparator(); m.AppendMenuItem(0, 3, a.rid ? 'Tag with Discogs…' : 'Find on Discogs and tag…'); }
+		m.Track(x, y, id => {
+			if (id === 1) Actions.playAlbum(a, this.handleFor(h.section, h.i));
+			if (id === 2) Actions.queueAlbum(a, this.handleFor(h.section, h.i));
+			if (id === 3) Discogger.tag(Actions.albumItems(a, this.handleFor(h.section, h.i)));
+		});
+		return true;
+	}
+
+	wheel(step) { this.scroll -= step * gu(8); this.clamp(); this.app.repaintRect(this.rect); }
+
+	action(id) {
+		if (id === 'library') { this.app.show('library'); return; }
+		if (id === 'add') { fb.AddFiles(); return; }
+		if (id === 'random') {
+			const lib = fb.GetLibraryItems();
+			if (!lib.Count) return;
+			const h = lib[Math.floor(Math.random() * lib.Count)];
+			const [artist, album, rid] = fb.TitleFormat('%album artist%$char(1)%album%$char(1)%discogs_release_id%').EvalWithMetadb(h).split('\u0001');
+			Actions.playAlbum({ artist, album, rid }, h);
+			return;
+		}
+		const sf = SAVED_FILTERS[id];
+		if (sf) {
+			let pl = plman.FindPlaylist(sf.name);
+			if (pl < 0) {
+				pl = plman.CreateAutoPlaylist(plman.PlaylistCount, sf.name, sf.query, '%album artist% %date% %album% %discnumber% %tracknumber%', 0);
+			}
+			if (pl >= 0) { plman.ActivePlaylist = pl; this.app.show('playlist'); }
+		}
+	}
+
+	libraryChanged() {
+		if (!this.handles) { // first read not done yet: it will see the whole library anyway
+			if (!this.loading && fb.IsLibraryInitialised && fb.IsLibraryInitialised()) this.refresh();
+			return;
+		}
+		if (this.app.screenId === 'home') this.refreshSoon(); else this.stale = true;
+	}
+}

@@ -1,0 +1,65 @@
+﻿'use strict';
+// Settings: defaults live here in code. Only values the user changed are
+// saved (in the skin database), so the stored set stays small and readable.
+// Every setting has a label and a group so the Ctrl+K search can find it later.
+
+const SETTING_DEFS = {
+	'theme':          { def: 'paper', group: 'Essentials', label: 'Theme' },
+	'theme.auto':     { def: 'off',   group: 'Essentials', label: 'Day and night themes', hidden: true },
+	'theme.day':      { def: 'paper', group: 'Essentials', label: 'Day theme', hidden: true },
+	'theme.night':    { def: 'black', group: 'Essentials', label: 'Night theme', hidden: true },
+	'theme.dayStart': { def: '07:00', group: 'Essentials', label: 'Day starts at', hidden: true },
+	'theme.nightStart': { def: '19:00', group: 'Essentials', label: 'Night starts at', hidden: true },
+	'theme.custom':   { def: [],      group: 'Essentials', label: 'Your themes', hidden: true },
+	'font':           { def: 'inter', group: 'Essentials', label: 'Font', hidden: true },
+	'lyrics.size':    { def: 1,       group: 'Essentials', label: 'Lyrics text size', hidden: true },
+	'labels.loved':   { def: [],      group: 'Essentials', label: 'Labels you love', hidden: true },
+	'labels.logos':   { def: {},      group: 'Essentials', label: 'Label logo lookups', hidden: true },
+	'textSize':       { def: 1,       group: 'Essentials', label: 'Text size', hidden: true },
+	'accentFromCover':{ def: false,   group: 'Essentials', label: 'Accent colour from cover art' },
+	'window.frameless': { def: true, group: 'Essentials', label: 'Windowless (hide foobar2000 title bar, menu and toolbars)' },
+	'startScreen':    { def: 'home',  group: 'Essentials', label: 'Screen shown at start' },
+	'grouping.default':   { def: 'release', group: 'Essentials', label: 'Playlist grouping' },
+	'grouping.sections':  { def: true,  group: 'Essentials', label: 'Show vinyl sides and discs as sections' },
+	'grouping.covers':    { def: true,  group: 'Essentials', label: 'Show covers in group headers' },
+	'account.discogs':  { def: '', group: 'Accounts', label: 'Discogs username', hidden: true },
+	'account.lastfm':   { def: '', group: 'Accounts', label: 'Last.fm username', hidden: true },
+	'home.layout': { def: null, group: 'Essentials', label: 'Home: blocks, their order, width and detail', hidden: true },
+	'discogs.collectionDaily': { def: true, group: 'Accounts', label: 'Update your Discogs collection and wantlist once a day', hidden: true },
+	'discogs.notOwnedFolders': { def: null, label: 'Collection folders that do not count as owned' },
+	'motion.reduce':    { def: false, group: 'Essentials', label: 'Reduce motion (records, tape and covers stay still)' },
+	'covers.animate':   { def: true, group: 'Essentials', label: 'Play animated covers' },
+	'grouping.collapsed': { def: false, group: 'Essentials', label: 'Groups start collapsed' },
+	'grouping.autoSort':  { def: true,  group: 'Essentials', label: 'Sort by release date when grouping by artist, label, year…' },
+	'grouping.perPlaylist': { def: true, group: 'Advanced', label: 'Remember grouping for each playlist' },
+	'grouping.byPlaylist':  { def: {},   group: 'Advanced', label: 'Grouping chosen per playlist', hidden: true },
+	'grouping.custom':      { def: '%album artist%|%album%', group: 'Advanced', label: 'Custom grouping' },
+	'library.view':       { def: 'grid',     group: 'Library', label: 'Library view (grid or list)', hidden: true },
+	'library.sort':       { def: 'released', group: 'Library', label: 'Library sort order', hidden: true },
+	'library.browse':     { def: 'artist',   group: 'Library', label: 'Library browse column', hidden: true },
+	'library.coverSize':  { def: 1,          group: 'Library', label: 'Library cover size (old, three sizes)', hidden: true },
+	'library.zoom':       { def: null,       group: 'Library', label: 'Library zoom (cover size step)', hidden: true },
+	'library.facetOrder': { def: 'name',     group: 'Library', label: 'Library browse column order', hidden: true },
+	'dev.speedCheck':  { def: false, hidden: true, label: 'Show the speed check in About (for skin development)' },
+	'stats.playCount':  { def: '$if2(%play_count%,0)',       group: 'Advanced', label: 'Play count field' },
+	'stats.lastPlayed': { def: '$if2(%last_played%,%last_played_enhanced%)',              group: 'Advanced', label: 'Last played field' },
+	'stats.lastfmCount':{ def: '$if2(%lastfm_play_count%,$if2(%lastfm_playcount%,0))', group: 'Advanced', label: 'Last.fm play count field' },
+};
+
+const Settings = {
+	values: {},
+	load() {
+		for (const k in SETTING_DEFS) this.values[k] = SETTING_DEFS[k].def;
+		for (const row of Db.query('SELECT key, value FROM setting')) {
+			if (!Object.prototype.hasOwnProperty.call(SETTING_DEFS, row.key)) continue;
+			try { this.values[row.key] = JSON.parse(row.value); } catch (e) { /* keep default */ }
+		}
+	},
+	get(k) { return this.values[k]; },
+	set(k, v) {
+		if (!(k in SETTING_DEFS)) return;
+		this.values[k] = v;
+		if (JSON.stringify(v) === JSON.stringify(SETTING_DEFS[k].def)) Db.exec('DELETE FROM setting WHERE key = ?', [k]);
+		else Db.exec('INSERT OR REPLACE INTO setting(key, value) VALUES (?, ?)', [k, JSON.stringify(v)]);
+	},
+};

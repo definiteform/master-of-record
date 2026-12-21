@@ -1,0 +1,742 @@
+﻿'use strict';
+// Playlist screen: album sidebar + full-width, grouped track list.
+//
+// - Sidebar: cover, album, artist, year, and the Discogs record as small labels
+//   (catalogue number, label, country, format, released, genre, style, quality,
+//   rating), with links to the release and master pages on discogs.com.
+// - List: grouped by the chosen preset (see core/grouping.js). Inside a group:
+//   album lines when the group holds several albums, then vinyl sides / discs as
+//   section breaks. Each track has a quiet play-count bar; numbers on hover.
+// All row text is read in ONE batch when the playlist or grouping changes.
+
+// t[0] pos  t[1] title  t[2] artist  t[3] album artist  t[4] album  t[5] length
+// t[6] plays  t[7] last.fm  t[8] date  t[9] release id  t[10] track position
+// t[11] disc  t[12] seconds  t[13] group key  t[14] group title  t[15] group detail  t[16] cat. no.
+// t[17] labels  t[18] series  t[19] audio quality (see core/labels.js)
+// t[20] Discogs label IDs  t[21] Discogs artist ID  t[22] album artist as shown
+// (Names: shown without Discogs' (2), with a hint when two share a name)
+const PL_FIELDS = g => [
+	TAG.POS, '%title%', '%artist%', '%album artist%', '%album%', '%length%',
+	Settings.get('stats.playCount'), Settings.get('stats.lastfmCount'), TAG.YEAR, '%discogs_release_id%',
+	TAG.POS, '%discnumber%', '%length_seconds%',
+	g.key || '[]', g.title || '[]', g.detail || '[]', '$if2(%discogs_catalog%,%catalognumber%)',
+	'$if2($meta_sep(discogs_label,$char(3)),$meta_sep(label,$char(3)))', '$meta_sep(discogs_series,$char(3))', TF_QUALITY,
+	'$meta_sep(discogs_label_id,$char(3))', '%discogs_artist_id%',
+	'[]', '$if2(%discogs_format%,%media%)', // t[22] is filled in below; t[23] what it was issued on
+	PLAYS_TF_LOCAL, PLAYS_TF_LFM, // t[24] t[25]: every play here and on Last.fm (Enhanced Playback Statistics), folded into t[6] t[7] below
+].join('$char(1)');
+
+const SIDEBAR_FIELDS = [
+	['label', '$meta_sep(discogs_label,$char(10))'], ['catno', '%discogs_catalog%'], ['country', '%discogs_country%'],
+	['format', '%discogs_format%'], ['released', TAG.RELEASED_SHOW], ['genre', TAG.GENRE],
+	['style', TAG.STYLE], ['rating', '%discogs_rating%'], ['votes', '%discogs_votes%'],
+	['rid', '%discogs_release_id%'], ['mid', '%discogs_master_release_id%'], ['series', '$meta_sep(discogs_series,$char(3))'], ['q', TF_QUALITY], ['lid', '$meta_sep(discogs_label_id,$char(3))'], ['aid', '%discogs_artist_id%'],
+	['quality', '%codec%[ · $if($info(bitspersample),$info(bitspersample)/)$div($info(samplerate),1000).$left($mod($info(samplerate),1000),1) kHz][ · %bitrate% kbps]'],
+	['artist', '%album artist%'], ['album', '%album%'], ['date', TAG.YEAR],
+	['notes', '$meta_sep(discogs_release_notes,$crlf())'], ['credits', '%discogs_release_credits%'], ['profile', '$meta_sep(discogs_artist_profile,$crlf())'],
+];
+const CHIP_LABEL = { catno: 'Cat. no.', label: 'Label', country: 'Country', format: 'Format', released: 'Released', genre: 'Genre', style: 'Style', quality: 'Quality' };
+const albumKey = t => t[3] + '\u0002' + t[4] + '\u0002' + t[9];
+
+class PlaylistScreen {
+	constructor(app) {
+		this.app = app; this.rect = null; this.pl = -1; this.items = null;
+		this.tracks = []; this.rows = []; this.totalH = 0; this.maxPlays = 1; this.group = GROUPINGS[0];
+		this.scroll = 0; this.sb = new SkinScroll(); this.hover = -1; this.dirty = true; this.info = '';
+		this.playing = -1; this.side = null; this.sideKey = '';
+		this.covers = new ImageCache(8); this.groupCovers = new ImageCache(24);
+		this.links = []; this.hotLink = -1; this.groupBtn = null;
+		// groups folded or unfolded by hand, per playlist and grouping (the rest
+		// follow "Groups start collapsed"); kept while foobar2000 runs
+		this.folds = new Map();
+	}
+
+	layout(x, y, w, h) {
+		this.rect = { x, y, w, h };
+		const sideW = w > px(980) ? Math.max(gu(36), Math.min(gu(46), Math.floor(w * 0.25))) : 0;
+		this.sideR = sideW ? { x, y, w: sideW, h } : null;
+		const lx = x + sideW;
+		this.headR = { x: lx + gu(3), y: y + gu(2), w: w - sideW - gu(6), h: gu(6) };
+		this.listR = { x: lx + gu(2), y: y + gu(9), w: w - sideW - gu(5), h: h - gu(10) };
+		this.clampScroll();
+	}
+
+	rowHeight(t) {
+		switch (t) {
+			case 'group': return Settings.get('grouping.covers') ? gu(8) : gu(5);
+			case 'album': return gu(4);
+			case 'section': return gu(3) + px(4);
+			default: return gu(4);
+		}
+	}
+
+	// ------------------------------------------------------------ data
+	load() {
+		const t0 = Date.now();
+		this.pl = plman.ActivePlaylist;
+		this.tracks = []; this.rows = []; this.info = '';
+		const name = this.pl >= 0 ? plman.GetPlaylistName(this.pl) : '';
+		this.group = Grouping.forPlaylist(name);
+		if (this.pl >= 0) {
+			this.items = plman.GetPlaylistItems(this.pl);
+			this.tracks = fb.TitleFormat(PL_FIELDS(this.group)).EvalWithMetadbs(this.items).map(s => s.split('\u0001'));
+			// names without Discogs' (2); groups of the same label or artist merge,
+			// different ones that share a name stay apart (see core/names.js)
+			const gid = this.group.id, memo = new Map();
+			const once = (k, f) => { let v = memo.get(k); if (v === undefined) memo.set(k, (v = f())); return v; };
+			const lfm = LastfmCounts.has(); // imported Last.fm counts (core/lastfm.js), matched on artist and title
+			for (const t of this.tracks) {
+				// counts: the larger of Playback Statistics and Enhanced's list of plays (core/plays.js)
+				if (t[24]) t[6] = String(Math.max(parseInt(t[6], 10) || 0, Plays.count(t[24])));
+				if (t[25]) t[7] = String(Math.max(parseInt(t[7], 10) || 0, Plays.count(t[25])));
+				t[24] = t[25] = '';
+				if (lfm) t[7] = String(LastfmCounts.best(t[7], t[2] || t[3], t[1]));
+				const aid = Names.ids(t[21])[0] || '';
+				t[2] = once('a' + t[2], () => Names.strip(t[2]));
+				t[22] = once('A' + t[3] + '|' + aid, () => Names.show('artist', t[3], aid));
+				t[3] = once('a' + t[3], () => Names.strip(t[3]));
+				t[15] = once('d' + t[15], () => Names.strip(t[15]));
+				if (gid === 'label' || gid === 'labelcat') {
+					const ls = once('L' + t[17] + '|' + t[20], () => Names.showLabels(t[17].split('\u0003').join(', '), t[20]));
+					t[14] = gid === 'label' ? (ls || 'No label') : ls + (t[16] ? '  \u00B7  ' + t[16] : '');
+					t[13] = gid === 'label' ? ls : ls + '|' + t[16];
+				} else if (gid === 'artist') { t[13] = t[22]; t[14] = t[22]; }
+			}
+			this.info = this.items.Count + (this.items.Count === 1 ? ' track' : ' tracks') + '  ·  ' + utils.FormatDuration(this.items.CalcTotalDuration());
+		}
+		const grouped = !!this.group.key, sections = Settings.get('grouping.sections');
+		// first pass: group runs, albums per group, discs per album
+		const albumsInGroup = [], maxDisc = {}, albumQ = {}, albumLoved = {}, albumOff = {}, albumColl = {}, albumHome = {}, albumMedia = {};
+		let gi = -1, lastKey = null;
+		for (const t of this.tracks) {
+			if (!grouped || t[13] !== lastKey || gi < 0) { gi++; albumsInGroup[gi] = new Set(); lastKey = t[13]; }
+			albumsInGroup[gi].add(albumKey(t));
+			const k = albumKey(t), q = audioQuality(t[19]);
+			maxDisc[k] = Math.max(maxDisc[k] || 1, parseInt(t[11], 10) || 1);
+			albumQ[k] = k in albumQ ? mergeQuality(albumQ[k], q) : q;
+			if (!(k in albumLoved)) albumLoved[k] = LovedLabels.match(t[17], t[18]);
+			if (!(k in albumHome)) albumHome[k] = Theme.callout(t[17], t[18]); // the label the theme is after
+			if (!(k in albumMedia)) albumMedia[k] = Media.kindOf(t[23]);
+			albumOff[k] = (albumOff[k] !== false) && (!t[9] || t[9] === '?'); // no Discogs release id on any track
+			if (!(k in albumColl) && t[9] && t[9] !== '?') albumColl[k] = DiscogsCollection.owned(t[9]) ? 'own' : DiscogsCollection.wanted(t[9]) ? 'want' : '';
+		}
+		// a group is marked when all its albums are on the same loved label
+		const groupMark = albumsInGroup.map(set => {
+			const ks = [...set], loved = albumLoved[ks[0]];
+			return { loved: loved && ks.every(k => albumLoved[k] === loved) ? loved : null, q: ks.map(k => albumQ[k]).reduce((a, b) => (a === null ? b : mergeQuality(a, b)), null) || '', off: ks.every(k => albumOff[k]), home: ks.every(k => albumHome[k]), media: ks.every(k => albumMedia[k] === albumMedia[ks[0]]) ? albumMedia[ks[0]] : '', coll: ks.every(k => albumColl[k] === 'own') ? 'own' : ks.every(k => albumColl[k] === 'want') ? 'want' : '' };
+		});
+		this.pass = { albumsInGroup, maxDisc, albumQ, albumLoved, albumOff, albumColl, albumHome, albumMedia, groupMark, grouped, sections };
+		this.buildRows();
+		this.updatePlaying();
+		this.dirty = false;
+		this.clampScroll();
+		this.pickSidebarTrack();
+		log(`playlist "${name}": ${this.tracks.length} tracks, grouping ${this.group.id}, ${this.rows.length} rows in ${Date.now() - t0} ms`);
+	}
+
+	foldSet() {
+		const k = (this.pl >= 0 ? plman.GetPlaylistName(this.pl) : '') + '\u0001' + this.group.id;
+		if (!this.folds.has(k)) this.folds.set(k, new Set());
+		return this.folds.get(k);
+	}
+	isFolded(key) { return this.foldSet().has(key) !== !!Settings.get('grouping.collapsed'); }
+
+	// rows from the tracks; a folded group shows only its header
+	buildRows() {
+		const { albumsInGroup, maxDisc, albumQ, albumLoved, albumOff, albumColl, albumHome, albumMedia, groupMark, grouped, sections } = this.pass;
+		this.rows = [];
+		let gi = -1, lastKey = null, folded = false, head = null;
+		let lastAlbum = null, lastSection = null;
+		this.maxPlays = 1;
+		this.tracks.forEach((t, i) => {
+			if (grouped && (t[13] !== lastKey || gi < 0)) {
+				gi++; lastKey = t[13]; lastAlbum = null; lastSection = null;
+				folded = this.isFolded(t[13]);
+				head = { t: 'group', i, last: i, g: gi, key: t[13], folded, albums: albumsInGroup[gi].size, loved: groupMark[gi].loved, q: groupMark[gi].q, off: groupMark[gi].off, coll: groupMark[gi].coll, home: groupMark[gi].home, media: groupMark[gi].media };
+				this.rows.push(head);
+			} else if (!grouped && gi < 0) gi = 0;
+			if (head) head.last = i;
+			if (folded) { this.maxPlays = Math.max(this.maxPlays, parseInt(t[6], 10) || 0); return; }
+			const ak = albumKey(t);
+			if (ak !== lastAlbum) {
+				if (grouped && albumsInGroup[gi] && albumsInGroup[gi].size > 1) this.rows.push({ t: 'album', i, loved: albumLoved[ak], q: albumQ[ak], off: albumOff[ak], coll: albumColl[ak], home: albumHome[ak], media: albumMedia[ak] });
+				lastAlbum = ak; lastSection = null;
+			}
+			if (sections && grouped) {
+				const m = /^([A-Z]{1,2})\d*$/i.exec(t[10] || '');
+				const sec = m ? 'Side ' + m[1].toUpperCase() : (maxDisc[ak] > 1 ? 'Disc ' + (parseInt(t[11], 10) || 1) : null);
+				if (sec && sec !== lastSection) this.rows.push({ t: 'section', label: sec });
+				if (sec) lastSection = sec;
+			}
+			this.rows.push({ t: 'track', i });
+			this.maxPlays = Math.max(this.maxPlays, parseInt(t[6], 10) || 0);
+		});
+		// row positions
+		let y = 0;
+		for (const r of this.rows) { r.y = y; r.h = this.rowHeight(r.t); y += r.h; }
+		this.totalH = y;
+	}
+
+	// fold or unfold one group (or all: key null), keeping the clicked header in place
+	fold(key, on, ri) {
+		const set = this.foldSet(), def = !!Settings.get('grouping.collapsed');
+		const keys = key === null ? this.rows.filter(r => r.t === 'group').map(r => r.key) : [key];
+		if (key === null) { set.clear(); if (on !== def) for (const k of [...new Set(this.tracks.map(t => t[13]))]) set.add(k); }
+		else for (const k of keys) { if (on === def) set.delete(k); else set.add(k); }
+		const anchor = ri >= 0 && this.rows[ri] ? { i: this.rows[ri].i, dy: this.rows[ri].y - this.scroll } : null;
+		this.buildRows();
+		if (anchor) { const r = this.rows.find(x => x.t === 'group' && x.i === anchor.i); if (r) this.scroll = r.y - anchor.dy; }
+		this.hover = -1; this.clampScroll(); this.app.repaintRect(this.rect);
+	}
+
+	updatePlaying() {
+		const loc = plman.GetPlayingItemLocation();
+		this.playing = loc && loc.IsValid && loc.PlaylistIndex === this.pl ? loc.PlaylistItemIndex : -1;
+	}
+
+	// The sidebar shows the album of the focused track, else the playing one, else the first.
+	pickSidebarTrack() {
+		if (!this.tracks.length) { this.side = null; this.sideKey = ''; return; }
+		let i = this.pl >= 0 ? plman.GetPlaylistFocusItemIndex(this.pl) : -1;
+		if (i < 0 || i >= this.tracks.length) i = this.playing >= 0 ? this.playing : 0;
+		const key = albumKey(this.tracks[i]);
+		if (key === this.sideKey) return;
+		this.sideKey = key;
+		const h = this.items[i];
+		const vals = fb.TitleFormat(SIDEBAR_FIELDS.map(f => f[1]).join('$char(1)')).EvalWithMetadb(h).split('\u0001');
+		const d = {};
+		SIDEBAR_FIELDS.forEach((f, k) => { d[f[0]] = vals[k] === '?' ? '' : vals[k]; });
+		let n = 0, secs = 0, plays = 0, lfm = 0;
+		for (const x of this.tracks) if (albumKey(x) === key) { n++; secs += parseFloat(x[12]) || 0; plays += parseInt(x[6], 10) || 0; lfm += parseInt(x[7], 10) || 0; }
+		Object.assign(d, { tracks: n, secs, plays, lfm, key, h });
+		d.loved = LovedLabels.match(d.label, d.series);
+		d.badge = audioQuality(d.q);
+		d.rawLabel = d.label; d.label = Names.showLabels(d.label.split(/\u0003|\r?\n/).join(', '), d.lid).split(', ').join('\n');
+		d.artist = Names.show('artist', d.artist, Names.ids(d.aid)[0] || ''); d.catno = splitLabels(d.catno).join('\n');
+		d.notesText = cleanDiscogsMarkup(d.notes);
+		d.profileText = d.notesText ? '' : cleanDiscogsMarkup(d.profile);
+		d.creditList = parseCredits(d.credits);
+		this.side = d;
+		if (this.covers.get(key) === undefined) {
+			this.covers.set(key, null);
+			utils.GetAlbumArtAsyncV2(window.ID, h, 0, false).then(res => {
+				const still = res && res.image ? makeThumb(res.image, gu(46)) : null, moving = Motion.find(h);
+				this.covers.set(key, moving ? Motion.get(moving, gu(46), still) : still);
+				this.app.repaintRect(this.rect);
+			}).catch(() => {});
+		}
+	}
+
+	groupCover(row) {
+		const key = this.tracks[row.i][13] + '\u0003' + albumKey(this.tracks[row.i]);
+		const img = this.groupCovers.get(key);
+		if (img === undefined) {
+			this.groupCovers.set(key, null);
+			utils.GetAlbumArtAsyncV2(window.ID, this.items[row.i], 0, false).then(res => {
+				this.groupCovers.set(key, res && res.image ? makeThumb(res.image, gu(6)) : null);
+				this.app.repaintRect(this.listR);
+			}).catch(() => {});
+		}
+		return img || null;
+	}
+
+	clampScroll() { if (this.listR) this.scroll = Math.max(0, Math.min(this.scroll, this.totalH - this.listR.h)); }
+
+	firstVisible() {
+		let lo = 0, hi = this.rows.length - 1;
+		while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (this.rows[mid].y <= this.scroll) lo = mid; else hi = mid - 1; }
+		return lo;
+	}
+
+	// ------------------------------------------------------------ paint
+	paint(gr) {
+		if (this.dirty || this.pl !== plman.ActivePlaylist) this.load();
+		gr.SetTextRenderingHint(5);
+		if (this.sideR) this.paintSidebar(gr);
+		const c = Theme.c, f = Theme.f, hr = this.headR, lr = this.listR;
+		const name = this.pl >= 0 ? plman.GetPlaylistName(this.pl) : 'No playlist';
+		// "Group by" button on the right of the header
+		const gl = 'Group by: ' + this.group.name.replace(/ \(.*\)$/, '');
+		const gw = textW(gr, gl, f.small) + gu(4);
+		this.groupBtn = { x: hr.x + hr.w - gw, y: hr.y + px(4), w: gw, h: gu(3) + px(4) };
+		roundRect(gr, this.groupBtn.x, this.groupBtn.y, gw, this.groupBtn.h, px(14), this.hover === -2 ? c.hover : c.raised);
+		txt(gr, gl + '  \u25BE', f.small, c.text, this.groupBtn.x + gu(1), this.groupBtn.y, gw - gu(1), this.groupBtn.h);
+		txt(gr, name + '  \u25BE', f.title, c.text, hr.x, hr.y, hr.w - gw - gu(2), gu(4));
+		txt(gr, this.info, f.small, c.dim, hr.x, hr.y + gu(4), hr.w - gw - gu(2), gu(2));
+		if (!this.rows.length) {
+			txt(gr, 'This playlist is empty. Add albums from Home or the Library.', f.body, c.dim, lr.x, lr.y, lr.w, gu(6), DT.center | DT_LINE);
+			return;
+		}
+		gr.PushClip(lr.x - px(4), lr.y, lr.w + px(16), lr.h);
+		const cols = this.columns(lr.w);
+		for (let k = this.firstVisible(); k < this.rows.length; k++) {
+			const row = this.rows[k], y = lr.y + row.y - this.scroll;
+			if (y >= lr.y + lr.h) break;
+			if (row.t === 'group') this.paintGroup(gr, row, lr.x, y, lr.w, row.h, k === this.hover);
+			else if (row.t === 'album') this.paintAlbum(gr, row, lr.x, y, lr.w, row.h, k === this.hover);
+			else if (row.t === 'section') {
+				txt(gr, row.label.toUpperCase(), f.small, c.accent, lr.x + gu(1), y + px(4), gu(10), row.h - px(4));
+				gr.FillSolidRect(lr.x + gu(9), y + px(4) + Math.floor((row.h - px(4)) / 2), lr.w - gu(10), 1, c.line);
+			} else this.paintTrack(gr, row, lr.x, y, lr.w, row.h, k === this.hover, cols);
+		}
+		gr.PopClip();
+		this.sb.paint(gr, { x: lr.x, y: lr.y, w: lr.w + px(14), h: lr.h }, this.scroll, this.totalH);
+	}
+
+	columns(w) {
+		const posW = gu(5), lenW = gu(6), barW = gu(8);
+		const rest = w - posW - lenW - barW - gu(4);
+		const wide = w > px(700);
+		const titleW = wide ? Math.floor(rest * 0.55) : rest;
+		return { posW, lenW, barW, titleW, artistW: wide ? rest - titleW : 0 };
+	}
+
+	// A release on the label the theme is after (Sheffield themes: Warp) gets the
+	// label's own treatment: a solid band in its colour, white type, a row of dots.
+	paintGroup(gr, row, x, y, w, h, hot) {
+		const base = Theme.c;
+		if (!row.home || !base.band) { this.paintGroupInner(gr, row, x, y, w, h, hot); return; }
+		const white = rgb(255, 255, 255), band = hot ? mix(base.band, white, 0.08) : base.band;
+		gr.FillSolidRect(x, y + px(3), w, h - px(4), band);
+		const d = px(3), gap = px(4);
+		for (let dx = x + gu(1); dx + d < x + w - gu(1); dx += d + gap) gr.FillSolidRect(dx, y + h - px(6), d, d, withAlpha(white, 70));
+		Theme.c = Object.assign({}, base, { text: white, dim: mix(white, band, 0.22), faint: mix(white, band, 0.4), accent: white, line: band, hover: band, raised: mix(band, white, 0.15) });
+		try { this.paintGroupInner(gr, { ...row, banded: true }, x, y, w, h, false); } finally { Theme.c = base; }
+	}
+
+	paintGroupInner(gr, row, x, y, w, h, hot) {
+		const c = Theme.c, f = Theme.f, t = this.tracks[row.i];
+		// a release on a label you love: a tinted band, an accent edge and the label's logo
+		if (row.banded) { /* the label's own band is already drawn */ } else if (row.loved) {
+			roundRect(gr, x, y + px(4), w, h - px(6), px(8), hot ? mix(c.hover, c.accent, 0.12) : mix(c.bg, c.accent, 0.08));
+			roundRect(gr, x, y + px(10), px(3), h - px(18), px(2), c.accent);
+		} else if (hot) roundRect(gr, x, y + px(4), w, h - px(6), px(8), c.hover);
+		const n = row.last - row.i + 1;
+		const detail = (row.folded ? `${n} ${n === 1 ? 'track' : 'tracks'}  \u00B7  ` : '') + (t[15] || (row.albums === 1 ? [t[22], t[4], t[8]].filter(Boolean).join('  ·  ') : row.albums + ' albums'));
+		const right = this.paintMarks(gr, row, x, y + px(2), w - gu(1), h - px(2), Settings.get('grouping.covers'));
+		let tx = x + gu(1); // same place for every group, loved or not, so arrows and covers line up
+		// fold arrow: click it to collapse or expand the group
+		const fw = gu(3);
+		txt(gr, row.folded ? '\uE76C' : '\uE70D', f.icon, this.hotFold === row.i ? c.text : c.dim, tx, y, fw, h, DT.center | DT_LINE);
+		tx += fw;
+		if (Settings.get('grouping.covers')) {
+			const cs = h - gu(2);
+			drawCover(gr, this.groupCover(row), tx, y + gu(1), cs);
+			tx += cs + gu(2);
+			txt(gr, t[14] || '—', f.bodyBold, c.text, tx, y + gu(2) - px(2), right - tx, gu(3));
+			txt(gr, detail, f.small, c.dim, tx, y + gu(5) - px(4), right - tx, gu(2) + px(2));
+		} else {
+			const tw = Math.min(textW(gr, t[14] || '—', f.bodyBold) + gu(2), Math.floor((right - tx) * 0.6));
+			txt(gr, t[14] || '—', f.bodyBold, c.text, tx, y + gu(1), tw, h - gu(1));
+			txt(gr, detail, f.small, c.dim, tx + tw, y + gu(1) + px(1), right - tx - tw, h - gu(1));
+		}
+		gr.FillSolidRect(x, y + h - 1, w, 1, c.line);
+	}
+
+	// right end of a header: the loved label's logo, then the hi-res / lossless badge.
+	// Returns where the text has to stop.
+	paintMarks(gr, row, x, y, w, h, big) {
+		const c = Theme.c;
+		let right = x + w;
+		if (row.home && !row.loved) { // the theme's label: its logo if you added one, else its name in heavy capitals
+			const entry = Theme.markEntry(), img = !entry && Theme.markImage(), co = Theme.def().callout;
+			if (entry) { // your own logo for the label, from Labels you love
+				const lh = big ? Math.min(gu(4.5), h - gu(3)) : Math.min(gu(3), h - gu(2)), used = LovedLabels.draw(gr, entry, right - gu(18), y + Math.floor((h - lh) / 2), gu(18), lh, c.accent, 'right');
+				right -= used + gu(2);
+			} else if (img) {
+				const mh = Math.min(h - px(8), big ? gu(5) : gu(3)), mw = Math.round(img.Width * mh / img.Height);
+				gr.DrawImage(img, right - mw, y + Math.floor((h - mh) / 2), mw, mh, 0, 0, img.Width, img.Height);
+				right -= mw + gu(2);
+			} else if (co && co.tag) {
+				const tw = textW(gr, co.tag, Theme.f.bodyBold);
+				txt(gr, co.tag, Theme.f.bodyBold, c.accent, right - tw, y, tw, h, DT_LINE);
+				right -= tw + gu(2);
+			}
+		}
+		if (row.loved) {
+			const upright = LovedLabels.aspect(row.loved) < 1.6, named = !LovedLabels.logo(LovedLabels.logoOf(row.loved));
+			// a name set in type (no logo yet) may use nearly the whole row, so long names can stack large
+			const lh = named ? h - (big ? gu(1) : px(4)) : big ? Math.min(upright ? gu(6) : gu(4.5), h - (upright ? gu(1.5) : gu(3))) : Math.min(upright ? gu(3.5) : gu(3), h - (upright ? px(6) : gu(2))), lw = named ? (big ? gu(30) : gu(24)) : big ? gu(22) : gu(18);
+			const used = LovedLabels.draw(gr, row.loved, right - lw, y + Math.floor((h - lh) / 2), lw, lh, c.text, 'right');
+			right -= used + gu(2);
+		}
+		if (row.media) { // what it was issued on, as a small picture of it
+			const ms = Math.min(h - px(6), big ? gu(4) : gu(3));
+			Media.draw(gr, row.media, right - ms, y + Math.floor((h - ms) / 2), ms);
+			right -= ms + gu(1.5);
+		}
+		if (row.q) {
+			const bh = BADGE_H(), bw = badgeWidth(gr, row.q, bh);
+			drawQualityBadge(gr, row.q, right - bw, y + Math.floor((h - bh) / 2), bh);
+			right -= bw + gu(2);
+		}
+		if (row.coll) { // your Discogs collection / wantlist
+			const s = row.coll === 'own' ? 'In your collection' : 'On your wantlist', tw = textW(gr, s, Theme.f.small);
+			txt(gr, s, Theme.f.small, row.coll === 'own' ? c.dim : c.accent, right - tw, y, tw, h, DT_LINE);
+			right -= tw + gu(2);
+		}
+		if (row.off && Discogger.installed()) { // quiet: right-click the header to tag it
+			const s = 'Not on Discogs yet', tw = textW(gr, s, Theme.f.small);
+			txt(gr, s, Theme.f.small, c.faint, right - tw, y, tw, h, DT_LINE);
+			right -= tw + gu(2);
+		}
+		return right;
+	}
+
+	paintAlbum(gr, row, x, y, w, h, hot) {
+		const c = Theme.c, f = Theme.f, t = this.tracks[row.i];
+		if (hot) roundRect(gr, x, y, w, h, px(6), c.hover);
+		const a = t[4] || 'Unknown album', b = [t[22], t[8], t[16]].filter(Boolean).join('  ·  ');
+		if (row.loved) roundRect(gr, x + gu(1), y + px(9), px(3), h - px(14), px(2), c.accent);
+		if (row.home && c.band) gr.FillSolidRect(x, y + px(6), px(5), h - px(8), c.band); // the theme's label
+		const right = this.paintMarks(gr, row, x, y + px(4), w - gu(1), h - px(4), false);
+		const aw = Math.min(textW(gr, a, f.body) + gu(2), Math.floor((right - x) * 0.6));
+		txt(gr, a, f.body, c.text, x + gu(2), y + px(4), aw, h - px(4));
+		txt(gr, b, f.small, c.dim, x + gu(2) + aw, y + px(5), right - x - aw - gu(2), h - px(4));
+	}
+
+	paintTrack(gr, row, x, y, w, h, hot, cols) {
+		const c = Theme.c, f = Theme.f, i = row.i, t = this.tracks[i];
+		const sel = plman.IsPlaylistItemSelected(this.pl, i), isPlaying = i === this.playing;
+		if (isPlaying) roundRect(gr, x, y, w, h, px(6), c.accentSoft);
+		else if (sel) roundRect(gr, x, y, w, h, px(6), c.raised);
+		else if (hot) roundRect(gr, x, y, w, h, px(6), c.hover);
+		if (isPlaying) roundRect(gr, x, y + px(8), px(3), h - px(16), px(2), c.accent);
+		let cx = x + gu(1);
+		txt(gr, isPlaying ? (fb.IsPaused ? ICON.pause : ICON.play) : t[0], isPlaying ? f.icon : f.small, isPlaying ? c.accent : c.faint, cx, y, cols.posW - gu(1), h, DT.right | DT_LINE);
+		cx += cols.posW + gu(1);
+		txt(gr, t[1], isPlaying ? f.bodyBold : f.body, c.text, cx, y, cols.titleW - gu(2), h);
+		cx += cols.titleW;
+		if (cols.artistW) txt(gr, t[2] !== t[3] || !this.group.key ? t[2] : '', f.body, c.dim, cx, y, cols.artistW - gu(2), h);
+		const plays = parseInt(t[6], 10) || 0, bx = x + w - cols.lenW - cols.barW - gu(1), by = y + Math.floor(h / 2) - px(1);
+		roundRect(gr, bx, by, cols.barW, px(3), px(2), c.line);
+		if (plays) roundRect(gr, bx, by, Math.max(px(3), Math.round(cols.barW * plays / this.maxPlays)), px(3), px(2), isPlaying ? c.accent : c.dim);
+		txt(gr, t[5], f.small, c.dim, x + w - cols.lenW - gu(1), y, cols.lenW, h, DT.right | DT_LINE);
+	}
+
+	paintSidebar(gr) {
+		const c = Theme.c, f = Theme.f, r = this.sideR, d = this.side;
+		gr.FillSolidRect(r.x, r.y, r.w, r.h, c.raised);
+		this.links = [];
+		if (!d) return;
+		const x = r.x + gu(2), w = r.w - gu(4);
+		let y = r.y + gu(2);
+		drawCover(gr, this.covers.get(d.key) || null, x, y, w);
+		y += w + gu(2);
+		if (d.loved) { // a label you love: its logo on a plate, and how much of it you have
+			// the plate takes the logo's shape: a low strip for wide logos, taller for square or upright ones
+			// the series name goes under its owner's logo (with no logo the full name is already shown)
+			const tag = LovedLabels.logo(LovedLabels.logoOf(d.loved)) ? LovedLabels.seriesTag(d.loved) : '', tagH = tag ? gu(2.5) : 0;
+			const lw = w - gu(4), lh = Math.min(LovedLabels.fitHeight(d.loved, lw, gu(5), gu(14)), Math.round(lw * 0.6)), bh = lh + gu(3) + tagH;
+			roundRect(gr, x, y, w, bh, px(10), c.bg);
+			LovedLabels.draw(gr, d.loved, x + gu(2), y + gu(1.5), lw, lh, c.text, 'center');
+			// a series under its owner's logo: the series name, spaced capitals
+			if (tag) txt(gr, tag.toUpperCase().split('').join('\u200A'), f.small, c.dim, x, y + gu(1.5) + lh + px(4), w, tagH, DT.center | DT_LINE);
+			y += bh + px(6);
+			const n = LovedLabels.count(d.loved);
+			txt(gr, `\u2665  A ${d.loved.kind === 'series' ? 'series' : 'label'} you love` + (n ? `  ·  ${n} ${n === 1 ? 'album' : 'albums'} in your library` : ''), f.small, c.accent, x, y, w, gu(2.5));
+			y += gu(3.5);
+		}
+		txt(gr, d.album || 'Unknown album', f.title, c.text, x, y, w, gu(3) + px(4));
+		y += gu(3) + px(6);
+		txt(gr, d.artist, f.body, c.dim, x, y, w, gu(3));
+		y += gu(3);
+		const sum = [d.date, d.tracks + (d.tracks === 1 ? ' track' : ' tracks'), Math.round(d.secs / 60) + ' min'].filter(Boolean).join('  ·  ');
+		txt(gr, sum, f.small, c.faint, x, y, w, gu(3));
+		if (d.badge) drawQualityBadge(gr, d.badge, x + textW(gr, sum, f.small) + gu(1.5), y + Math.floor((gu(3) - BADGE_H()) / 2), BADGE_H());
+		y += gu(4);
+		if (d.plays || d.lfm) { txt(gr, `${d.plays.toLocaleString()} plays here  ·  ${d.lfm.toLocaleString()} on Last.fm`, f.small, c.dim, x, y, w, gu(3)); y += gu(4); }
+		if (parseFloat(d.rating) > 0) { txt(gr, `\u2605 ${parseFloat(d.rating).toFixed(2)}` + (d.votes ? `  (${d.votes} votes)` : ''), f.small, c.accent, x, y, w, gu(3)); y += gu(4); }
+		y = this.paintFacts(gr, x, y, w, ['label', 'catno', 'released', 'country', 'format', 'genre', 'style', 'quality'].filter(k => d[k]).map(k => [CHIP_LABEL[k], d[k]]));
+		y += px(4);
+		if (d.rid || d.mid) { // both Discogs links on one line
+			let lx = x;
+			if (d.rid) lx += this.link(gr, 'Discogs release  \u2197', lx, y, w, () => Actions.openDiscogs('release', d.rid), `Open release ${d.rid} on discogs.com`) + gu(3);
+			if (d.mid) this.link(gr, 'Master  \u2197', lx, y, x + w - lx, () => Actions.openDiscogs('master', d.mid), `Open master ${d.mid} on discogs.com`);
+			y += gu(3);
+		}
+		if (!d.rid) { txt(gr, 'No Discogs release linked yet', f.small, c.faint, x, y, w, gu(3)); y += gu(3); }
+		this.paintBlurb(gr, d, x, y + gu(1), w, r.y + r.h - gu(2));
+	}
+
+	// The release notes (else the artist profile) fill the space left in the
+	// sidebar, with a few credits under them.
+	paintBlurb(gr, d, x, y, w, bottom) {
+		const c = Theme.c, f = Theme.f;
+		const text = d.notesText || d.profileText;
+		const credits = d.creditList.slice(0, 4), lineH = gu(2.5);
+		const creditsH = credits.length ? gu(4) + credits.length * lineH : 0;
+		if (text && bottom - y - creditsH > gu(9)) {
+			txt(gr, (d.notesText ? 'About this release' : 'About the artist').toUpperCase(), f.small, c.accent, x, y, w, gu(3));
+			y += gu(3);
+			const avail = bottom - y - creditsH - gu(4);
+			// whole paragraphs that fit; cut inside one only when even the first is too long
+			const measure = t => Math.ceil(gr.MeasureString(t, f.small, 0, 0, w, 100000, 0).Height);
+			const oneLine = gr.MeasureString('Ag', f.small, 0, 0, w, 1000, 0).Height;
+			const paras = text.split(/\n\s*\n/);
+			let shown = '', h = 0;
+			for (const p of paras) {
+				const next = shown ? shown + '\n\n' + p : p, nh = measure(next);
+				if (nh > avail) break;
+				shown = next; h = nh;
+			}
+			if (!shown) { shown = paras[0]; h = Math.min(measure(shown), Math.max(oneLine, Math.floor(avail / oneLine) * oneLine)); }
+			gr.DrawString(shown, f.small, c.dim, x, y, w, h + 1, 0x8000);
+			y += h + px(4);
+			if (shown.length < text.length) this.link(gr, 'Read all in Details  \u2192', x, y, w, () => {
+				this.app.show('details');
+				const det = this.app.screens.details;
+				if (det && det.showItem) det.showItem(d.h);
+			}, 'Open the full notes on the Details screen');
+			y += gu(4);
+		}
+		if (credits.length && bottom - y >= creditsH) {
+			txt(gr, 'CREDITS', f.small, c.accent, x, y, w, gu(3));
+			y += gu(3);
+			const rw = Math.min(gu(14), Math.floor(w * 0.42));
+			for (const [role, names] of credits) {
+				txt(gr, role, f.small, c.faint, x, y, rw - gu(1), lineH);
+				txt(gr, names.join(', '), f.small, c.text, x + rw, y, w - rw, lineH);
+				y += lineH;
+			}
+		}
+	}
+
+	// name on the left, value on the right; long values and several labels
+	// wrap onto their own lines instead of squeezing into chips
+	paintFacts(gr, x, y, w, facts) {
+		const c = Theme.c, f = Theme.f, lineH = gu(2.5) + px(2), kw = gu(9), vw = w - kw;
+		for (const [k, v] of facts) {
+			const lines = String(v).split(/\r?\n/).reduce((n, l) => n + Math.max(1, Math.ceil(textW(gr, l, f.small) / Math.max(1, vw - px(4)))), 0);
+			const h = Math.min(4, lines) * lineH;
+			txt(gr, k, f.small, c.faint, x, y, kw - gu(1), lineH);
+			gr.GdiDrawText(String(v), f.small, c.text, x + kw, y + px(3), vw, h, 0x10 | DT.noprefix | 0x8000);
+			y += h + px(2);
+		}
+		return y;
+	}
+
+	paintChips(gr, x, y, w, chips) {
+		const c = Theme.c, f = Theme.f, h = gu(3), gap = px(6);
+		let cx = x;
+		for (const [k, v] of chips) {
+			const kw = textW(gr, k, f.small), vw = textW(gr, v, f.small);
+			const cw = Math.min(w, kw + vw + gu(3));
+			if (cx + cw > x + w) { cx = x; y += h + gap; }
+			roundRect(gr, cx, y, cw, h, px(6), c.bg);
+			txt(gr, k, f.small, c.faint, cx + gu(1), y, kw + px(2), h);
+			txt(gr, v, f.small, c.text, cx + gu(1) + kw + px(6), y, cw - kw - gu(2), h);
+			cx += cw + gap;
+		}
+		return y + h + gu(1);
+	}
+
+	link(gr, label, x, y, w, run, tip = 'Open on discogs.com') {
+		const i = this.links.length;
+		txt(gr, label, Theme.f.small, i === this.hotLink ? Theme.c.text : Theme.c.accent, x, y, w, gu(3));
+		const lw = Math.min(w, textW(gr, label, Theme.f.small));
+		this.links.push({ r: { x, y, w: lw, h: gu(3) }, run, tip });
+		return lw;
+	}
+
+	// ------------------------------------------------------------ input
+	rowAt(x, y) {
+		if (!inRect(x, y, this.listR) || !this.rows.length) return -1;
+		const py = y - this.listR.y + this.scroll;
+		let lo = 0, hi = this.rows.length - 1;
+		while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (this.rows[mid].y <= py) lo = mid; else hi = mid - 1; }
+		const r = this.rows[lo];
+		return py < r.y + r.h ? lo : -1;
+	}
+
+	// the skin scroll bar takes clicks on its strip
+	down(x, y) {
+		if (!this.sb.down(x, y, this.scroll)) return false;
+		if (this.sb.dragging.page) { this.scroll = this.sb.pageValue(this.scroll); this.clampScroll(); }
+		this.app.repaintRect(this.rect);
+		return true;
+	}
+	move(x, y) {
+		if (this.sb.dragging) { const v = this.sb.drag(y); if (v !== null && v !== this.scroll) { this.scroll = v; this.app.repaintRect(this.rect); } return; }
+		if (this.sb.hover(x, y)) this.app.repaintRect(this.rect);
+		const l = this.links.findIndex(k => inRect(x, y, k.r));
+		if (l !== this.hotLink) { this.hotLink = l; this.app.repaintRect(this.sideR); }
+		const h = inRect(x, y, this.groupBtn) ? -2 : this.rowAt(x, y);
+		if (h !== this.hover) { this.hover = h; this.app.repaintRect(this.rect); }
+		let tip = '';
+		if (h === -2) tip = 'Choose how this playlist is grouped';
+		else if (inRect(x, y, this.headR)) tip = 'Click to switch playlist';
+		else if (l >= 0) tip = this.links[l].tip;
+		else if (h >= 0 && this.rows[h].t === 'track') {
+			const t = this.tracks[this.rows[h].i];
+			tip = `${parseInt(t[6], 10) || 0} plays here  ·  ${parseInt(t[7], 10) || 0} on Last.fm`;
+		} else if (h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5)) tip = this.rows[h].folded ? 'Expand this group' : 'Collapse this group';
+		else if (h >= 0 && (this.rows[h].t === 'group' || this.rows[h].t === 'album')) tip = 'Click to select, double-click to play';
+		const hf = h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5) ? this.rows[h].i : -1;
+		if (hf !== this.hotFold) { this.hotFold = hf; this.app.repaintRect(this.rect); }
+		this.app.tooltip(tip);
+	}
+	leave() { if (this.hover !== -1 || this.hotLink !== -1) { this.hover = -1; this.hotLink = -1; this.app.repaintRect(this.rect); } }
+
+	// tracks under a header row, up to the next row of the same or higher level
+	handlesUnder(ri) {
+		const l = fb.CreateHandleList();
+		for (const i of this.rangeUnder(ri)) if (this.items[i]) l.Add(this.items[i]);
+		return l;
+	}
+
+	rangeUnder(ri) {
+		const hr = this.rows[ri];
+		if (hr.t === 'group') { const idx = []; for (let i = hr.i; i <= hr.last; i++) idx.push(i); return idx; }
+		const level = { group: 0, album: 1 }[this.rows[ri].t], idx = [];
+		for (let k = ri + 1; k < this.rows.length; k++) {
+			const r = this.rows[k];
+			if (r.t === 'group' || (r.t === 'album' && level >= 1)) break;
+			if (r.t === 'track') idx.push(r.i);
+		}
+		return idx;
+	}
+
+	up(x, y) {
+		if (this.sb.up()) { this.app.repaintRect(this.rect); return; }
+		if (inRect(x, y, this.groupBtn)) {
+			Grouping.menu(this.app, this.groupBtn.x, this.groupBtn.y + this.groupBtn.h, plman.GetPlaylistName(this.pl), () => { this.groupCovers.clear(); this.changed(); });
+			return;
+		}
+		if (inRect(x, y, this.headR)) { this.playlistMenu(x, y); return; }
+		const l = this.links.find(k => inRect(x, y, k.r));
+		if (l) { l.run(); return; }
+		const ri = this.rowAt(x, y);
+		if (ri < 0) return;
+		const row = this.rows[ri];
+		if (row.t === 'group' && x < this.listR.x + gu(4.5)) { this.fold(row.key, !row.folded, ri); return; }
+		if (row.t === 'group' || row.t === 'album') {
+			const idx = this.rangeUnder(ri);
+			plman.ClearPlaylistSelection(this.pl);
+			plman.SetPlaylistSelection(this.pl, idx, true);
+			if (idx.length) plman.SetPlaylistFocusItem(this.pl, idx[0]);
+		} else if (row.t === 'track') {
+			const ctrl = utils.IsKeyPressed(0x11), shift = utils.IsKeyPressed(0x10);
+			const focus = plman.GetPlaylistFocusItemIndex(this.pl);
+			if (shift && focus >= 0) {
+				const a = Math.min(focus, row.i), b = Math.max(focus, row.i), idx = [];
+				for (let i = a; i <= b; i++) idx.push(i);
+				plman.ClearPlaylistSelection(this.pl);
+				plman.SetPlaylistSelection(this.pl, idx, true);
+			} else if (ctrl) {
+				plman.SetPlaylistSelection(this.pl, [row.i], !plman.IsPlaylistItemSelected(this.pl, row.i));
+				plman.SetPlaylistFocusItem(this.pl, row.i);
+			} else {
+				plman.SetPlaylistSelectionSingle(this.pl, row.i, true);
+				plman.SetPlaylistFocusItem(this.pl, row.i);
+			}
+		}
+		this.app.repaintRect(this.rect);
+	}
+
+	dblclk(x, y) {
+		const ri = this.rowAt(x, y);
+		if (ri < 0) return;
+		const row = this.rows[ri];
+		if (row.t === 'track') plman.ExecutePlaylistDefaultAction(this.pl, row.i);
+		else if (row.t === 'group' || row.t === 'album') { const idx = this.rangeUnder(ri); if (idx.length) plman.ExecutePlaylistDefaultAction(this.pl, idx[0]); }
+	}
+
+	// right-click on the sidebar or a header: love (or stop loving) its labels
+	labelMenu(x, y, labels, series, ri = -1) {
+		const m = new SkinMenu(), acts = [], act = run => { acts.push(run); return acts.length; };
+		// on a header: fold this group, or all of them
+		let gri = ri;
+		while (gri >= 0 && this.rows[gri].t !== 'group') gri--;
+		if (gri >= 0) {
+			const g = this.rows[gri];
+			m.AppendMenuItem(0, act(() => this.fold(g.key, !g.folded, gri)), g.folded ? 'Expand this group' : 'Collapse this group');
+			m.AppendMenuItem(0, act(() => this.fold(null, true, gri)), 'Collapse all groups');
+			m.AppendMenuItem(0, act(() => this.fold(null, false, gri)), 'Expand all groups');
+			m.AppendMenuSeparator();
+		}
+		if (ri >= 0 && Discogger.installed()) {
+			const row = this.rows[ri], n = row.t === 'group' ? row.albums : 1;
+			m.AppendMenuItem(0, act(() => Discogger.tag(this.handlesUnder(ri))), row.off ? (n > 1 ? `Find these ${n} albums on Discogs and tag them…` : 'Find it on Discogs and tag it…') : (n > 1 ? `Tag these ${n} albums with Discogs…` : 'Tag with Discogs…'));
+			m.AppendMenuSeparator();
+		}
+		const ls = splitLabels(labels), ss = String(series || '').split(/\u0003|\r?\n/).map(s => s.trim()).filter(Boolean);
+		for (const l of ls) {
+			const on = LovedLabels.isLoved(l, 'label');
+			m.AppendMenuItem(on ? 0x8 : 0, act(() => (on ? LovedLabels.remove(LovedLabels.list().find(e => e.kind !== 'series' && LovedLabels.norm(e.name) === LovedLabels.norm(l))) : LovedLabels.add('label', l))), `A label I love: ${l}`);
+		}
+		for (const s of ss) {
+			const name = s.replace(/[,;]?\s*#?\d+\s*$/, ''), on = LovedLabels.isLoved(name, 'series');
+			m.AppendMenuItem(on ? 0x8 : 0, act(() => (on ? LovedLabels.remove(LovedLabels.list().find(e => e.kind === 'series' && LovedLabels.norm(e.name) === LovedLabels.norm(name))) : LovedLabels.add('series', name))), `A series I love: ${name}`);
+		}
+		if (!ls.length && !ss.length) m.AppendMenuItem(1, 0, 'No label in the tags');
+		m.AppendMenuSeparator();
+		m.AppendMenuItem(0, act(() => this.app.labels()), 'Labels you love…');
+		m.Track(x, y, id => { if (id > 0 && acts[id - 1]) acts[id - 1](); });
+		return true;
+	}
+
+	labelsChanged() { this.dirty = true; this.sideKey = ''; this.app.repaintRect(this.rect); }
+
+	rup(x, y) {
+		if (this.sideR && inRect(x, y, this.sideR) && this.side) {
+			const d = this.side, raw = fb.TitleFormat('$meta_sep(discogs_label,$char(3))').EvalWithMetadb(d.h);
+			return this.labelMenu(x, y, raw === '?' ? d.rawLabel : raw, d.series);
+		}
+		const ri = this.rowAt(x, y);
+		if (ri >= 0 && (this.rows[ri].t === 'group' || this.rows[ri].t === 'album')) { const t = this.tracks[this.rows[ri].i]; return this.labelMenu(x, y, t[17], t[18], ri); }
+		if (ri < 0 || this.rows[ri].t !== 'track') return false;
+		if (!plman.IsPlaylistItemSelected(this.pl, this.rows[ri].i)) plman.SetPlaylistSelectionSingle(this.pl, this.rows[ri].i, true);
+		const i = this.rows[ri].i, h = this.items[i], d = (h && fb.TitleFormat('%album artist%\u0001%discogs_release_id%\u0001%discogs_master_id%').EvalWithMetadb(h).split('\u0001')) || [];
+		const clean = v => (v && v !== '?' ? v : '');
+		const artist = clean(d[0]), rid = clean(d[1]), mid = clean(d[2]);
+		const m = new SkinMenu();
+		m.AppendMenuItem(0, 1, 'Play\tDouble-click');
+		m.AppendMenuItem(0, 2, 'Add to playback queue');
+		m.AppendMenuItem(0, 3, 'Show in Details');
+		if (artist) m.AppendMenuItem(0, 4, `About ${artist}`);
+		m.AppendMenuSeparator();
+		m.AppendMenuItem(rid ? 0 : 1, 5, 'Release on Discogs \u2197');
+		m.AppendMenuItem(mid ? 0 : 1, 6, 'Master on Discogs \u2197');
+		if (Discogger.installed()) m.AppendMenuItem(0, 8, rid ? 'Tag with Discogs…' : 'Find on Discogs and tag…');
+		m.AppendMenuSeparator();
+		m.AppendMenuItem(0, 7, 'Remove from playlist');
+		m.AppendNative('foobar2000 commands', (nx, ny) => nativeTrackMenu(null, nx, ny));
+		m.Track(x, y, id => {
+			if (id === 1) plman.ExecutePlaylistDefaultAction(this.pl, i);
+			else if (id === 2) plman.AddPlaylistItemToPlaybackQueue(this.pl, i);
+			else if (id === 3) { this.app.show('details'); const s = this.app.screens.details; if (s && s.showItem) s.showItem(h); }
+			else if (id === 4) showBiography(artist, h);
+			else if (id === 5) Actions.openDiscogs('release', rid);
+			else if (id === 6) Actions.openDiscogs('master', mid);
+			else if (id === 7) plman.RemovePlaylistSelection(this.pl);
+			else if (id === 8) Discogger.tag(null);
+		});
+		return true;
+	}
+
+	wheel(step) { this.scroll -= step * gu(12); this.clampScroll(); this.app.repaintRect(this.rect); }
+
+	playlistMenu(x, y) {
+		const m = new SkinMenu();
+		for (let i = 0; i < plman.PlaylistCount; i++) m.AppendMenuItem(i === this.pl ? 0x8 : 0, i + 1, plman.GetPlaylistName(i));
+		m.Track(x, y, id => { if (id > 0) plman.ActivePlaylist = id - 1; });
+	}
+
+	ensureVisible(i) {
+		const g = this.rows.find(row => row.t === 'group' && row.folded && row.i <= i && i <= row.last);
+		if (g && this.tracks[i]) this.fold(g.key, false, -1);
+		const r = this.rows.find(row => row.t === 'track' && row.i === i);
+		if (!r || !this.listR) return;
+		if (r.y < this.scroll || r.y + r.h > this.scroll + this.listR.h) { this.scroll = r.y - Math.floor(this.listR.h / 3); this.clampScroll(); }
+	}
+
+	// callbacks forwarded by the app
+	changed() { this.dirty = true; this.app.repaintRect(this.rect); }
+	focusChanged() { if (!this.dirty) { this.pickSidebarTrack(); this.app.repaintRect(this.rect); } }
+	nowPlayingChanged() {
+		this.updatePlaying();
+		if (this.playing >= 0) this.ensureVisible(this.playing);
+		if (!this.dirty) this.pickSidebarTrack();
+	}
+}

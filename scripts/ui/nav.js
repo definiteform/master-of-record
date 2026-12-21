@@ -1,0 +1,146 @@
+﻿'use strict';
+// Left icon navigation bar. The active screen has an accent bar and a raised
+// background; each icon has a short label under it. Keys H P L D B Y also switch.
+
+const NAV_ITEMS = [
+	{ id: 'home',      label: 'Home',      icon: ICON.home,      key: 'H' },
+	{ id: 'playlist',  label: 'Playlist',  icon: ICON.playlist,  key: 'P' },
+	{ id: 'library',   label: 'Library',   icon: ICON.library,   key: 'L' },
+	{ id: 'details',   label: 'Details',   icon: ICON.details,   key: 'D' },
+	{ id: 'biography', label: 'Biography', icon: ICON.biography, key: 'B' },
+	{ id: 'lyrics',    label: 'Lyrics',    icon: ICON.lyrics,    key: 'Y' },
+];
+
+class NavBar {
+	constructor(app) { this.app = app; this.rect = null; this.hover = -1; this.items = []; }
+
+	layout(x, y, w, h) {
+		this.rect = { x, y, w, h };
+		const ih = gu(7), style = Theme.c && Theme.c.style;
+		const edge = style === 'console' ? gu(6) : gu(1); // room for the console elbows
+		const top = style === 'signal' && Theme.hasMark() ? gu(9) : edge; // room for the theme's logo
+		this.markR = top !== edge ? { x: x + gu(1.5), y: y + gu(1.5), w: w - gu(3), h: gu(6.5) } : null;
+		this.items = NAV_ITEMS.map((it, i) => ({ ...it, r: { x, y: y + top + i * ih, w, h: ih } }));
+		this.items.push({ id: 'search', label: 'Search', icon: ICON.search, key: 'Ctrl+K', r: { x, y: y + h - ih * 2 - edge, w, h: ih } });
+		this.items.push({ id: 'settings', label: 'Settings', icon: ICON.settings, r: { x, y: y + h - ih - edge, w, h: ih } });
+	}
+
+	paint(gr) {
+		if (Theme.c.style === 'console') { this.paintConsole(gr); return; }
+		if (Theme.c.style === 'signal') { this.paintSignal(gr); return; }
+		const c = Theme.c, r = this.rect;
+		gr.FillSolidRect(r.x, r.y, r.w, r.h, c.side);
+		gr.FillSolidRect(r.x + r.w - 1, r.y, 1, r.h, c.line);
+		this.items.forEach((it, i) => {
+			const active = it.id === this.app.screenId;
+			const b = it.r, pad = gu(1);
+			if (active || i === this.hover) roundRect(gr, b.x + pad, b.y + px(4), b.w - pad * 2, b.h - px(8), px(8), active ? c.raised : c.hover);
+			if (active && c.style === 'gate') {
+				// a chevron at the edge, pointing at the active screen
+				const cy = b.y + Math.floor(b.h / 2), w = px(7), hh = px(9);
+				gr.SetSmoothingMode(4);
+				gr.FillPolygon(c.accent, 0, [b.x, cy - hh, b.x + w, cy - hh + px(3), b.x + w, cy + hh - px(3), b.x, cy + hh]);
+				gr.SetSmoothingMode(0);
+			} else if (active) roundRect(gr, b.x + px(2), b.y + gu(2), px(3), b.h - gu(4), px(2), c.accent);
+			const col = active ? c.text : c.dim;
+			txt(gr, it.icon, Theme.f.iconBig, active ? c.accent : col, b.x, b.y + px(10), b.w, px(26), DT.center | DT_LINE);
+			txt(gr, it.label, Theme.f.small, col, b.x, b.y + px(36), b.w, px(16), DT.center | DT_LINE);
+		});
+	}
+
+	// Signal style: a solid violet band with white capitals; the active screen is a
+	// square block in the page colour, as if cut out of the band.
+	paintSignal(gr) {
+		const c = Theme.c, r = this.rect, f = Theme.f, white = rgb(255, 255, 255);
+		gr.FillSolidRect(r.x, r.y, r.w, r.h, c.band);
+		const entry = Theme.markEntry(), img = !entry && Theme.markImage();
+		if (entry && this.markR) LovedLabels.draw(gr, entry, this.markR.x, this.markR.y, this.markR.w, this.markR.h, white, 'center');
+		else if (img && this.markR) {
+			const m = this.markR, k = Math.min(m.w / img.Width, m.h / img.Height), w = Math.round(img.Width * k), h = Math.round(img.Height * k);
+			gr.DrawImage(img, m.x + Math.floor((m.w - w) / 2), m.y + Math.floor((m.h - h) / 2), w, h, 0, 0, img.Width, img.Height);
+		}
+		this.items.forEach((it, i) => {
+			const active = it.id === this.app.screenId, b = it.r;
+			if (active) gr.FillSolidRect(b.x, b.y + px(2), b.w, b.h - px(4), c.bg);
+			else if (i === this.hover) gr.FillSolidRect(b.x, b.y + px(2), b.w, b.h - px(4), mix(c.band, white, 0.14));
+			const col = active ? (c.dark ? c.text : c.band) : white;
+			txt(gr, it.icon, f.iconBig, col, b.x, b.y + px(10), b.w, px(26), DT.center | DT_LINE);
+			txt(gr, it.label.toUpperCase(), f.small, col, b.x, b.y + px(36), b.w, px(16), DT.center | DT_LINE);
+		});
+	}
+
+	// Console style: the rail is a column of coloured blocks with the screen names
+	// in narrow capitals, joined by rounded elbows to thin bars along the top and
+	// bottom of the screen.
+	paintConsole(gr) {
+		const c = Theme.c, r = this.rect, f = Theme.f, bl = c.blocks.length ? c.blocks : [c.accent2];
+		const gap = px(3), bar = px(10), rad = gu(4), cr = this.app.contentR;
+		gr.FillSolidRect(r.x, r.y, r.w, r.h, c.bg);
+		const railW = r.w - gu(1);
+		const tops = this.items.filter(it => it.id !== 'search' && it.id !== 'settings');
+		const top = r.y + gu(1), firstItem = tops[0].r.y + gap;
+		// top elbow: a block with a big round outer corner that turns into a bar along the top
+		// one smooth outline: outer curve, the bar, and the small inner curve where
+		// column and bar meet, filled in one go so no seams or outlines show
+		const elbow = (y, h, down, col) => {
+			const x0 = r.x + gu(1), W = railW, end = (cr ? cr.x + cr.w : r.x + r.w) - gu(2);
+			const ro = Math.min(rad, h, W), ri = Math.max(0, Math.min(gu(2), h - bar));
+			const pts = [], arc = (cx, cy, rr, a0, a1) => {
+				for (let k = 0; k <= 16; k++) { const a = a0 + (a1 - a0) * k / 16; pts.push(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
+			};
+			const P = Math.PI;
+			// drawn as a top elbow; a bottom one is the same shape flipped
+			pts.push(x0, y + h);
+			arc(x0 + ro, y + ro, ro, P, 1.5 * P);
+			pts.push(end, y, end, y + bar);
+			if (ri > 0) arc(x0 + W + ri, y + bar + ri, ri, 1.5 * P, P);
+			else pts.push(x0 + W, y + bar);
+			pts.push(x0 + W, y + h);
+			if (down) for (let k = 1; k < pts.length; k += 2) pts[k] = 2 * y + h - pts[k];
+			gr.SetSmoothingMode(4);
+			gr.FillPolygon(col, 0, pts);
+			gr.SetSmoothingMode(0);
+		};
+		// the end of the bar gets a rounded cap
+		const cap = (y, col) => { if (!cr) return; roundRect(gr, cr.x + cr.w - gu(2) + px(2), y, gu(2) - px(4), bar, bar / 2, col); };
+		elbow(top, Math.max(gu(3), firstItem - top - gap), false, bl[0]);
+		cap(top, c.accent2);
+		this.items.forEach((it, i) => {
+			const active = it.id === this.app.screenId, hov = i === this.hover;
+			const b = it.r, y = b.y + gap, h = b.h - gap;
+			let col = bl[(i + 1) % bl.length];
+			if (active) col = c.accent; else if (hov) col = mix(col, rgb(255, 255, 255), 0.25);
+			gr.FillSolidRect(r.x + gu(1), y, railW, h, col);
+			// capitals; a name too long for the block drops a size, so it always fits
+			const room = railW - px(20), label = it.label.toUpperCase();
+			const font = gr.CalcTextWidth(label, f.block) > room ? f.blockSmall : f.block;
+			txt(gr, label, font, rgb(0, 0, 0), r.x + gu(1), y + h - px(28), railW - px(12), px(24), DT.right | DT_LINE);
+		});
+		// filler between the screens and Search: one tall block, then the bottom elbow
+		const lastTop = tops[tops.length - 1].r, fy = lastTop.y + lastTop.h + gap, sy = this.items[this.items.length - 2].r.y + gap;
+		const bottom = r.y + r.h - px(2);
+		if (sy - fy - gap > gu(2)) gr.FillSolidRect(r.x + gu(1), fy, railW, sy - fy - gap, bl[(tops.length + 1) % bl.length]);
+		const ly = this.items[this.items.length - 1].r;
+		if (bottom - (ly.y + ly.h) > px(4)) elbow(ly.y + ly.h + gap, bottom - (ly.y + ly.h + gap), true, bl[2 % bl.length]);
+		else elbow(bottom - gu(3), gu(3), true, bl[2 % bl.length]);
+		cap(bottom - bar, c.accent);
+	}
+
+	hit(x, y) { return this.items.findIndex(it => inRect(x, y, it.r)); }
+
+	move(x, y) {
+		const h = this.hit(x, y);
+		if (h !== this.hover) { this.hover = h; window.RepaintRect(this.rect.x, this.rect.y, this.rect.w, this.rect.h); }
+		const it = this.items[h];
+		this.app.tooltip(it ? it.label + (it.key ? '   (' + it.key + ')' : '') : '');
+	}
+
+	leave() { if (this.hover !== -1) { this.hover = -1; window.RepaintRect(this.rect.x, this.rect.y, this.rect.w, this.rect.h); } }
+
+	up(x, y) {
+		const it = this.items[this.hit(x, y)];
+		if (!it) return;
+		if (it.id === 'search') this.app.search();
+		else this.app.show(it.id);
+	}
+}
