@@ -126,6 +126,7 @@ if (-not (Test-Path -LiteralPath $gh)) { Fail 'GitHub CLI (gh) is not installed'
 $notes = Join-Path $Repo "docs\releases\v$Version.md"
 if (-not (Test-Path -LiteralPath $notes)) { Fail "write the release notes first: docs\releases\v$Version.md" }
 Push-Location $Repo
+$ErrorActionPreference = 'Continue'   # gh and git write notes to stderr; their exit codes are checked instead
 try {
 	if (git status --porcelain) { Fail 'the working tree has uncommitted changes: commit them first' }
 	git fetch --quiet origin
@@ -134,10 +135,13 @@ try {
 	& $gh release view "v$Version" *> $null
 	if ($LASTEXITCODE -eq 0) {
 		& $gh release upload "v$Version" $zip --clobber
+		if ($LASTEXITCODE -ne 0) { Fail 'gh could not upload the zip' }
 		& $gh release edit "v$Version" --notes-file $notes
+		if ($LASTEXITCODE -ne 0) { Fail 'gh could not update the notes' }
 		Ok "release v$Version updated with the new zip"
 	} else {
 		& $gh release create "v$Version" $zip --target $branch --title "Master of Record $Version" --notes-file $notes
+		if ($LASTEXITCODE -ne 0) { Fail 'gh could not create the release' }
 		Ok "release v$Version created"
 	}
 } finally { Pop-Location }
