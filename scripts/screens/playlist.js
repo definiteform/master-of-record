@@ -586,6 +586,7 @@ class PlaylistScreen {
 
 	// the skin scroll bar takes clicks on its strip
 	down(x, y) {
+		this.dbl = false;
 		if (!this.sb.down(x, y, this.scroll)) return false;
 		if (this.sb.dragging.page) { this.scroll = this.sb.pageValue(this.scroll); this.clampScroll(); }
 		this.app.repaintRect(this.rect);
@@ -635,7 +636,14 @@ class PlaylistScreen {
 		return idx;
 	}
 
+	// select one track and nothing else (foobar2000's own call leaves the others selected)
+	selectOnly(i) {
+		plman.ClearPlaylistSelection(this.pl);
+		plman.SetPlaylistSelectionSingle(this.pl, i, true);
+	}
+
 	up(x, y) {
+		if (this.dbl) { this.dbl = false; return; } // the end of a double-click: not another click
 		if (this.sb.up()) { this.app.repaintRect(this.rect); return; }
 		if (inRect(x, y, this.groupBtn)) {
 			Grouping.menu(this.app, this.groupBtn.x, this.groupBtn.y + this.groupBtn.h, plman.GetPlaylistName(this.pl), () => { this.groupCovers.clear(); this.changed(); });
@@ -671,7 +679,9 @@ class PlaylistScreen {
 				plman.SetPlaylistSelection(this.pl, [row.i], !plman.IsPlaylistItemSelected(this.pl, row.i));
 				plman.SetPlaylistFocusItem(this.pl, row.i);
 			} else {
-				plman.SetPlaylistSelectionSingle(this.pl, row.i, true);
+				// a click on the only selected track clears it again
+				const only = plman.IsPlaylistItemSelected(this.pl, row.i) && plman.GetPlaylistSelectedItems(this.pl).Count === 1;
+				if (only) plman.ClearPlaylistSelection(this.pl); else this.selectOnly(row.i);
 				plman.SetPlaylistFocusItem(this.pl, row.i);
 			}
 		}
@@ -728,10 +738,11 @@ class PlaylistScreen {
 	}
 
 	dblclk(x, y) {
+		this.dbl = true;
 		const ri = this.rowAt(x, y);
 		if (ri < 0) return;
 		const row = this.rows[ri];
-		if (row.t === 'track') plman.ExecutePlaylistDefaultAction(this.pl, row.i);
+		if (row.t === 'track') { this.selectOnly(row.i); plman.ExecutePlaylistDefaultAction(this.pl, row.i); }
 		else if (row.t === 'group' || row.t === 'album') { const idx = this.rangeUnder(ri); if (idx.length) plman.ExecutePlaylistDefaultAction(this.pl, idx[0]); }
 	}
 
@@ -788,7 +799,7 @@ class PlaylistScreen {
 		const ri = this.rowAt(x, y);
 		if (ri >= 0 && (this.rows[ri].t === 'group' || this.rows[ri].t === 'album')) { const t = this.tracks[this.rows[ri].i]; return this.labelMenu(x, y, t[17], t[18], ri); }
 		if (ri < 0 || this.rows[ri].t !== 'track') return false;
-		if (!plman.IsPlaylistItemSelected(this.pl, this.rows[ri].i)) plman.SetPlaylistSelectionSingle(this.pl, this.rows[ri].i, true);
+		if (!plman.IsPlaylistItemSelected(this.pl, this.rows[ri].i)) this.selectOnly(this.rows[ri].i);
 		const i = this.rows[ri].i, h = this.items[i], d = (h && fb.TitleFormat('%album artist%\u0001%discogs_release_id%\u0001%discogs_master_id%').EvalWithMetadb(h).split('\u0001')) || [];
 		const clean = v => (v && v !== '?' ? v : '');
 		const artist = clean(d[0]), rid = clean(d[1]), mid = clean(d[2]);
