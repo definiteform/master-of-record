@@ -356,9 +356,12 @@ I wanted this to stay snappy with a really large library, so:
   small thumbnails until an album's tags change. Covers you've scrolled past aren't
   fetched.
 - Screens are only built when you first open them, and only what's on screen gets drawn.
+- Moving the mouse redraws only the item you leave and the item you enter, not the whole
+  screen.
 
 I tested it on a library of 220,000 tracks and 16,000 albums: playing a song causes no
-pause at all, a Library redraw takes about 27 ms while scrolling, and opening the Library
+pause at all, a Library redraw takes about 27 ms while scrolling, a hover highlight takes 2 to 5 ms on
+Home, the Library and the playlist, and opening the Library
 for the first time in a session takes under a second. On the small sample library it
 starts in under 50 ms and reads and groups a 10,000-track playlist in about 120 ms.
 
