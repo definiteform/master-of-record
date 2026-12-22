@@ -277,7 +277,7 @@ gallery. Hovering a theme tries it on the whole skin; click to keep it.
 | Dark | Black, Midnight, Blue, Oxblood |
 | Neon | Neon blue, Neon green, Neon red, Neon gold |
 | From the cover | **Cover** tints everything from the album cover, **Album** borrows its colour, and **Shuffle** gives every album a colour of its own (the same one each time) |
-| Labels | **Sheffield Night** and **Sheffield Day**, inspired by the Warp Records website: electric violet, heavy capitals, square corners, a dot-matrix progress bar, and a WARP callout on Warp releases. Add the Warp logo yourself if you want it in the rail |
+| Labels | **Sheffield Night** and **Sheffield Day**, a tribute to Warp Records: electric violet, heavy capitals, square corners, a dot-matrix progress bar, and a WARP callout on Warp releases. Add the Warp logo yourself if you want it in the rail |
 | Sci-fi | **Event Horizon**: deep blue, a stone-grey rail, amber chevrons and a nine-chevron progress bar. **Ops Console**: black panels framed in rounded coloured blocks, with tall narrow capitals |
 | Your own | pick a background and an accent; rename, tweak or delete them later |
 
@@ -419,7 +419,7 @@ Master of Record is released under the [MIT licence](LICENSE).
   **foo_discogger**, **Playback Statistics**, **Enhanced Playback Statistics** and
   **foo_scrobble**. Many thanks to their authors. Columns UI (LGPL-3.0) and foo_scrobble
   (MIT) are included unchanged, with their licences, in `setup/components/`.
-- The Sheffield themes are a tribute to the Warp Records website, with full credit to Warp.
+- The Sheffield themes are a tribute to Warp Records.
 - Discogs is a trademark of Zink Media, LLC, and Last.fm of Last.fm Ltd. Master of Record
   isn't affiliated with Discogs, Last.fm or Warp.
 

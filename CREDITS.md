@@ -47,9 +47,7 @@ SOFTWARE.
 
 ## Themes
 
-- **Sheffield Night** and **Sheffield Day** take their colours and type from the Warp
-  Records website. Full credit to Warp; the themes are not made or endorsed by Warp, and
-  no Warp logo is included.
+- **Sheffield Night** and **Sheffield Day** are a tribute to Warp Records.
 - **Event Horizon** and **Ops Console** are inspired by television science fiction,
   using colours and shapes only: no pictures, symbols or names from any show.
 

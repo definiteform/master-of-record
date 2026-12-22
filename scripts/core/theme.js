@@ -36,14 +36,14 @@ const THEMES = [
 	//              tall narrow capitals, pill-shaped bars
 	// Themes after record labels you love: their colours and type, credited by name
 	// to the label. Not made or endorsed by the label.
-	//   signal   - after the Warp Records website: electric violet, pale lilac and
+	//   signal   - a tribute to Warp Records: electric violet, pale lilac and
 	//              near-black, a solid violet rail with white capitals, heavy black
 	//              capitals for titles, square corners, and a progress bar of dots
 	//              that nods to the site's dot-matrix type. Put the label's logo in
 	//              master-of-record\marks\sheffield.png and it shows at the top of the rail.
-	{ id: 'sheffield-night', name: 'Sheffield Night', group: 'Labels', dark: true, style: 'signal', fixed: true, credit: 'After the Warp Records website',
+	{ id: 'sheffield-night', name: 'Sheffield Night', group: 'Labels', dark: true, style: 'signal', fixed: true, credit: 'A tribute to Warp Records',
 		bg: [10, 10, 12], side: [20, 18, 26], accent: [140, 90, 245], accent2: [110, 50, 225], text: [244, 240, 255], band: [110, 50, 225], mark: 'sheffield', markLabel: 'Warp', callout: { label: '^warp(\\s+(records|films))?$', tag: 'WARP' } },
-	{ id: 'sheffield-day', name: 'Sheffield Day', group: 'Labels', dark: false, style: 'signal', fixed: true, credit: 'After the Warp Records website',
+	{ id: 'sheffield-day', name: 'Sheffield Day', group: 'Labels', dark: false, style: 'signal', fixed: true, credit: 'A tribute to Warp Records',
 		bg: [244, 240, 255], side: [255, 255, 255], accent: [110, 50, 225], accent2: [110, 50, 225], text: [10, 10, 12], band: [110, 50, 225], mark: 'sheffield', markLabel: 'Warp', callout: { label: '^warp(\\s+(records|films))?$', tag: 'WARP' } },
 	{ id: 'horizon', name: 'Event Horizon', group: 'Sci-fi', dark: true, style: 'gate', fixed: true,
 		bg: [10, 14, 26], side: [28, 31, 37], accent: [255, 150, 40], accent2: [62, 118, 235], text: [226, 232, 242] },
