@@ -223,9 +223,13 @@ tracks of theirs you play most.
 
 ### Lyrics
 
-Lyrics come from the lyrics tags, or from an `.lrc` or `.txt` file next to the track. Again,
-nothing is fetched. Synced lyrics follow along with the current line lit up; click a line to
+Lyrics come from the lyrics tags, or from an `.lrc` or `.txt` file next to the track. When a
+track has neither, the skin looks it up on [LRCLIB](https://lrclib.net), a free lyrics database
+that needs no account. Synced lyrics follow along with the current line lit up; click a line to
 jump to it.
+
+What it finds is kept, so it shows at once the next time. If a match isn't right, **Wrong
+lyrics** looks for another one. You can turn the online look-up off in *Settings › Lyrics*.
 
 ### Search (Ctrl+K)
 
@@ -369,7 +373,7 @@ take effect immediately.
 | **Library** | covers or list, cover size, Move library |
 | **Labels you love** | your labels and series, where logos come from, hi-res and lossless marks |
 | **Discogs and Last.fm** | Discogs username and token, foo_discogger and its tag setup, collection and wantlist (update now, once a day, which folders count as owned), the Discogs fields in your files, Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics, foo_scrobble |
-| **Lyrics** | lyrics text size |
+| **Lyrics** | find lyrics online, forget the ones it found, lyrics text size |
 | **Window and start-up** | windowless mode, which screen to open on, foobar2000 preferences |
 | **Play counts** | where play counts, last played and Last.fm counts are read from |
 | **About** | version, the skin's data folder, **back up and restore your settings** (themes, Home, loved labels and their logos, grouping and accounts, all in one file), rebuild cover pictures, the log, refresh Home |
@@ -412,9 +416,10 @@ Settings to see the new one.
 
 ## Privacy
 
-- Your library and your plays never leave your computer. The only things the skin itself
-  fetches are your Discogs collection and wantlist (from Discogs) and free label logos (from
-  Wikipedia). foo_discogger and foo_scrobble do their own fetching.
+- Your library and your plays never leave your computer. The skin itself fetches your Discogs
+  collection and wantlist (from Discogs), free label logos (from Wikipedia) and lyrics (from
+  LRCLIB, which is sent the title, artist, album and length of the track on the Lyrics
+  screen). foo_discogger and foo_scrobble do their own fetching.
 - The skin never asks for a password. The optional Discogs token lives in its own file, is
   only sent to Discogs, and is never logged or backed up.
 - The log holds counts and timings, not titles or file paths.

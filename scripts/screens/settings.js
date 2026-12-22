@@ -228,7 +228,7 @@ class SettingsScreen {
 			(x, y) => {
 				let w = this.button(gr, 'mv:go', 'Move library…', x, y, () => this.moveLibrary(), { primary: !done });
 				if (done && e.job.kind === 'move') w += gu(1) + this.button(gr, 'mv:undo', 'Undo…', x - w - gu(1), y, () => this.undoMove(e));
-				return w;
+				return gu(3.5);
 			});
 	}
 
@@ -392,7 +392,13 @@ class SettingsScreen {
 	}
 
 	sec_lyrics(gr) {
-		this.heading(gr, 'Lyrics', 'Read from the track\'s tags or an .lrc / .txt file next to it. Nothing is fetched online.');
+		this.heading(gr, 'Lyrics', 'Read from the track\'s tags or an .lrc / .txt file next to it, then looked up online if there are none.');
+		const again = () => { const l = this.app.screens.lyrics; if (l) l.key = ''; };
+		this.row(gr, 'Find lyrics online', 'Looks on LRCLIB, a free lyrics database, when a track has none of its own and the Lyrics screen is open. It is sent the title, artist, album and length.',
+			(x, y) => this.toggle(gr, 'lyronline', x, y, Settings.get('lyrics.online'), v => { Settings.set('lyrics.online', v); again(); }));
+		const n = OnlineLyrics.count();
+		this.row(gr, 'Lyrics found online', n ? `Kept for ${n.toLocaleString()} ${n === 1 ? 'track' : 'tracks'}, so they show at once and without internet.` : 'None yet. What is found is kept, so it shows at once the next time.',
+			(x, y) => (n ? this.button(gr, 'lyrforget', 'Forget them', x, y, () => { OnlineLyrics.forget(); again(); this.app.repaint(); }) : 0, gu(3.5)));
 		this.row(gr, 'Lyrics text size', 'Also on the Lyrics screen, top right.',
 			(x, y) => this.seg(gr, 'lyr', x, y, ['Small', 'Medium', 'Large'].map((n, i) => [i, n]), Settings.get('lyrics.size'), v => {
 				Settings.set('lyrics.size', v); const l = this.app.screens.lyrics; if (l) l.geo = null;

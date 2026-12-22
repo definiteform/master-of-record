@@ -54,4 +54,5 @@ SOFTWARE.
 ## Works with
 
 foobar2000 (Peter Pawlowski), Columns UI (reupen), JSplitter, foo_discogger, Playback
-Statistics, Enhanced Playback Statistics and foo_scrobble. Thanks to their authors.
+Statistics, Enhanced Playback Statistics and foo_scrobble. Lyrics found online come from
+[LRCLIB](https://lrclib.net). Thanks to their authors.

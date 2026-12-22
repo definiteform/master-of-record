@@ -1,10 +1,12 @@
 ﻿'use strict';
 // Lyrics screen: the lyrics of the playing track (or the selected one when
-// nothing plays). Nothing is fetched online.
+// nothing plays).
 //
 // Where lyrics come from, first found wins:
 //   tags      SYNCEDLYRICS, LYRICS, UNSYNCEDLYRICS, UNSYNCED LYRICS
 //   files     "<track name>.lrc", then "<track name>.txt", next to the track
+//   LRCLIB    looked up online while this screen is open, then kept (core/onlinelyrics.js);
+//             Settings, Lyrics turns it off
 // Lyrics with [mm:ss.xx] times are synced: the line being sung is lit and kept
 // in view, and clicking a line jumps there. Plain lyrics simply scroll.
 // The header shows who wrote them, from the Discogs credits.
@@ -26,7 +28,7 @@ function parseLrc(text) {
 			times.push(+m[1] * 60 + +m[2] + (m[3] ? +('0.' + m[3]) : 0));
 			rest = rest.slice(m[0].length);
 		}
-		if (times.length) { for (const t of times) lines.push({ t, text: rest.trim() }); continue; }
+		if (times.length) { for (const t of times) lines.push({ t, text: rest.replace(/<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>\s?/g, '').trim() }); continue; } // <times> are per word
 		const tag = /^\s*\[([a-z]+):(.*)\]\s*$/i.exec(raw);
 		if (tag) { meta[tag[1].toLowerCase()] = tag[2].trim(); if (tag[1].toLowerCase() === 'offset') offset = (parseInt(tag[2], 10) || 0) / 1000; }
 	}
@@ -42,6 +44,7 @@ class LyricsScreen {
 		this.scroll = 0; this.target = 0; this.contentH = 0; this.sb = new SkinScroll();
 		this.hits = []; this.hot = ''; this.cur = -1; this.userAt = 0; this.timer = 0;
 		this.cover = null; this.coverKey = ''; this.fonts = {}; this.geo = null;
+		this.q = null; this.net = ''; this.online = false; this.netTimer = 0; // the online look-up: '' | looking | none | instrumental | error | off
 	}
 
 	layout(x, y, w, h) {
@@ -51,7 +54,7 @@ class LyricsScreen {
 		this.geo = null;
 	}
 
-	onShow() { this.pick(); this.startTimer(); }
+	onShow() { this.pick(); this.lookOnline(); this.startTimer(); }
 
 	// ------------------------------------------------------------ which track
 	pick() {
@@ -64,6 +67,7 @@ class LyricsScreen {
 		if (key === this.key) return;
 		this.key = key; this.h = h;
 		this.load(h);
+		this.lookOnline();
 		this.app.repaintRect(this.rect);
 	}
 
@@ -72,6 +76,7 @@ class LyricsScreen {
 		const t0 = Date.now();
 		this.lines = []; this.synced = false; this.source = ''; this.head = null; this.writers = [];
 		this.scroll = this.target = 0; this.cur = -1; this.userAt = 0; this.geo = null;
+		this.q = null; this.net = ''; this.online = false;
 		if (!h) return;
 		const v = TF_LYRIC_HEAD.EvalWithMetadb(h).split('\u0001').map(s => (s === '?' ? '' : s));
 		this.head = { title: v[0], artist: Names.strip(v[1]), album: v[2], year: v[3] };
@@ -99,12 +104,56 @@ class LyricsScreen {
 				}
 			}
 		}
-		if (!text) { log(`lyrics: none found (${Date.now() - t0} ms)`); return; }
+		if (!text) {
+			log(`lyrics: none with the track (${Date.now() - t0} ms)`);
+			if (v[0] && v[1]) this.q = { title: v[0], artist: Names.strip(v[1]), album: v[2], secs: h.Length > 0 ? h.Length : 0 };
+			return;
+		}
+		this.setText(text, from);
+		log(`lyrics: ${this.lines.length} lines, ${this.synced ? 'synced' : 'plain'}, from ${from} in ${Date.now() - t0} ms`);
+	}
+
+	setText(text, from) {
 		const lrc = parseLrc(text);
 		if (lrc.lines.length >= 2) { this.lines = lrc.lines; this.synced = true; }
 		else this.lines = cleanDiscogsMarkup(text).replace(/\r/g, '').trim().split('\n').map(s => ({ t: null, text: s.trim() }));
 		this.source = (this.synced ? 'Synced lyrics' : 'Lyrics') + ' from ' + from;
-		log(`lyrics: ${this.lines.length} lines, ${this.synced ? 'synced' : 'plain'}, from ${from} in ${Date.now() - t0} ms`);
+		this.geo = null; this.cur = -1;
+	}
+
+	// ------------------------------------------------------------ online
+	// Lyrics found earlier show at once. Otherwise LRCLIB is asked, only while this screen
+	// is open and half a second after the track changed. `force`: you pressed the button.
+	lookOnline(force) {
+		const q = this.q;
+		if (this.net === 'looking' && !force) return;
+		if (this.netTimer) { window.ClearTimeout(this.netTimer); this.netTimer = 0; }
+		if (!q || this.lines.length || this.app.screenId !== 'lyrics') return;
+		const s = OnlineLyrics.saved(q);
+		if (s && s.status !== 'rejected' && !(force && s.status === 'none')) { this.useOnline(s); return; }
+		if (!force && !Settings.get('lyrics.online')) { this.net = 'off'; return; }
+		this.net = 'looking';
+		this.netTimer = window.SetTimeout(() => {
+			this.netTimer = 0;
+			OnlineLyrics.find(q, () => this.q === q && this.app.screenId === 'lyrics')
+				.then(r => { if (this.q !== q) return; if (r) this.useOnline(r); else this.net = ''; })
+				.catch(e => { log('lyrics: LRCLIB could not be reached:', e && e.message); if (this.q === q) this.net = 'error'; })
+				.finally(() => { if (this.app.screenId === 'lyrics') { if (this.q === q && !this.net && !this.lines.length) this.lookOnline(); this.app.repaintRect(this.rect); } });
+		}, force ? 0 : 500);
+	}
+	useOnline(s) {
+		this.net = s.status === 'ok' ? '' : s.status;
+		if (s.status !== 'ok') return;
+		this.setText(s.text, 'LRCLIB');
+		this.online = true;
+	}
+	wrongLyrics() {
+		const q = this.q;
+		OnlineLyrics.reject(q);
+		this.lines = []; this.synced = false; this.source = ''; this.online = false; this.net = '';
+		this.scroll = this.target = 0;
+		this.lookOnline(true);
+		this.app.repaintRect(this.rect);
 	}
 
 	// ------------------------------------------------------------ timing
@@ -237,6 +286,7 @@ class LyricsScreen {
 			x -= w + gu(1);
 		};
 		for (let i = LYRIC_SIZES.length - 1; i >= 0; i--) btn('size' + i, LYRIC_SIZE_NAMES[i], () => { Settings.set('lyrics.size', i); this.geo = null; this.app.repaintRect(this.rect); }, 'Lyrics text size', i === cur);
+		if (this.online) btn('wrong', 'Wrong lyrics', () => this.wrongLyrics(), 'Not this song? Looks for another match and does not show these again');
 		return R.x + R.w - x;
 	}
 
@@ -250,16 +300,26 @@ class LyricsScreen {
 
 	noLyrics(gr) {
 		const c = Theme.c, f = Theme.f, A = this.areaR;
-		const y = this.empty(gr, 'No lyrics for this track',
-			'Lyrics are read from the LYRICS, SYNCEDLYRICS or UNSYNCEDLYRICS tag, or from an .lrc or .txt file with the same name next to the track.');
-		const d = this.head || {}, label = 'Search the web for these lyrics  \u2197', w = textW(gr, label, f.small) + gu(4);
-		const r = { x: A.x + Math.floor((A.w - w) / 2), y, w, h: gu(4) };
-		roundRect(gr, r.x, r.y, r.w, r.h, px(10), this.hot === 'web' ? c.hover : c.raised);
-		txt(gr, label, f.small, c.accent, r.x, r.y, r.w, r.h, DT.center | DT_LINE);
-		this.hits.push({ id: 'web', r, tip: 'Opens a web search in your browser', run: () => {
+		if (this.net === 'looking') { this.empty(gr, 'Looking for lyrics\u2026', 'Asking LRCLIB, a free lyrics database.'); return; }
+		if (this.net === 'instrumental') { this.empty(gr, 'Instrumental', 'LRCLIB lists this track as having no words.'); return; }
+		const y = this.net === 'error' ? this.empty(gr, 'Could not reach LRCLIB', 'The lyrics database did not answer. Check your internet connection, or try again in a moment.')
+			: this.net === 'none' ? this.empty(gr, 'No lyrics found', 'There are none in the track\'s tags, in an .lrc or .txt file next to it, or on LRCLIB.')
+			: this.empty(gr, 'No lyrics for this track', 'Lyrics are read from the LYRICS, SYNCEDLYRICS or UNSYNCEDLYRICS tag, or from an .lrc or .txt file with the same name next to the track.');
+		const d = this.head || {}, buttons = [];
+		if (this.q) buttons.push({ id: 'online', label: this.net === 'none' || this.net === 'error' ? 'Try again' : 'Find them online', tip: 'Looks on LRCLIB, a free lyrics database', run: () => { this.lookOnline(true); this.app.repaintRect(this.rect); } });
+		buttons.push({ id: 'web', label: 'Search the web for these lyrics  \u2197', tip: 'Opens a web search in your browser', run: () => {
 			const q = encodeURIComponent([d.artist, d.title, 'lyrics'].filter(Boolean).join(' '));
 			try { utils.Run('https://duckduckgo.com/?q=' + q); } catch (e) { log('could not open the web search:', e.message); }
 		} });
+		buttons.forEach(b => { b.w = textW(gr, b.label, f.small) + gu(4); });
+		let x = A.x + Math.floor((A.w - buttons.reduce((s, b) => s + b.w, gu(1) * (buttons.length - 1))) / 2);
+		for (const b of buttons) {
+			const r = { x, y, w: b.w, h: gu(4) };
+			roundRect(gr, r.x, r.y, r.w, r.h, px(10), this.hot === b.id ? c.hover : c.raised);
+			txt(gr, b.label, f.small, c.accent, r.x, r.y, r.w, r.h, DT.center | DT_LINE);
+			this.hits.push({ id: b.id, r, tip: b.tip, run: b.run });
+			x += b.w + gu(1);
+		}
 	}
 
 	loadCover() {

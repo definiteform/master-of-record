@@ -26,6 +26,7 @@ inc('core/plays.js');
 inc('core/move.js');
 inc('core/grouping.js');
 inc('core/labels.js');
+inc('core/onlinelyrics.js');
 inc('ui/draw.js');
 inc('ui/media.js');
 inc('ui/menu.js');
