@@ -10,7 +10,7 @@ const ROOT = typeof MOR_ROOT !== 'undefined' ? MOR_ROOT
 		.find(p => utils.IsFile(p + 'main.js')) || fb.ProfilePath + 'master-of-record\\scripts\\';
 const inc = p => include(ROOT + p.replace(/\//g, '\\'));
 
-window.DefineScript('Master of Record', { author: 'Master of Record', version: '1.2.0', features: { drag_n_drop: true } });
+window.DefineScript('Master of Record', { author: 'Master of Record', version: '1.2.1', features: { drag_n_drop: true } });
 
 inc('core/util.js');
 inc('core/db.js');
