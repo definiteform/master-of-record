@@ -641,6 +641,7 @@ class HomeScreen {
 		if (artist) m.AppendMenuItem(0, 6, `About ${artist}`);
 		m.AppendMenuItem(a.rid ? 0 : 1, 7, 'Release on Discogs \u2197');
 		if (Discogger.installed()) m.AppendMenuItem(0, 8, a.rid ? 'Tag with Discogs…' : 'Find on Discogs and tag…');
+		appendNativeCommands(m, items);
 		m.Track(x, y, id => {
 			if (id === 1) Actions.playAlbum(a, hd);
 			else if (id === 2) { const it = items(); if (it) for (let i = 0; i < it.Count; i++) plman.AddItemToPlaybackQueue(it[i]); }

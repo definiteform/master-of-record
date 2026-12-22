@@ -11,6 +11,13 @@ function nativeTrackMenu(items, x, y) {
 	if (id > 0) cm.ExecuteByID(id - 1);
 }
 
+// The last line of an album's or track's menu: foobar2000's own right-click menu for it.
+// `get` gives the tracks, asked only when the line is chosen.
+function appendNativeCommands(m, get) {
+	m.AppendMenuSeparator();
+	m.AppendNative('foobar2000 commands', (x, y) => { const items = get(); if (items && items.Count) nativeTrackMenu(items, x, y); });
+}
+
 const Actions = {
 	// Sort a handle list by a title-format pattern, keys read in one batch.
 	// Stable: tracks with equal keys keep their order.

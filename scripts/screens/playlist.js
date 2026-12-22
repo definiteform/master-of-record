@@ -883,6 +883,12 @@ class PlaylistScreen {
 		if (!ls.length && !ss.length) m.AppendMenuItem(1, 0, 'No label in the tags');
 		m.AppendMenuSeparator();
 		m.AppendMenuItem(0, act(() => this.app.labels()), YOU_LOVE + '…');
+		// the tracks under the header; beside the list, the release it shows
+		if (ri >= 0) appendNativeCommands(m, () => this.handlesUnder(ri));
+		else if (this.side) {
+			const h = this.side.h, clean = v => (v && v !== '?' ? v : '');
+			appendNativeCommands(m, () => { const [artist, album, rid] = fb.TitleFormat('%album artist%$char(1)%album%$char(1)%discogs_release_id%').EvalWithMetadb(h).split('\u0001').map(clean); return Actions.albumItems({ artist, album, rid }, h); });
+		}
 		m.Track(x, y, id => { if (id > 0 && acts[id - 1]) acts[id - 1](); });
 		return true;
 	}

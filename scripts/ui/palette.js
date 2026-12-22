@@ -261,6 +261,7 @@ class Palette {
 		m.AppendMenuItem(0, 4, 'Open in a new playlist');
 		if (it.handle) { m.AppendMenuSeparator(); m.AppendMenuItem(0, 5, `Show this ${what} in Details`); }
 		if (it.rid) m.AppendMenuItem(0, 6, 'Release on Discogs \u2197');
+		appendNativeCommands(m, () => { this.hide(); return it.items(); });
 		m.Track(x, y, id => {
 			if (!id) return;
 			this.hide();
