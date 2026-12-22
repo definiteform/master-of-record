@@ -15,6 +15,7 @@
 // t[17] labels  t[18] series  t[19] audio quality (see core/labels.js)
 // t[20] Discogs label IDs  t[21] Discogs artist ID  t[22] album artist as shown
 // t[26] folder path  t[27] folder name (two copies of one release are told apart by folder)
+// t[28] album artists, t[29] artists, several joined by \u0003 (for artists you love)
 // (Names: shown without Discogs' (2), with a hint when two share a name)
 const PL_FIELDS = g => [
 	TAG.POS, '%title%', '%artist%', '%album artist%', '%album%', '%length%',
@@ -26,6 +27,7 @@ const PL_FIELDS = g => [
 	'[]', '$if2(%discogs_format%,%media%)', // t[22] is filled in below; t[23] what it was issued on
 	PLAYS_TF_LOCAL, PLAYS_TF_LFM, // t[24] t[25]: every play here and on Last.fm (Enhanced Playback Statistics), folded into t[6] t[7] below
 	'$directory_path(%path%)', '$directory(%path%)',
+	'$if2($meta_sep(album artist,$char(3)),%album artist%)', '$if2($meta_sep(artist,$char(3)),%artist%)',
 ].join('$char(1)');
 
 const SIDEBAR_FIELDS = [
@@ -48,6 +50,7 @@ class PlaylistScreen {
 		this.playing = -1; this.side = null; this.sideKey = '';
 		this.covers = new ImageCache(8); this.groupCovers = new ImageCache(24);
 		this.links = []; this.hotLink = -1; this.groupBtn = null;
+		this.banners = new Map(); // backgrounds of the banners for artists you love
 		// groups folded or unfolded by hand, per playlist and grouping (the rest
 		// follow "Groups start collapsed"); kept while foobar2000 runs
 		this.folds = new Map();
@@ -63,9 +66,9 @@ class PlaylistScreen {
 		this.clampScroll();
 	}
 
-	rowHeight(t) {
+	rowHeight(t, fav) {
 		switch (t) {
-			case 'group': return Settings.get('grouping.covers') ? gu(8) : gu(5);
+			case 'group': return Settings.get('grouping.covers') ? gu(fav ? 10 : 8) : gu(fav ? 6 : 5);
 			case 'album': return gu(4);
 			case 'section': return gu(3) + px(4);
 			default: return gu(4);
@@ -113,7 +116,7 @@ class PlaylistScreen {
 		}
 		const grouped = !!this.group.key, sections = Settings.get('grouping.sections');
 		// first pass: group runs, albums per group, discs per album
-		const albumsInGroup = [], maxDisc = {}, albumQ = {}, albumLoved = {}, albumOff = {}, albumColl = {}, albumHome = {}, albumMedia = {};
+		const albumsInGroup = [], maxDisc = {}, albumQ = {}, albumLoved = {}, albumFav = {}, albumOff = {}, albumColl = {}, albumHome = {}, albumMedia = {};
 		let gi = -1, lastKey = null;
 		for (const t of this.tracks) {
 			if (!grouped || t[13] !== lastKey || gi < 0) { gi++; albumsInGroup[gi] = new Set(); lastKey = t[13]; }
@@ -122,6 +125,7 @@ class PlaylistScreen {
 			maxDisc[k] = Math.max(maxDisc[k] || 1, parseInt(t[11], 10) || 1);
 			albumQ[k] = k in albumQ ? mergeQuality(albumQ[k], q) : q;
 			if (!(k in albumLoved)) albumLoved[k] = LovedLabels.match(t[17], t[18]);
+			if (!(k in albumFav)) albumFav[k] = LovedLabels.artist(t[28], t[21]);
 			if (!(k in albumHome)) albumHome[k] = Theme.callout(t[17], t[18]); // the label the theme is after
 			if (!(k in albumMedia)) albumMedia[k] = Media.kindOf(t[23]);
 			albumOff[k] = (albumOff[k] !== false) && (!t[9] || t[9] === '?'); // no Discogs release id on any track
@@ -129,10 +133,10 @@ class PlaylistScreen {
 		}
 		// a group is marked when all its albums are on the same loved label
 		const groupMark = albumsInGroup.map(set => {
-			const ks = [...set], loved = albumLoved[ks[0]];
-			return { loved: loved && ks.every(k => albumLoved[k] === loved) ? loved : null, q: ks.map(k => albumQ[k]).reduce((a, b) => (a === null ? b : mergeQuality(a, b)), null) || '', off: ks.every(k => albumOff[k]), home: ks.every(k => albumHome[k]), media: ks.every(k => albumMedia[k] === albumMedia[ks[0]]) ? albumMedia[ks[0]] : '', coll: ks.every(k => albumColl[k] === 'own') ? 'own' : ks.every(k => albumColl[k] === 'want') ? 'want' : '' };
+			const ks = [...set], loved = albumLoved[ks[0]], fav = albumFav[ks[0]];
+			return { fav: fav && ks.every(k => albumFav[k] === fav) ? fav : null, loved: loved && ks.every(k => albumLoved[k] === loved) ? loved : null, q: ks.map(k => albumQ[k]).reduce((a, b) => (a === null ? b : mergeQuality(a, b)), null) || '', off: ks.every(k => albumOff[k]), home: ks.every(k => albumHome[k]), media: ks.every(k => albumMedia[k] === albumMedia[ks[0]]) ? albumMedia[ks[0]] : '', coll: ks.every(k => albumColl[k] === 'own') ? 'own' : ks.every(k => albumColl[k] === 'want') ? 'want' : '' };
 		});
-		this.pass = { albumsInGroup, maxDisc, albumQ, albumLoved, albumOff, albumColl, albumHome, albumMedia, groupMark, grouped, sections };
+		this.pass = { albumsInGroup, maxDisc, albumQ, albumLoved, albumFav, albumOff, albumColl, albumHome, albumMedia, groupMark, grouped, sections };
 		this.buildRows();
 		this.updatePlaying();
 		this.dirty = false;
@@ -150,7 +154,7 @@ class PlaylistScreen {
 
 	// rows from the tracks; a folded group shows only its header
 	buildRows() {
-		const { albumsInGroup, maxDisc, albumQ, albumLoved, albumOff, albumColl, albumHome, albumMedia, groupMark, grouped, sections } = this.pass;
+		const { albumsInGroup, maxDisc, albumQ, albumLoved, albumFav, albumOff, albumColl, albumHome, albumMedia, groupMark, grouped, sections } = this.pass;
 		this.rows = [];
 		let gi = -1, lastKey = null, folded = false, head = null;
 		let lastAlbum = null, lastSection = null;
@@ -159,14 +163,14 @@ class PlaylistScreen {
 			if (grouped && (t[13] !== lastKey || gi < 0)) {
 				gi++; lastKey = t[13]; lastAlbum = null; lastSection = null;
 				folded = this.isFolded(t[13]);
-				head = { t: 'group', i, last: i, g: gi, key: t[13], folded, albums: albumsInGroup[gi].size, loved: groupMark[gi].loved, q: groupMark[gi].q, off: groupMark[gi].off, coll: groupMark[gi].coll, home: groupMark[gi].home, media: groupMark[gi].media };
+				head = { t: 'group', i, last: i, g: gi, key: t[13], folded, albums: albumsInGroup[gi].size, fav: groupMark[gi].fav, loved: groupMark[gi].loved, q: groupMark[gi].q, off: groupMark[gi].off, coll: groupMark[gi].coll, home: groupMark[gi].home, media: groupMark[gi].media };
 				this.rows.push(head);
 			} else if (!grouped && gi < 0) gi = 0;
 			if (head) head.last = i;
 			if (folded) { this.maxPlays = Math.max(this.maxPlays, parseInt(t[6], 10) || 0); return; }
 			const ak = albumKey(t);
 			if (ak !== lastAlbum) {
-				if (grouped && albumsInGroup[gi] && albumsInGroup[gi].size > 1) this.rows.push({ t: 'album', i, loved: albumLoved[ak], q: albumQ[ak], off: albumOff[ak], coll: albumColl[ak], home: albumHome[ak], media: albumMedia[ak] });
+				if (grouped && albumsInGroup[gi] && albumsInGroup[gi].size > 1) this.rows.push({ t: 'album', i, fav: groupMark[gi].fav ? null : albumFav[ak], loved: albumLoved[ak], q: albumQ[ak], off: albumOff[ak], coll: albumColl[ak], home: albumHome[ak], media: albumMedia[ak] });
 				lastAlbum = ak; lastSection = null;
 			}
 			if (sections && grouped) {
@@ -175,12 +179,13 @@ class PlaylistScreen {
 				if (sec && sec !== lastSection) this.rows.push({ t: 'section', label: sec });
 				if (sec) lastSection = sec;
 			}
-			this.rows.push({ t: 'track', i });
+			// a loved artist's track where no banner says so (no grouping, a compilation)
+			this.rows.push({ t: 'track', i, fav: !(grouped && albumFav[ak]) && !!LovedLabels.artist(t[29], t[2] === t[3] ? t[21] : '') });
 			this.maxPlays = Math.max(this.maxPlays, parseInt(t[6], 10) || 0);
 		});
 		// row positions
 		let y = 0;
-		for (const r of this.rows) { r.y = y; r.h = this.rowHeight(r.t); y += r.h; }
+		for (const r of this.rows) { r.y = y; r.h = this.rowHeight(r.t, r.fav); y += r.h; }
 		this.totalH = y;
 	}
 
@@ -217,6 +222,8 @@ class PlaylistScreen {
 		for (const x of this.tracks) if (albumKey(x) === key) { n++; secs += parseFloat(x[12]) || 0; plays += parseInt(x[6], 10) || 0; lfm += parseInt(x[7], 10) || 0; }
 		Object.assign(d, { tracks: n, secs, plays, lfm, key, h });
 		d.loved = LovedLabels.match(d.label, d.series);
+		const st = this.tracks[i];
+		d.fav = LovedLabels.artist(st[28], st[21]); d.artistsRaw = st[28];
 		d.badge = audioQuality(d.q);
 		d.rawLabel = d.label; d.label = Names.showLabels(d.label.split(/\u0003|\r?\n/).join(', '), d.lid).split(', ').join('\n');
 		d.artist = Names.show('artist', d.artist, Names.ids(d.aid)[0] || ''); d.catno = splitLabels(d.catno).join('\n');
@@ -240,7 +247,7 @@ class PlaylistScreen {
 		if (img === undefined) {
 			this.groupCovers.set(key, null);
 			utils.GetAlbumArtAsyncV2(window.ID, this.items[row.i], 0, false).then(res => {
-				this.groupCovers.set(key, res && res.image ? makeThumb(res.image, gu(6)) : null);
+				this.groupCovers.set(key, res && res.image ? makeThumb(res.image, gu(row.fav ? 8 : 6)) : null);
 				this.app.repaintRect(this.listR);
 			}).catch(() => {});
 		}
@@ -302,6 +309,7 @@ class PlaylistScreen {
 	// label's own treatment: a solid band in its colour, white type, a row of dots.
 	paintGroup(gr, row, x, y, w, h, hot) {
 		const base = Theme.c;
+		if (row.fav) { this.paintBanner(gr, row, x, y, w, h, hot); return; }
 		if (!row.home || !base.band) { this.paintGroupInner(gr, row, x, y, w, h, hot); return; }
 		const white = rgb(255, 255, 255), band = hot ? mix(base.band, white, 0.08) : base.band;
 		gr.FillSolidRect(x, y + px(3), w, h - px(4), band);
@@ -309,6 +317,95 @@ class PlaylistScreen {
 		gr.DrawImage(dots, x, y + h - px(6), dots.Width, dots.Height, 0, 0, dots.Width, dots.Height);
 		Theme.c = Object.assign({}, base, { text: white, dim: mix(white, band, 0.22), faint: mix(white, band, 0.4), accent: white, line: band, hover: band, raised: mix(band, white, 0.15) });
 		try { this.paintGroupInner(gr, { ...row, banded: true }, x, y, w, h, false); } finally { Theme.c = base; }
+	}
+
+	// An artist you love: a banner nobody can scroll past. Solid accent colour, the
+	// name in large capitals, and the colours of the cover washing in from the right.
+	paintBanner(gr, row, x, y, w, h, hot) {
+		const base = Theme.c, f = Theme.f, t = this.tracks[row.i], ink = base.onAccent, tint = base.accent;
+		const covers = Settings.get('grouping.covers'), cover = this.groupCover(row);
+		const by = y + px(3), bh = h - px(6), back = this.bannerBack(row, cover, w, bh);
+		if (back.raw && gr === Paint.windowGr) gr.GdiDrawBitmap(back.raw, x, by, w, bh, 0, 0, w, bh);
+		else gr.DrawImage(back.img, x, by, w, bh, 0, 0, w, bh);
+		Theme.c = this.inkOn(ink, tint);
+		try {
+			const c = Theme.c, n = row.last - row.i + 1;
+			const right = this.paintMarks(gr, row, x, by, w - gu(1.5), bh, covers);
+			let tx = x + gu(1);
+			txt(gr, row.folded ? '\uE76C' : '\uE70D', f.icon, this.hotFold === row.i || hot ? c.text : c.dim, tx, by, gu(3), bh, DT.center | DT_LINE);
+			tx += gu(3);
+			if (covers) { const cs = gu(8); drawCover(gr, cover, tx, by + Math.floor((bh - cs) / 2), cs); tx += cs + gu(2); }
+			// the name as the tags write it, when the list only spells it differently
+			const same = s => LovedLabels.normArtist(s) === LovedLabels.normArtist(row.fav.name);
+			const name = Names.strip(same(t[22]) ? t[22] : row.fav.name).toUpperCase();
+			// what is left to say: the album (or other group title), then its details without the artist again
+			const title = same(t[14]) ? '' : t[14];
+			let rest = t[15] || (row.albums === 1 ? [t[22], t[4], t[8]].filter(Boolean).join('  \u00B7  ') : row.albums + ' albums');
+			for (const a of [t[3], t[22]]) if (a && rest.startsWith(a)) { rest = rest.slice(a.length).replace(/^[\s\u00B7\u2014]+/, ''); break; }
+			const detail = (row.folded ? `${n} ${n === 1 ? 'track' : 'tracks'}  \u00B7  ` : '') + rest;
+			const room = right - tx, hs = gu(3), nameRoom = Math.max(gu(8), (covers ? room : Math.floor(room * 0.6)) - hs - gu(1));
+			const font = this.bannerFont(gr, name, nameRoom), nw = Math.min(nameRoom, textW(gr, name, font));
+			const line = (yy, hh, lx) => {
+				const tw = title ? Math.min(textW(gr, title, f.bodyBold) + gu(1.5), Math.floor((right - lx) * 0.7)) : 0;
+				if (title) txt(gr, title, f.bodyBold, c.text, lx, yy, tw, hh);
+				txt(gr, detail, f.small, c.dim, lx + tw, yy + (title ? px(1) : 0), right - lx - tw, hh);
+			};
+			const ny = covers ? by + Math.floor(bh / 2) - gu(4) : by, nh = covers ? gu(4.5) : bh;
+			txt(gr, name, font, c.text, tx, ny, nw + px(2), nh);
+			txt(gr, '\uEB52', f.icon, c.text, tx + nw + gu(0.5), ny, hs, nh, DT.center | DT_LINE);
+			if (covers) line(ny + nh, gu(3), tx); else line(by, bh, tx + nw + hs + gu(1.5));
+		} finally { Theme.c = base; }
+	}
+
+	// the largest size of the title face the name fits in
+	bannerFont(gr, name, room) {
+		const base = Theme.f.title;
+		if (this.bannerOf !== base) { this.bannerOf = base; this.bannerFonts = new Map(); }
+		const at = s => { let v = this.bannerFonts.get(s); if (!v) this.bannerFonts.set(s, v = gdi.Font(base.Name, s, base.Style)); return v; };
+		let s = Math.round(base.Size * (Theme.f.title.Name === Theme.f.body.Name ? 1.45 : 1.2));
+		while (s > Theme.f.body.Size && textW(gr, name, at(s)) > room) s--;
+		return at(s);
+	}
+
+	// the banner's background, made once per cover and width, then copied
+	bannerBack(row, cover, w, h) {
+		const c = Theme.c, k = [albumKey(this.tracks[row.i]), w, h, c.accent, c.bg, cover ? 1 : 0].join('|');
+		const have = this.banners.get(k);
+		if (have) return have;
+		const img = gdi.CreateImage(w, h), g = img.GetGraphics();
+		g.FillSolidRect(0, 0, w, h, c.accent);
+		if (cover) {
+			// the cover shrunk to a few dots and stretched again: soft colours, no picture
+			const x0 = Math.floor(w * 0.3), rw = w - x0, small = cover.Resize(12, 12, 7);
+			const lightInk = luminance(c.onAccent) > 0.5, shade = lightInk ? rgb(0, 0, 0) : rgb(255, 255, 255);
+			g.SetInterpolationMode(7);
+			g.DrawImage(small, x0, -h, rw + gu(4), h * 3, 1, 1, 10, 10);
+			g.FillGradRect(x0 - 1, 0, rw + 2, h, 0, withAlpha(shade, 0), withAlpha(shade, 105), 1); // keeps the text readable
+			g.FillGradRect(x0 - 1, 0, rw + 2, h, 0, c.accent, withAlpha(c.accent, 50), 1);
+			g.FillSolidRect(x0 - 1, 0, 2, h, c.accent);
+		}
+		img.ReleaseGraphics(g);
+		if (cover) img.StackBlur(3); // evens out the fine steps of the two gradients
+		let out = img;
+		if (!c.square) { // rounded corners, on the list's own background
+			const r = px(10), mask = gdi.CreateImage(w, h), mg = mask.GetGraphics();
+			mg.FillSolidRect(0, 0, w, h, rgb(255, 255, 255));
+			mg.SetSmoothingMode(4);
+			mg.FillRoundRect(-1, -1, w + 1, h + 1, r, r, rgb(0, 0, 0));
+			mask.ReleaseGraphics(mg);
+			img.ApplyMask(mask);
+			out = gdi.CreateImage(w, h);
+			const og = out.GetGraphics();
+			og.FillSolidRect(0, 0, w, h, c.bg);
+			og.DrawImage(img, 0, 0, w, h, 0, 0, w, h);
+			out.ReleaseGraphics(og);
+		}
+		let raw = null;
+		try { raw = out.CreateRawBitmap(); } catch (e) { /* drawn the ordinary way */ }
+		const v = { img: out, raw };
+		if (this.banners.size >= 24) this.banners.delete(this.banners.keys().next().value);
+		this.banners.set(k, v);
+		return v;
 	}
 
 	// the band's row of dots, drawn once as a picture (one dot at a time was ~230
@@ -417,7 +514,30 @@ class PlaylistScreen {
 		return right;
 	}
 
+	// an album by an artist you love, in a group with others: a slim banner
+	paintAlbumBanner(gr, row, x, y, w, h, hot) {
+		const base = Theme.c, f = Theme.f, t = this.tracks[row.i], ink = base.onAccent, tint = hot ? mix(base.accent, ink, 0.1) : base.accent;
+		roundRect(gr, x, y + px(3), w, h - px(5), px(8), tint);
+		Theme.c = this.inkOn(ink, tint);
+		try {
+			const c = Theme.c, right = this.paintMarks(gr, row, x, y + px(3), w - gu(1.5), h - px(5), false), ty = y + px(3), th = h - px(5);
+			const name = Names.strip(t[22] || row.fav.name).toUpperCase(), nw = Math.min(textW(gr, name, f.bodyBold), Math.floor((right - x) * 0.4));
+			let tx = x + gu(2);
+			txt(gr, name, f.bodyBold, c.text, tx, ty, nw + px(2), th);
+			txt(gr, '\uEB52', f.icon, c.text, tx + nw + gu(0.5), ty, gu(2.5), th, DT.center | DT_LINE);
+			tx += nw + gu(4);
+			const a = t[4] || 'Unknown album', aw = Math.min(textW(gr, a, f.body) + gu(2), Math.floor((right - tx) * 0.7));
+			txt(gr, a, f.body, c.text, tx, ty, aw, th);
+			txt(gr, [t[8], t[16]].filter(Boolean).join('  \u00B7  '), f.small, c.dim, tx + aw, ty + px(1), right - tx - aw, th);
+		} finally { Theme.c = base; }
+	}
+	// the theme's colours for drawing on a solid tint
+	inkOn(ink, tint) {
+		return Object.assign({}, Theme.c, { text: ink, dim: mix(ink, tint, 0.12), faint: mix(ink, tint, 0.2), accent: ink, line: tint, hover: tint, bg: tint, raised: mix(tint, ink, 0.15) });
+	}
+
 	paintAlbum(gr, row, x, y, w, h, hot) {
+		if (row.fav) { this.paintAlbumBanner(gr, row, x, y, w, h, hot); return; }
 		const c = Theme.c, f = Theme.f, t = this.tracks[row.i];
 		if (hot) roundRect(gr, x, y, w, h, px(6), c.hover);
 		const a = t[4] || 'Unknown album', b = [t[22], t[8], t[16]].filter(Boolean).join('  ·  ');
@@ -439,7 +559,8 @@ class PlaylistScreen {
 		let cx = x + gu(1);
 		txt(gr, isPlaying ? (fb.IsPaused ? ICON.pause : ICON.play) : t[0], isPlaying ? f.icon : f.small, isPlaying ? c.accent : c.faint, cx, y, cols.posW - gu(1), h, DT.right | DT_LINE);
 		cx += cols.posW + gu(1);
-		txt(gr, t[1], isPlaying ? f.bodyBold : f.body, c.text, cx, y, cols.titleW - gu(2), h);
+		txt(gr, t[1], isPlaying ? f.bodyBold : f.body, c.text, cx, y, cols.titleW - gu(row.fav ? 4 : 2), h);
+		if (row.fav) TXT(gr, '\uEB52', f.icon, c.accent, cx + cols.titleW - gu(3.5), y, gu(2.5), h, DT.center | DT_LINE);
 		cx += cols.titleW;
 		if (cols.artistW) txt(gr, t[2] !== t[3] || !this.group.key ? t[2] : '', f.body, c.dim, cx, y, cols.artistW - gu(2), h);
 		txt(gr, t[5], f.small, c.dim, x + w - cols.lenW - gu(1), y, cols.lenW, h, DT.right | DT_LINE); // before the bar: its box touches the end of it
@@ -475,6 +596,11 @@ class PlaylistScreen {
 		y += gu(3) + px(6);
 		txt(gr, d.artist, f.body, c.dim, x, y, w, gu(3));
 		y += gu(3);
+		if (d.fav) {
+			const n = LovedLabels.count(d.fav);
+			txt(gr, '\u2665  An artist you love' + (n ? `  \u00B7  ${n.toLocaleString()} ${n === 1 ? 'album' : 'albums'} in your library` : ''), f.small, c.accent, x, y, w, gu(2.5));
+			y += gu(3);
+		}
 		const sum = [d.date, d.tracks + (d.tracks === 1 ? ' track' : ' tracks'), Math.round(d.secs / 60) + ' min'].filter(Boolean).join('  ·  ');
 		txt(gr, sum, f.small, c.faint, x, y, w, gu(3));
 		if (d.badge) drawQualityBadge(gr, d.badge, x + textW(gr, sum, f.small) + gu(1.5), y + Math.floor((gu(3) - BADGE_H()) / 2), BADGE_H());
@@ -745,8 +871,8 @@ class PlaylistScreen {
 		else if (row.t === 'group' || row.t === 'album') { const idx = this.rangeUnder(ri); if (idx.length) plman.ExecutePlaylistDefaultAction(this.pl, idx[0]); }
 	}
 
-	// right-click on the sidebar or a header: love (or stop loving) its labels
-	labelMenu(x, y, labels, series, ri = -1) {
+	// right-click on the sidebar or a header: love (or stop loving) its artist and labels
+	labelMenu(x, y, labels, series, ri, artists, aid) {
 		const m = new SkinMenu(), acts = [], act = run => { acts.push(run); return acts.length; };
 		// on a header: fold this group, or all of them
 		let gri = ri;
@@ -772,10 +898,11 @@ class PlaylistScreen {
 			m.AppendMenuItem(0, act(() => Discogger.tag(this.handlesUnder(ri))), row.off ? (n > 1 ? `Find these ${n} albums on Discogs and tag them…` : 'Find it on Discogs and tag it…') : (n > 1 ? `Tag these ${n} albums with Discogs…` : 'Tag with Discogs…'));
 			m.AppendMenuSeparator();
 		}
+		LovedLabels.artistItems(m, act, artists, aid);
 		const ls = splitLabels(labels), ss = String(series || '').split(/\u0003|\r?\n/).map(s => s.trim()).filter(Boolean);
 		for (const l of ls) {
 			const on = LovedLabels.isLoved(l, 'label');
-			m.AppendMenuItem(on ? 0x8 : 0, act(() => (on ? LovedLabels.remove(LovedLabels.list().find(e => e.kind !== 'series' && LovedLabels.norm(e.name) === LovedLabels.norm(l))) : LovedLabels.add('label', l))), `A label I love: ${l}`);
+			m.AppendMenuItem(on ? 0x8 : 0, act(() => (on ? LovedLabels.remove(LovedLabels.list().find(e => (e.kind || 'label') === 'label' && LovedLabels.norm(e.name) === LovedLabels.norm(l))) : LovedLabels.add('label', l))), `A label I love: ${l}`);
 		}
 		for (const s of ss) {
 			const name = s.replace(/[,;]?\s*#?\d+\s*$/, ''), on = LovedLabels.isLoved(name, 'series');
@@ -783,20 +910,20 @@ class PlaylistScreen {
 		}
 		if (!ls.length && !ss.length) m.AppendMenuItem(1, 0, 'No label in the tags');
 		m.AppendMenuSeparator();
-		m.AppendMenuItem(0, act(() => this.app.labels()), 'Labels you love…');
+		m.AppendMenuItem(0, act(() => this.app.labels()), YOU_LOVE + '…');
 		m.Track(x, y, id => { if (id > 0 && acts[id - 1]) acts[id - 1](); });
 		return true;
 	}
 
-	labelsChanged() { this.dirty = true; this.sideKey = ''; this.app.repaintRect(this.rect); }
+	labelsChanged() { this.dirty = true; this.groupCovers.clear(); this.sideKey = ''; this.app.repaintRect(this.rect); }
 
 	rup(x, y) {
 		if (this.sideR && inRect(x, y, this.sideR) && this.side) {
 			const d = this.side, raw = fb.TitleFormat('$meta_sep(discogs_label,$char(3))').EvalWithMetadb(d.h);
-			return this.labelMenu(x, y, raw === '?' ? d.rawLabel : raw, d.series);
+			return this.labelMenu(x, y, raw === '?' ? d.rawLabel : raw, d.series, -1, d.artistsRaw, d.aid);
 		}
 		const ri = this.rowAt(x, y);
-		if (ri >= 0 && (this.rows[ri].t === 'group' || this.rows[ri].t === 'album')) { const t = this.tracks[this.rows[ri].i]; return this.labelMenu(x, y, t[17], t[18], ri); }
+		if (ri >= 0 && (this.rows[ri].t === 'group' || this.rows[ri].t === 'album')) { const t = this.tracks[this.rows[ri].i]; return this.labelMenu(x, y, t[17], t[18], ri, t[28], t[21]); }
 		if (ri < 0 || this.rows[ri].t !== 'track') return false;
 		if (!plman.IsPlaylistItemSelected(this.pl, this.rows[ri].i)) this.selectOnly(this.rows[ri].i);
 		const i = this.rows[ri].i, h = this.items[i], d = (h && fb.TitleFormat('%album artist%\u0001%discogs_release_id%\u0001%discogs_master_id%').EvalWithMetadb(h).split('\u0001')) || [];

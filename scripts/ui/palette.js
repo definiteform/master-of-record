@@ -28,7 +28,7 @@ class Palette {
 		add('command', 'foobar2000 preferences', '', () => fb.ShowPreferences(), 'options settings');
 		add('command', 'Settings', 'Every skin setting', () => this.app.show('settings'), 'options preferences setup configure');
 		add('command', 'Themes, day and night, text size', 'Gallery', () => this.app.themes(), 'theme colour color look dark light night');
-		add('command', 'Labels you love', 'Logos', () => this.app.labels(), 'label labels logo logos favourite favorite series love');
+		add('command', YOU_LOVE, 'Your list', () => this.app.labels(), 'artist artists band group heart label labels logo logos favourite favorite series love');
 		TEXT_SIZE_NAMES.forEach((n, i) => add('setting', 'Text size: ' + n, 'Themes', () => { Settings.set('textSize', i); Theme.fonts(); this.app.layout(); this.app.repaint(); }, 'font bigger smaller'));
 		Theme.all().forEach(t => add('setting', 'Theme: ' + t.name, t.dark ? 'Dark' : 'Light', () => { Settings.set('theme', t.id); Theme.build(); this.app.repaint(); }, 'colour color look'));
 		GROUPINGS.forEach(g => add('setting', 'Group playlist by: ' + g.name, 'Playlist grouping', () => {

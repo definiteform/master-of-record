@@ -263,7 +263,13 @@ class BiographyScreen {
 		let y = r.y + gu(3) - this.scroll;
 
 		// name block
-		txt(gr, Names.strip(d.name), gdi.Font(f.title.Name, px(30), 1), c.text, b.x, y, b.w, gu(5));
+		const nf = gdi.Font(f.title.Name, px(30), 1), nm = Names.strip(d.name), nw = Math.min(b.w - gu(6), textW(gr, nm, nf));
+		txt(gr, nm, nf, c.text, b.x, y, nw + px(4), gu(5));
+		// the heart: click to love this artist (Labels and artists you love), or to stop
+		const loved = !!LovedLabels.artist(d.name, d.aid), hr = { x: b.x + nw + gu(1.5), y: y + gu(0.5), w: gu(4), h: gu(4) };
+		if (this.hot === 'heart') roundRect(gr, hr.x, hr.y, hr.w, hr.h, px(8), c.hover);
+		txt(gr, loved ? '\uEB52' : '\uEB51', f.icon, loved ? c.accent : this.hot === 'heart' ? c.text : c.dim, hr.x, hr.y, hr.w, hr.h, DT.center | DT_LINE);
+		this.hit('heart', hr, { run: () => LovedLabels.toggleArtist(d.name, d.aid), tip: loved ? 'An artist you love. Click to take them off your list' : 'Love this artist: their releases get a banner in the Playlist' });
 		y += gu(5);
 		if (d.realname && d.realname.toLowerCase() !== d.name.toLowerCase()) { txt(gr, 'Real name: ' + d.realname, f.body, c.dim, b.x, y, b.w, gu(3)); y += gu(3); }
 		const summary = [

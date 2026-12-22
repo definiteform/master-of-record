@@ -228,7 +228,9 @@ class DetailsScreen {
 		// title block
 		txtOn(gr, c.bg, d.title || '(no title)', this.font(px(28), 1), c.text, b.x, y, b.w, gu(5));
 		y += gu(5);
-		txtOn(gr, c.bg, [d.artistShow, d.album, d.date].filter(Boolean).join('  ·  '), f.body, c.dim, b.x, y, b.w, gu(3));
+		const fav = LovedLabels.artist(d.artist, d.artist === d.albumArtist ? d.aid : ''), fx = fav ? gu(3) : 0; // an artist you love
+		if (fav) txt(gr, '\uEB52', f.icon, c.accent, b.x, y, gu(2.5), gu(3));
+		txtOn(gr, c.bg, [d.artistShow, d.album, d.date].filter(Boolean).join('  ·  '), f.body, c.dim, b.x + fx, y, b.w - fx, gu(3));
 		y += gu(3) + px(4);
 		y += gu(1);
 		y = this.paintSheet(gr, b.x, y, b.w);

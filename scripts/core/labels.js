@@ -6,6 +6,8 @@
 // release line, not a label: it is matched by its series tag only, and can name
 // the label or company it belongs to, whose logo it then uses. Releases on one of those labels, or in one of those series,
 // get the label's logo and a marked header in the Playlist.
+// An artist (kind 'artist') has no logo: their releases get a banner of their own in
+// the Playlist, and a heart elsewhere.
 // Logos: your own logo (a file or link you add in the Labels you love panel,
 // kept in "logos\your logos") wins. Otherwise the skin asks Wikipedia once for
 // the label's logo, and downloads it only when it is free to use (CC0 or public
@@ -21,18 +23,21 @@ const LOGO_UA = 'MasterOfRecord/' + MOR.version + ' (foobar2000 skin; looks up r
 const LOGO_RETRY_DAYS = 30;
 const LABEL_NOISE = /\b(records?|recordings?|label|ltd|inc|gmbh|co)\b/g;
 
+const YOU_LOVE = 'Labels and artists you love';
+
 const LovedLabels = {
 	shapes: new Map(),  // slug -> see-through logo shape, or null while missing
 	tints: new Map(),   // slug|colour|w|h -> logo drawn in a colour
 	colourShapes: new WeakSet(), // shapes that keep their own colours
 	memo: new Map(),    // label text -> matching entry or null
+	artistMemo: new Map(), // the same for artists
 	queue: [], busy: false, counts: null, onChange: null,
 	failed: new Map(), pauseUntil: 0, // failed lookups wait; a 429 from Wikipedia pauses every lookup
 
 	list() { return Settings.get('labels.loved') || []; },
 	save(list) {
 		Settings.set('labels.loved', list);
-		this.memo.clear(); this.counts = null;
+		this.memo.clear(); this.artistMemo.clear(); this.counts = null;
 		if (this.onChange) this.onChange();
 	},
 	// "Warp Records" and "Warp" are the same label; Discogs adds " (2)" to tell same-named labels apart
@@ -54,7 +59,44 @@ const LovedLabels = {
 		return n.toLowerCase().startsWith(p.toLowerCase() + ' ') ? n.slice(p.length + 1) : n;
 	},
 	slug(name) { return this.norm(name).replace(/ /g, '-') || 'label'; },
-	isLoved(name, kind = 'label') { const n = this.norm(name); return this.list().some(e => (e.kind || 'label') === kind && this.norm(e.name) === n); },
+	// artists keep every word and every alphabet; accents, case and a leading "The" don't matter
+	normArtist(s) {
+		const raw = String(s || '').toLowerCase().replace(/\s*\(\d+\)\s*$/, '').trim();
+		const n = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(.+), the$/, '$1').replace(/&/g, ' and ')
+			.replace(/['\u2019]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^the (?=.)/, '');
+		return n || raw; // a name of signs only ("!!!") stays as it is
+	},
+	// the loved artist among these names (several joined by \u0003), or null. `ids` are the
+	// release's Discogs artist IDs: they tell two artists of the same name apart
+	artist(names, ids = '') {
+		if (!names || names === '?') return null;
+		const key = names + '\u0001' + ids;
+		if (this.artistMemo.has(key)) return this.artistMemo.get(key);
+		const list = this.list().filter(e => e.kind === 'artist');
+		let hit = null;
+		if (list.length) {
+			const ns = new Set(String(names).split('\u0003').map(v => this.normArtist(v))), is = Names.ids(ids);
+			hit = list.find(e => ns.has(this.normArtist(e.name)) && (!e.id || !is.length || is.includes(e.id))) || null;
+		}
+		if (this.artistMemo.size > 5000) this.artistMemo.clear();
+		this.artistMemo.set(key, hit);
+		return hit;
+	},
+	// love an artist, or stop
+	toggleArtist(name, ids = '') {
+		const e = this.artist(name, ids), is = Names.ids(ids);
+		if (e) this.remove(e); else this.add('artist', name, is.length === 1 ? is[0] : '');
+	},
+	// menu lines for the artists of a release
+	artistItems(m, act, names, ids) {
+		const ns = String(names || '').split('\u0003').map(s => s.trim()).filter(s => s && s !== '?' && !/^various( artists)?$/i.test(s));
+		for (const n of ns) {
+			const id = ns.length === 1 ? ids : '';
+			m.AppendMenuItem(this.artist(n, id) ? 0x8 : 0, act(() => this.toggleArtist(n, id)), `An artist I love: ${Names.strip(n)}`);
+		}
+		return ns.length;
+	},
+	isLoved(name, kind = 'label') { if (kind === 'artist') return !!this.artist(name); const n = this.norm(name); return this.list().some(e => (e.kind || 'label') === kind && this.norm(e.name) === n); },
 
 	// labels and series as the tags hold them (several joined by \u0003 or ", ")
 	match(labels, series) {
@@ -67,7 +109,7 @@ const LovedLabels = {
 			const ss = String(series || '').split(/\u0003|\r?\n/).map(v => this.norm(v.replace(/[,;]?\s*#?\d+\s*$/, ''))).filter(Boolean);
 			// a series is the more particular match, so it is looked at first
 			hit = list.find(e => e.kind === 'series' && ss.some(s => s === this.norm(e.name) || s.startsWith(this.norm(e.name) + ' ')))
-				|| list.find(e => e.kind !== 'series' && ls.has(this.norm(e.name))) || null;
+				|| list.find(e => (e.kind || 'label') === 'label' && ls.has(this.norm(e.name))) || null;
 		}
 		if (this.memo.size > 2000) this.memo.clear();
 		this.memo.set(key, hit);
@@ -78,27 +120,30 @@ const LovedLabels = {
 	count(entry) {
 		if (!this.counts) {
 			const t0 = Date.now(), items = fb.GetLibraryItems();
-			const vals = fb.TitleFormat('$meta_sep(discogs_label,$char(3))$char(1)$meta_sep(discogs_series,$char(3))$char(1)%album artist%|%album%|%discogs_release_id%').EvalWithMetadbs(items);
+			const vals = fb.TitleFormat('$meta_sep(discogs_label,$char(3))$char(1)$meta_sep(discogs_series,$char(3))$char(1)%album artist%|%album%|%discogs_release_id%$char(1)$meta_sep(album artist,$char(3))$char(1)%discogs_artist_id%$char(1)%album artist%').EvalWithMetadbs(items);
 			const sets = new Map();
 			for (const v of vals) {
-				const p = v.split('\u0001'), e = this.match(p[0], p[1]);
-				if (!e) continue;
-				const s = this.slug(e.name);
-				if (!sets.has(s)) sets.set(s, new Set());
-				sets.get(s).add(p[2]);
+				const p = v.split('\u0001');
+				for (const e of [this.match(p[0], p[1]), this.artist(p[3] && p[3] !== '?' ? p[3] : p[5], p[4] === '?' ? '' : p[4])]) {
+					if (!e) continue;
+					const s = this.countKey(e);
+					if (!sets.has(s)) sets.set(s, new Set());
+					sets.get(s).add(p[2]);
+				}
 			}
 			this.counts = new Map([...sets].map(([k, v]) => [k, v.size]));
 			log(`labels you love: counted ${items.Count} tracks in ${Date.now() - t0} ms`);
 		}
-		return this.counts.get(this.slug(entry.name)) || 0;
+		return this.counts.get(this.countKey(entry)) || 0;
 	},
+	countKey(e) { return e.kind === 'artist' ? 'artist|' + this.normArtist(e.name) + '|' + (e.id || '') : this.slug(e.name); },
 	libraryChanged() { this.counts = null; },
 
 	// ------------------------------------------------------------ logos
 	// the see-through logo shape, or null (then draw the name); starts a lookup when needed
 	logo(entry) {
 		entry = this.logoOf(entry);
-		if (entry.noLogo) return null;
+		if (entry.noLogo || entry.kind === 'artist') return null;
 		const s = this.slug(entry.name);
 		if (this.shapes.has(s)) return this.shapes.get(s);
 		this.shapes.set(s, null);
@@ -123,6 +168,7 @@ const LovedLabels = {
 
 	// one line for the panel: where the logo comes from, or what is needed
 	status(entry) {
+		if (entry.kind === 'artist') return { kind: 'name', text: '' };
 		entry = this.logoOf(entry);
 		if (entry.noLogo) return { kind: 'name', text: 'Shows the name instead of a logo' };
 		if (this.ownFile(entry.name)) return { kind: 'own', text: 'Your logo' };
@@ -238,7 +284,7 @@ const LovedLabels = {
 		const st = this.state(entry) || {};
 		if (c.free) this.removeOwn(entry, true);
 		return this.useCandidate(entry, c, st.page, st.candidates || [c])
-			.catch(e => fb.ShowPopupMessage(`The logo could not be downloaded:\n${e && e.message}`, 'Labels you love'))
+			.catch(e => fb.ShowPopupMessage(`The logo could not be downloaded:\n${e && e.message}`, YOU_LOVE))
 			.finally(() => this.changed());
 	},
 
@@ -429,14 +475,15 @@ const LovedLabels = {
 	},
 
 	// ------------------------------------------------------------ your list
-	add(kind, name) {
+	add(kind, name, id) {
 		let v = name;
 		if (!v) {
-			try { v = utils.InputBox(window.ID, kind === 'series' ? 'Name of the series, as Discogs writes it (for example Rhino High Fidelity):' : 'Name of the label, as Discogs writes it (for example Warp Records):', 'Labels you love', '', true); } catch (e) { return; }
+			try { v = utils.InputBox(window.ID, kind === 'artist' ? 'Name of the artist or group (for example The Clash):' : kind === 'series' ? 'Name of the series, as Discogs writes it (for example Rhino High Fidelity):' : 'Name of the label, as Discogs writes it (for example Warp Records):', YOU_LOVE, '', true); } catch (e) { return; }
 		}
 		v = String(v || '').trim();
 		if (!v || this.isLoved(v, kind)) return;
 		const e = { name: v, kind };
+		if (kind === 'artist' && id) e.id = id;
 		if (kind === 'series') {
 			const owner = this.askOwner(v, v.split(' ')[0]);
 			if (owner === null) return;
@@ -446,7 +493,7 @@ const LovedLabels = {
 	},
 	// the label or company a series belongs to ('' for none, null when cancelled)
 	askOwner(name, def) {
-		try { return String(utils.InputBox(window.ID, `Which label or company is ${name} a series of? Its logo is shown for the series. Leave empty for none.`, 'Labels you love', def || '', true) || '').trim(); } catch (e) { return null; }
+		try { return String(utils.InputBox(window.ID, `Which label or company is ${name} a series of? Its logo is shown for the series. Leave empty for none.`, YOU_LOVE, def || '', true) || '').trim(); } catch (e) { return null; }
 	},
 	// your own logo, from a picture on this computer or a link; kept in "logos\your logos"
 	// link = false: pick a picture with the Windows file picker; true: paste a link
@@ -456,7 +503,7 @@ const LovedLabels = {
 		let v = '';
 		if (link) {
 			try { const clip = String(utils.GetClipboardText() || '').trim(); if (/^https?:\/\/\S+$/i.test(clip)) v = clip; } catch (e) { /* no text */ }
-			try { v = utils.InputBox(window.ID, `Logo for ${entry.name}: paste a link to a picture (PNG, SVG, GIF, JPG). A logo on a see-through or plain background works best; a plain background is taken out.`, 'Labels you love', v, true); } catch (e) { return; }
+			try { v = utils.InputBox(window.ID, `Logo for ${entry.name}: paste a link to a picture (PNG, SVG, GIF, JPG). A logo on a see-through or plain background works best; a plain background is taken out.`, YOU_LOVE, v, true); } catch (e) { return; }
 		} else {
 			try {
 				v = utils.FilePicker(`Logo for ${entry.name}`, '', 'Pictures (*.png;*.svg;*.jpg;*.jpeg;*.gif;*.webp;*.bmp;*.tif;*.tiff)|*.png;*.svg;*.jpg;*.jpeg;*.gif;*.webp;*.bmp;*.tif;*.tiff|All files (*.*)|*.*', 0, window.ID);
@@ -474,10 +521,10 @@ const LovedLabels = {
 		if (/^https?:\/\//i.test(v)) {
 			http.DownloadAsync(v, dest, { Headers: { 'User-Agent': LOGO_UA }, Timeout: 30000, FollowRedirects: true }).Result
 				.then(() => { log(`label logo: your logo for ${entry.name} downloaded`); done(); })
-				.catch(e => fb.ShowPopupMessage(`The logo could not be downloaded:\n${e && e.message}`, 'Labels you love'));
+				.catch(e => fb.ShowPopupMessage(`The logo could not be downloaded:\n${e && e.message}`, YOU_LOVE));
 		} else if (utils.IsFile(v)) {
-			try { utils.CopyFile(v, dest, true); done(); } catch (e) { fb.ShowPopupMessage(`The logo could not be copied:\n${e.message}`, 'Labels you love'); }
-		} else fb.ShowPopupMessage(`No picture found at:\n${v}`, 'Labels you love');
+			try { utils.CopyFile(v, dest, true); done(); } catch (e) { fb.ShowPopupMessage(`The logo could not be copied:\n${e.message}`, YOU_LOVE); }
+		} else fb.ShowPopupMessage(`No picture found at:\n${v}`, YOU_LOVE);
 	},
 	removeOwn(entry, quiet) {
 		entry = this.logoOf(entry);
@@ -486,7 +533,7 @@ const LovedLabels = {
 		if (!quiet) { this.shapes.delete(this.slug(entry.name)); this.clearTints(this.slug(entry.name)); this.changed(); }
 	},
 
-	remove(entry) { this.save(this.list().filter(e => !(e.name === entry.name && (e.kind || 'label') === (entry.kind || 'label')))); },
+	remove(entry) { this.save(this.list().filter(e => !(e.name === entry.name && (e.kind || 'label') === (entry.kind || 'label') && (e.id || '') === (entry.id || '')))); },
 	update(entry, patch) {
 		this.save(this.list().map(e => (e.name === entry.name && e.kind === entry.kind ? Object.assign({}, e, patch) : e)));
 		this.refresh(Object.assign({}, entry, patch));
@@ -495,6 +542,13 @@ const LovedLabels = {
 	// the per-label menu, shared by the panel
 	entryMenu(e, x, y) {
 		const m = new SkinMenu(), acts = [], act = run => { acts.push(run); return acts.length; };
+		if (e.kind === 'artist') { // no logo: just the artist
+			m.AppendMenuItem(0, act(() => { App.labelsPanel.hide(); showBiography(e.name); }), `About ${Names.strip(e.name)}`);
+			m.AppendMenuSeparator();
+			m.AppendMenuItem(0, act(() => this.remove(e)), 'Remove from the list');
+			m.Track(x, y, id => { if (id > 0 && acts[id - 1]) acts[id - 1](); });
+			return;
+		}
 		m.AppendMenuItem(0, act(() => this.addOwn(e)), 'Your own logo, from this computer…');
 		m.AppendMenuItem(0, act(() => this.addOwn(e, true)), 'Your own logo, from a link…');
 		if (this.ownFile(e.name)) m.AppendMenuItem(0, act(() => this.removeOwn(e)), 'Remove your logo');
@@ -503,7 +557,7 @@ const LovedLabels = {
 		m.AppendMenuItem(0, act(() => this.refresh(e)), 'Look on Wikipedia again');
 		m.AppendMenuItem(0, act(() => {
 			let v;
-			try { v = utils.InputBox(window.ID, `Look for the logo of ${e.name} on this Wikipedia page (leave empty to let the skin search):`, 'Labels you love', e.page || '', true); } catch (er) { return; }
+			try { v = utils.InputBox(window.ID, `Look for the logo of ${e.name} on this Wikipedia page (leave empty to let the skin search):`, YOU_LOVE, e.page || '', true); } catch (er) { return; }
 			this.update(e, { page: String(v || '').trim() || undefined });
 		}), 'Wikipedia page to look on…');
 		if (e.kind === 'series') m.AppendMenuItem(0, act(() => { const o = this.askOwner(e.name, e.parent || e.name.split(' ')[0]); if (o !== null) this.update(e, { parent: o || undefined }); }), e.parent ? `Series of ${e.parent} (change)…` : 'Series of which label…');

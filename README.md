@@ -22,7 +22,7 @@ pretty good too.
 - [Themes](#themes)
 - [Discogs: tags, collection and wantlist](#discogs-tags-collection-and-wantlist)
 - [Plays and listening history](#plays-and-listening-history)
-- [Labels you love](#labels-you-love)
+- [Labels and artists you love](#labels-and-artists-you-love)
 - [Moved your music? Move library](#moved-your-music-move-library)
 - [Settings](#settings)
 - [Speed](#speed)
@@ -150,7 +150,7 @@ remember its own grouping.
 Vinyl sides and discs become section breaks (Side A, Side B…), and tracks show their vinyl
 position (A1, A2, B1…) whichever tag it's stored in. Each group header shows the cover, a
 picture of the medium, the hi-res or lossless mark and, if it's a label you love, the
-label's logo. Click the arrow to fold a group away, or right-click a header to fold them
+label's logo. An artist you love gets a whole banner. Click the arrow to fold a group away, or right-click a header to fold them
 all, play the album or remove it from the playlist.
 
 If you've got two copies of the same release in different folders (say, a needle drop and
@@ -335,9 +335,16 @@ opens, and you check the tags before anything is saved.
 - **History** needs Enhanced Playback Statistics and powers On this day, plays by year and
   month, recently played, and the timeline in Details.
 
-## Labels you love
+## Labels and artists you love
 
-Keep a list of the labels and series you care about, and their releases get a tinted
+Got a favourite band of all time? Love an artist and their releases get a **banner of their
+own** in the Playlist: a solid band in your theme's colour with the name in large capitals,
+and the colours of the cover washing in from the right. In mixed lists, their tracks carry a
+heart. Click the heart beside the name in Biography, right-click a release in the Playlist or
+Library, or add them by name. When two artists share a name, their Discogs IDs keep them
+apart.
+
+Do the same with the labels and series you care about, and their releases get a tinted
 header and the label's logo in the Playlist, plus a logo plate in the sidebar. Logos are
 drawn as see-through shapes in your theme's colours.
 
@@ -371,12 +378,12 @@ take effect immediately.
 | **Look** | theme, day and night, accent colour, font, reduce motion, animated covers, text size |
 | **Playlist** | grouping, per-playlist grouping, start groups collapsed, covers in group headers, vinyl sides and discs, sort by release date, custom grouping |
 | **Library** | covers or list, cover size, Move library |
-| **Labels you love** | your labels and series, where logos come from, hi-res and lossless marks |
+| **Labels and artists** | your artists, labels and series, where logos come from, hi-res and lossless marks |
 | **Discogs and Last.fm** | Discogs username and token, foo_discogger and its tag setup, collection and wantlist (update now, once a day, which folders count as owned), the Discogs fields in your files, Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics, foo_scrobble |
 | **Lyrics** | find lyrics online, forget the ones it found, lyrics text size |
 | **Window and start-up** | windowless mode, which screen to open on, foobar2000 preferences |
 | **Play counts** | where play counts, last played and Last.fm counts are read from |
-| **About** | version, the skin's data folder, **back up and restore your settings** (themes, Home, loved labels and their logos, grouping and accounts, all in one file), rebuild cover pictures, the log, refresh Home |
+| **About** | version, the skin's data folder, **back up and restore your settings** (themes, Home, loved artists and labels with their logos, grouping and accounts, all in one file), rebuild cover pictures, the log, refresh Home |
 
 [![Settings, Playlist](docs/screenshots/settings-playlist.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/settings-playlist.png)
 

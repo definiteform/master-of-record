@@ -1,5 +1,6 @@
 ﻿'use strict';
-// Labels you love: the panel. Every label and series on your list with its
+// Labels and artists you love: the panel. Every artist, label and series on your
+// list; labels and series with their
 // logo as the skin will draw it, where the logo comes from, and what to do
 // when it is missing. Logos free to use (CC0 or public domain) come from
 // Wikipedia by themselves; any other logo is added here by you, from a
@@ -118,8 +119,8 @@ class LabelsPanel {
 		roundRect(gr, P.x - 1, P.y - 1, P.w + 2, P.h + 2, px(14), c.line);
 		roundRect(gr, P.x, P.y, P.w, P.h, px(13), c.bg);
 		gr.SetTextRenderingHint(5);
-		txt(gr, 'Labels you love', f.title, c.text, P.x + gu(3), P.y + gu(2), gu(40), gu(4));
-		const intro = 'Releases on these labels and series get the logo and a marked header in the Playlist. '
+		txt(gr, YOU_LOVE, f.title, c.text, P.x + gu(3), P.y + gu(2), P.w - gu(12), gu(4));
+		const intro = 'These artists get a banner of their own in the Playlist. Releases on these labels and series get the logo and a marked header. '
 			+ 'Logos that are free to use (CC0 or public domain) come from Wikipedia by themselves. Any other logo needs you: add a picture from this computer or a link to one.';
 		const iw = P.w - gu(12), ih = Math.ceil(gr.MeasureString(intro, f.small, 0, 0, iw, 1000, 0).Height);
 		gr.GdiDrawText(intro, f.small, c.dim, P.x + gu(3), P.y + gu(6), iw, ih + px(4), 0x10 | DT.noprefix);
@@ -145,6 +146,7 @@ class LabelsPanel {
 
 		// footer
 		let bx = P.x + gu(3);
+		bx += this.button(gr, 'addArtist', '+  Add an artist', bx, fy, { run: () => LovedLabels.add('artist'), tip: 'An artist or group: their releases get a banner in the Playlist' }) + gu(1);
 		bx += this.button(gr, 'addLabel', '+  Add a label', bx, fy, { run: () => LovedLabels.add('label'), tip: 'A record label, as Discogs writes it' }) + gu(1);
 		bx += this.button(gr, 'addSeries', '+  Add a series', bx, fy, { run: () => LovedLabels.add('series'), tip: 'A series such as Rhino High Fidelity (the DISCOGS_SERIES tag)' }) + gu(1);
 		this.button(gr, 'folder', 'Your logo files', P.x + P.w - gu(3), fy, { right: true, tip: 'Open the folder that keeps the logos you added', run: () => {
@@ -160,7 +162,7 @@ class LabelsPanel {
 		this.contentH = list.length * (rh + gap);
 		this.scroll = Math.max(0, Math.min(this.scroll, Math.max(0, this.contentH - R.h)));
 		if (!list.length) {
-			txt(gr, 'No labels yet. Add one below, or right-click a release in the Playlist.', f.body, c.dim, R.x, R.y + gu(4), R.w, gu(4), DT.center | DT_LINE);
+			txt(gr, 'Nothing here yet. Add an artist or a label below, or right-click a release in the Playlist.', f.body, c.dim, R.x, R.y + gu(4), R.w, gu(4), DT.center | DT_LINE);
 			return;
 		}
 		gr.PushClip(R.x, R.y, R.w, R.h);
@@ -174,20 +176,23 @@ class LabelsPanel {
 			// the logo as the Playlist draws it
 			const lw = gu(26), plate = { x: R.x + gu(1), y: y + gu(1), w: lw, h: rh - gu(2) };
 			roundRect(gr, plate.x, plate.y, plate.w, plate.h, px(8), c.bg);
-			LovedLabels.draw(gr, e, plate.x + gu(1.5), plate.y + gu(1.5), plate.w - gu(3), plate.h - gu(3), c.text, 'center');
+			const artist = e.kind === 'artist';
+			if (artist) txt(gr, '\uEB52', f.iconBig, c.accent, plate.x, plate.y, plate.w, plate.h, DT.center | DT_LINE);
+			else LovedLabels.draw(gr, e, plate.x + gu(1.5), plate.y + gu(1.5), plate.w - gu(3), plate.h - gu(3), c.text, 'center');
 			// name, kind, where the logo comes from
 			const tx = plate.x + lw + gu(2), more = { x: R.x + R.w - gu(5), y: y + Math.floor((rh - gu(3.5)) / 2), w: gu(4), h: gu(3.5) };
 			const needs = st.kind === 'needs' || st.kind === 'choose';
 			const addLabel = st.kind === 'choose' ? 'Choose logo…' : st.kind === 'own' ? 'Change logo…' : 'Add logo…';
-			const aw = textW(gr, addLabel, f.small) + gu(3), tw = more.x - aw - gu(2) - tx;
-			txt(gr, e.name, f.bodyBold, c.text, tx, y + gu(1.5), tw, gu(3));
+			const aw = artist ? 0 : textW(gr, addLabel, f.small) + gu(3), tw = more.x - aw - gu(2) - tx;
+			const dy = artist ? gu(1.25) : 0; // two lines instead of three
+			txt(gr, artist ? Names.strip(e.name) : e.name, f.bodyBold, c.text, tx, y + gu(1.5) + dy, tw, gu(3));
 			const n = LovedLabels.count(e);
-			txt(gr, (e.kind === 'series' ? 'Series' + (e.parent ? ` of ${e.parent}` : '') : 'Label') + (n ? `  ·  ${n} ${n === 1 ? 'album' : 'albums'} in your library` : '  ·  none in your library yet'), f.small, c.faint, tx, y + gu(4.5), tw, gu(2.5));
-			gr.GdiDrawText(st.text, f.small, needs ? c.accent : c.dim, tx, y + gu(7), tw, gu(3), 0x8000 | DT.noprefix);
-			this.button(gr, id + 'add', addLabel, more.x - gu(1), more.y, { right: true, primary: needs, run: () => (st.kind === 'choose' ? this.pick(e) : LovedLabels.addOwn(e)), tip: st.kind === 'choose' ? 'See the logos side by side and pick one' : 'Pick a picture on this computer (a link: the ⋯ menu)' });
+			txt(gr, (artist ? 'Artist' : e.kind === 'series' ? 'Series' + (e.parent ? ` of ${e.parent}` : '') : 'Label') + (n ? `  ·  ${n} ${n === 1 ? 'album' : 'albums'} in your library` : '  ·  none in your library yet'), f.small, c.faint, tx, y + gu(4.5) + dy, tw, gu(2.5));
+			if (!artist) gr.GdiDrawText(st.text, f.small, needs ? c.accent : c.dim, tx, y + gu(7), tw, gu(3), 0x8000 | DT.noprefix);
+			if (!artist) this.button(gr, id + 'add', addLabel, more.x - gu(1), more.y, { right: true, primary: needs, run: () => (st.kind === 'choose' ? this.pick(e) : LovedLabels.addOwn(e)), tip: st.kind === 'choose' ? 'See the logos side by side and pick one' : 'Pick a picture on this computer (a link: the ⋯ menu)' });
 			roundRect(gr, more.x, more.y, more.w, more.h, px(9), this.hot === id + 'more' ? c.hover : c.bg);
 			txt(gr, '\u22EF', f.body, c.text, more.x, more.y, more.w, more.h, DT.center | DT_LINE);
-			this.hit(id + 'more', more, { run: () => LovedLabels.entryMenu(e, more.x, more.y + more.h), tip: 'More: a logo from a link, look again, Wikipedia page, show the name, remove' });
+			this.hit(id + 'more', more, { run: () => LovedLabels.entryMenu(e, more.x, more.y + more.h), tip: artist ? 'More: about the artist, remove' : 'More: a logo from a link, look again, Wikipedia page, show the name, remove' });
 		});
 		gr.PopClip();
 		if (this.contentH > R.h) { // a thin scroll mark

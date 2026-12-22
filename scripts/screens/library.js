@@ -559,6 +559,7 @@ class LibraryScreen {
 		if (a.artist) m.AppendMenuItem(0, 13, `About ${a.artist}`);
 		if (a.labels[0]) m.AppendMenuItem(0, 11, `Browse ${a.labels[0]}`);
 		if (a.styles[0]) m.AppendMenuItem(0, 12, `Browse ${a.styles[0]}`);
+		if (a.artist && !/^various( artists)?$/i.test(a.artist)) m.AppendMenuItem(LovedLabels.artist(a.rawArtist || a.artist, a.artistId) ? 0x8 : 0, 14, `An artist I love: ${a.artist}`);
 		m.AppendMenuSeparator();
 		m.AppendMenuItem(a.rid ? 0 : 1, 20, 'Release on Discogs \u2197');
 		m.AppendMenuItem(a.mid ? 0 : 1, 21, 'Master on Discogs \u2197');
@@ -582,6 +583,7 @@ class LibraryScreen {
 		else if (id === 11) this.browse('label', a.labels[0]);
 		else if (id === 12) this.browse('style', a.styles[0]);
 		else if (id === 13) showBiography(a.rawArtist, h);
+		else if (id === 14) LovedLabels.toggleArtist(a.rawArtist || a.artist, a.artistId);
 		else if (id === 20) Actions.openDiscogs('release', a.rid);
 		else if (id === 21) Actions.openDiscogs('master', a.mid);
 		else if (id === 22) Actions.openDiscogs('artist', a.artistId);

@@ -14,7 +14,7 @@ const SETTING_DEFS = {
 	'font':           { def: 'inter', group: 'Essentials', label: 'Font', hidden: true },
 	'lyrics.size':    { def: 1,       group: 'Essentials', label: 'Lyrics text size', hidden: true },
 	'lyrics.online':  { def: true,    group: 'Essentials', label: 'Find lyrics online' },
-	'labels.loved':   { def: [],      group: 'Essentials', label: 'Labels you love', hidden: true },
+	'labels.loved':   { def: [],      group: 'Essentials', label: 'Labels and artists you love', hidden: true },
 	'labels.logos':   { def: {},      group: 'Essentials', label: 'Label logo lookups', hidden: true },
 	'textSize':       { def: 1,       group: 'Essentials', label: 'Text size', hidden: true },
 	'accentFromCover':{ def: false,   group: 'Essentials', label: 'Accent colour from cover art' },

@@ -10,7 +10,7 @@ const ROOT = typeof MOR_ROOT !== 'undefined' ? MOR_ROOT
 		.find(p => utils.IsFile(p + 'main.js')) || fb.ProfilePath + 'master-of-record\\scripts\\';
 const inc = p => include(ROOT + p.replace(/\//g, '\\'));
 
-window.DefineScript('Master of Record', { author: 'Master of Record', version: '1.0.3', features: { drag_n_drop: false } });
+window.DefineScript('Master of Record', { author: 'Master of Record', version: '1.0.4', features: { drag_n_drop: false } });
 
 inc('core/util.js');
 inc('core/db.js');
@@ -375,7 +375,27 @@ function on_key_down(vkey) {
 
 function on_char(code) { if (App.skipChar) { App.skipChar = false; return; } if (App.modal) App.modal.char(code); else if (App.screen && typeof App.screen.char === 'function') App.screen.char(code); }
 
-function on_playback_new_track() { App.np.refresh(); if (App.screens.playlist) App.screens.playlist.nowPlayingChanged(); if (App.screens.details) App.screens.details.nowPlayingChanged(); if (App.screens.biography) App.screens.biography.nowPlayingChanged(); if (App.screens.lyrics) App.screens.lyrics.nowPlayingChanged(); App.repaint(); }
+// The track you played is selected too. When it ends, the selection goes with the music
+// to the next track. Anything else you have selected stays as it is.
+const PlayedSelection = {
+	last: null, // { pl, path, sub }: the track playing now
+	now() {
+		const loc = plman.GetPlayingItemLocation(), h = fb.GetNowPlaying();
+		return loc && loc.IsValid && h ? { pl: loc.PlaylistIndex, i: loc.PlaylistItemIndex, path: h.RawPath, sub: h.SubSong } : null;
+	},
+	follow() {
+		const was = this.last, is = this.last = this.now();
+		if (!was || !is || was.pl !== is.pl) return;
+		const sel = plman.GetPlaylistSelectedItems(is.pl);
+		if (!sel || sel.Count !== 1 || sel[0].RawPath !== was.path || sel[0].SubSong !== was.sub || plman.IsPlaylistItemSelected(is.pl, is.i)) return;
+		plman.ClearPlaylistSelection(is.pl);
+		plman.SetPlaylistSelectionSingle(is.pl, is.i, true);
+		plman.SetPlaylistFocusItem(is.pl, is.i);
+	},
+};
+try { PlayedSelection.last = PlayedSelection.now(); } catch (e) { /* nothing playing */ }
+
+function on_playback_new_track() { PlayedSelection.follow(); App.np.refresh(); if (App.screens.playlist) App.screens.playlist.nowPlayingChanged(); if (App.screens.details) App.screens.details.nowPlayingChanged(); if (App.screens.biography) App.screens.biography.nowPlayingChanged(); if (App.screens.lyrics) App.screens.lyrics.nowPlayingChanged(); App.repaint(); }
 function on_playback_stop(reason) { App.np.motion(); if (reason !== 2) { App.np.refresh(); App.repaint(); } }
 function on_playback_pause() { App.np.motion(); App.repaint(); }
 function on_playback_starting() { App.repaintRect(App.np.rect); }

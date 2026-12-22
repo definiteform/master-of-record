@@ -1,14 +1,14 @@
 ﻿'use strict';
 // Settings screen: every skin setting in one place, in sections down the left
-// (Look, Playlist, Library, Labels you love, Lyrics, Window and start-up,
+// (Look, Playlist, Library, Labels and artists, Lyrics, Window and start-up,
 // Play counts, About). Changes apply at once; there is nothing to save.
-// The theme gallery and the Labels you love panel open from here.
+// The theme gallery and the Labels and artists you love panel open from here.
 
 const SETTINGS_SECTIONS = [
 	{ id: 'look',     name: 'Look',                icon: '\uE790' },
 	{ id: 'playlist', name: 'Playlist',            icon: '\uE8FD' },
 	{ id: 'library',  name: 'Library',             icon: '\uE8F1' },
-	{ id: 'labels',   name: 'Labels you love',     icon: '\uE734' },
+	{ id: 'labels',   name: 'Labels and artists',  icon: '\uE734' },
 	{ id: 'accounts', name: 'Discogs and Last.fm', icon: '\uE77B' },
 	{ id: 'lyrics',   name: 'Lyrics',              icon: ICON.lyrics },
 	{ id: 'window',   name: 'Window and start-up', icon: '\uE737' },
@@ -281,13 +281,14 @@ class SettingsScreen {
 	}
 
 	sec_labels(gr) {
-		this.heading(gr, 'Labels you love', 'Releases on your favourite labels and series get the label\'s logo and a marked header in the Playlist.');
+		this.heading(gr, YOU_LOVE, 'Your favourite artists get a banner of their own in the Playlist. Releases on your favourite labels and series get the label\'s logo and a marked header in the Playlist.');
 		const list = LovedLabels.list(), missing = list.filter(e => ['needs', 'choose'].includes(LovedLabels.status(e).kind)).length;
-		const series = list.filter(e => e.kind === 'series').length;
-		this.row(gr, 'Your labels and series', list.length
-			? `${list.length - series} ${list.length - series === 1 ? 'label' : 'labels'} and ${series} ${series === 1 ? 'series' : 'series'}` + (missing ? `. ${missing} still ${missing === 1 ? 'needs a logo' : 'need logos'} from you.` : '. Every logo is in place.')
+		const n = k => list.filter(e => (e.kind || 'label') === k).length, some = (k, one, many) => (n(k) ? [`${n(k)} ${n(k) === 1 ? one : many}`] : []);
+		const parts = [...some('artist', 'artist', 'artists'), ...some('label', 'label', 'labels'), ...some('series', 'series', 'series')];
+		this.row(gr, 'Your list', list.length
+			? parts.join(', ').replace(/, ([^,]*)$/, ' and $1') + (missing ? `. ${missing} still ${missing === 1 ? 'needs a logo' : 'need logos'} from you.` : n('label') + n('series') ? '. Every logo is in place.' : '.')
 			: 'None yet.',
-		(x, y) => (this.button(gr, 'labels', 'Open Labels you love…', x, y, () => this.app.labels(), { primary: true }), gu(3.5)));
+		(x, y) => (this.button(gr, 'labels', 'Open your list…', x, y, () => this.app.labels(), { primary: true }), gu(3.5)));
 		this.row(gr, 'Where logos come from', 'Your own logo first. Otherwise Wikipedia, but only logos free to use (CC0 or public domain) are downloaded by themselves; any other logo waits for you. When Wikipedia has several, you choose.', null);
 		this.row(gr, 'Hi-res and lossless marks', 'The Hi-Res Audio logo marks lossless audio above CD quality (more than 16 bits or 48 kHz, or DSD); the FLAC meter with "lossless" marks other lossless audio. Shown in Playlist headers, the sidebar and the now-playing bar.', null);
 	}
