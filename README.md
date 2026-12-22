@@ -162,6 +162,9 @@ If you've got two copies of the same release in different folders (say, a needle
 a second copy), they stay apart: each gets its own header naming its folder, and if their
 tracks were mixed together in the playlist, the skin puts each copy back in order.
 
+**Drag folders or files in from Windows** and drop them where you want them: a line shows the
+spot, and the list scrolls if you hold near its top or bottom.
+
 Selecting works the way you'd expect: click a track, Ctrl+click to add more, Shift+click for
 a range, or click a header to take the whole album. Click it again, click empty space or
 press **Escape** to clear the selection, **Ctrl+A** selects everything, and **Delete**

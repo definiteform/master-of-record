@@ -10,7 +10,7 @@ const ROOT = typeof MOR_ROOT !== 'undefined' ? MOR_ROOT
 		.find(p => utils.IsFile(p + 'main.js')) || fb.ProfilePath + 'master-of-record\\scripts\\';
 const inc = p => include(ROOT + p.replace(/\//g, '\\'));
 
-window.DefineScript('Master of Record', { author: 'Master of Record', version: '1.2.0', features: { drag_n_drop: false } });
+window.DefineScript('Master of Record', { author: 'Master of Record', version: '1.2.0', features: { drag_n_drop: true } });
 
 inc('core/util.js');
 inc('core/db.js');
@@ -376,6 +376,26 @@ function on_mouse_rbtn_up(x, y) {
 	if (p && p.rup && p.rup(x, y)) return true;
 	return !utils.IsKeyPressed(0x10); // keep the JSplitter menu on Shift + right-click
 }
+// Files and folders dragged in from outside: the screen under the mouse takes them if it can
+// (dragOver gives the text shown at the mouse, or nothing to refuse them). Always a copy:
+// a "move" would let Windows remove the files from where they were.
+function on_drag_enter(action, x, y) { on_drag_over(action, x, y); }
+function on_drag_over(action, x, y) {
+	const copy = (action.Effect & 1) || (action.Effect & 4), p = App.modal || App.small || !copy ? null : App.partAt(x, y), to = p && p.dragOver ? p : null;
+	if (App.dropOn && App.dropOn !== to) App.dropOn.dragLeave();
+	App.dropOn = to;
+	const text = to ? to.dragOver(x, y) : '';
+	action.Effect = text ? copy : 0;
+	if (text) action.Text = text;
+}
+function on_drag_leave() { if (App.dropOn) App.dropOn.dragLeave(); App.dropOn = null; }
+function on_drag_drop(action, x, y) {
+	on_drag_over(action, x, y);
+	const to = App.dropOn; App.dropOn = null;
+	if (!to) return;
+	if (action.Effect) to.dropped(action); else to.dragLeave();
+}
+
 function on_mouse_wheel(step) { if (App.modal) { App.modal.wheel(step); return; } if (App.small) { App.mini.wheel(step); return; } if (App.over && App.over.wheel) App.over.wheel(step); }
 
 function on_key_down(vkey) {

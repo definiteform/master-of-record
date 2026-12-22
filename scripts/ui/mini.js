@@ -80,12 +80,20 @@ class MiniPlayer {
 		this.setTop(Settings.get('mini.pin'));
 	}
 
+	// The frame Windows keeps around the drawn area (the part you can't see, and the shadow).
+	// The drawn area can follow the window a moment late, and then the difference is far too
+	// large: only a believable one counts, otherwise the last good one, or Windows' own sizes.
+	frame() {
+		const W = fb.Window, w = W.Width - window.Width, h = W.Height - window.Height, most = px(48), m = i => utils.GetSystemMetrics(i);
+		if (!W.IsMaximized && w >= 0 && h >= 0 && w <= most && h <= most) this.frameSize = { w, h };
+		return this.frameSize || { w: 2 * (m(32) + m(92)), h: m(33) + m(92) + 1 };
+	}
+
 	// size the window for the shape. `pos` is where its corner was; null: bottom right of the screen
 	fit(pos, near) {
 		const W = fb.Window, s = this.size();
 		W.MinSize = false; W.MaxSize = false;
-		// the frame Windows keeps around the drawn area (the part you can't see, and the shadow)
-		const fw = Math.max(0, W.Width - window.Width), fh = Math.max(0, W.Height - window.Height), w = s.w + fw, h = s.h + fh;
+		const { w: fw, h: fh } = this.frame(), w = s.w + fw, h = s.h + fh;
 		let x, y;
 		if (pos) {
 			// the corner nearest the edge of the screen stays put when the shape changes
@@ -100,12 +108,40 @@ class MiniPlayer {
 		W.Move(x, y, w, h);
 		W.MinWidth = w; W.MinHeight = h; W.MaxWidth = w; W.MaxHeight = h;
 		W.MinSize = true; W.MaxSize = true;
-		this.keepPos();
+		// The top edge is Windows' resize handle, and a double-click on it throws the window to
+		// the top of the screen. Here it moves the window instead (a double-click reaches dblclk).
+		try { W.SetPseudoCaption(0, 0, w, utils.GetSystemMetrics(33) + utils.GetSystemMetrics(92)); } catch (e) { /* older JSplitter */ }
+		this.keepPos(); this.watch();
 		this.app.layout(); this.app.repaint();
 	}
 	where() {
 		const W = fb.Window, d = this.desktop(), right = W.X + W.Width / 2 > d.x + d.w / 2, bottom = W.Y + W.Height / 2 > d.y + d.h / 2;
 		return { x: right ? W.X + W.Width : W.X, y: bottom ? W.Y + W.Height : W.Y, right, bottom };
+	}
+	// While small: anything else that stretches, maximises or throws the window (a double-click
+	// on its bottom edge, Win + arrow keys) is put right, once the mouse button is up.
+	watch() {
+		const W = fb.Window;
+		this.seen = { x: W.X, y: W.Y }; this.odd = 0;
+		if (this.watchTimer) return;
+		this.watchTimer = window.SetInterval(() => {
+			if (!this.on) { window.ClearInterval(this.watchTimer); this.watchTimer = 0; return; }
+			if (W.IsMinimized) return;
+			if (this.moveTimer || utils.IsKeyPressed(0x01)) { this.held = true; return; } // you are moving it
+			const s = this.size(), f = this.frame(), held = this.held; this.held = false;
+			const maxed = W.IsMaximized, wrong = maxed || W.Width !== s.w + f.w || W.Height !== s.h + f.h || window.Width !== s.w || window.Height !== s.h;
+			// thrown to the top or bottom of the screen: straight up or down, with no button held
+			const thrown = !held && W.X === this.seen.x && W.Y !== this.seen.y && (W.Y <= 0 || W.Y + W.Height >= this.workArea().h);
+			if (!wrong && !thrown) { this.odd = this.tries = 0; if (W.X !== this.seen.x || W.Y !== this.seen.y) { this.seen = { x: W.X, y: W.Y }; this.keepPos(); } return; }
+			if (++this.odd < 2) return; // it may be on its way
+			this.odd = 0;
+			if ((this.tries = (this.tries || 0) + 1) > 4) return; // something else insists: leave it
+			// (also after a throw: Windows would otherwise keep this small size as the normal one,
+			// and open foobar2000 with it next time)
+			if (maxed || thrown) W.Restore();
+			log('mini player: the window was ' + (maxed ? 'maximised' : wrong ? 'the wrong size' : 'thrown to the edge of the screen') + ', put right');
+			setTimeout(() => { if (this.on) this.fit(Settings.get('mini.pos')); }, maxed || thrown ? 200 : 0);
+		}, 200);
 	}
 	keepPos() {
 		if (!this.on || fb.Window.IsMinimized) return;
@@ -119,6 +155,7 @@ class MiniPlayer {
 		this.keepPos();
 		this.on = false; this.over = false;
 		window.ClearTimeout(this.clickTimer || 0); this.clickTimer = 0;
+		window.ClearInterval(this.watchTimer || 0); this.watchTimer = 0;
 		this.app.capture = null; this.app.over = null; this.app.tooltip('');
 		MiniPlayer.restore(back);
 		if (!Settings.get('window.frameless')) Frame.apply();
@@ -128,6 +165,7 @@ class MiniPlayer {
 	static restore(back) {
 		const W = fb.Window;
 		W.MinSize = false; W.MaxSize = false; W.MinWidth = 0; W.MinHeight = 0; W.MaxWidth = 0; W.MaxHeight = 0;
+		try { W.ClearPseudoCaption(); } catch (e) { /* older JSplitter */ }
 		if (back && back.w > 0) {
 			W.Move(back.x, back.y, back.w, back.h);
 			fb.AlwaysOnTop = !!back.top;

@@ -139,6 +139,11 @@ class PlaylistScreen {
 		this.buildRows();
 		this.updatePlaying();
 		this.dirty = false;
+		const add = this.newAt;
+		if (add && (add.pl !== this.pl || this.tracks.length > add.n)) {
+			this.newAt = null;
+			if (add.pl === this.pl && add.i < this.tracks.length) { plman.SetPlaylistFocusItem(this.pl, add.i); this.ensureVisible(add.i); }
+		}
 		this.clampScroll();
 		this.pickSidebarTrack();
 		log(`playlist "${name}": ${this.tracks.length} tracks, grouping ${this.group.id}, ${this.rows.length} rows in ${Date.now() - t0} ms`);
@@ -277,7 +282,8 @@ class PlaylistScreen {
 		txt(gr, name + '  \u25BE', f.title, c.text, hr.x, hr.y, hr.w - gw - gu(2), gu(4));
 		txt(gr, this.info, f.small, c.dim, hr.x, hr.y + gu(4), hr.w - gw - gu(2), gu(2));
 		if (!this.rows.length) {
-			txt(gr, 'This playlist is empty. Add albums from Home or the Library.', f.body, c.dim, lr.x, lr.y, lr.w, gu(6), DT.center | DT_LINE);
+			txt(gr, 'This playlist is empty. Add albums from Home or the Library, or drop folders here.', f.body, this.drop ? c.text : c.dim, lr.x, lr.y, lr.w, gu(6), DT.center | DT_LINE);
+			if (this.drop) gr.DrawRect(lr.x, lr.y, lr.w - 1, gu(6), px(2), c.accent);
 			return;
 		}
 		gr.PushClip(lr.x - px(4), lr.y, lr.w + px(16), lr.h);
@@ -291,6 +297,10 @@ class PlaylistScreen {
 				txt(gr, row.label.toUpperCase(), f.small, c.accent, lr.x + gu(1), y + px(4), gu(10), row.h - px(4));
 				gr.FillSolidRect(lr.x + gu(9), y + px(4) + Math.floor((row.h - px(4)) / 2), lr.w - gu(10), 1, c.line);
 			} else this.paintTrack(gr, row, lr.x, y, lr.w, row.h, k === this.hover, cols);
+		}
+		if (this.drop) { // where dragged files would go
+			const y = Math.max(lr.y, Math.min(lr.y + lr.h - px(3), lr.y + this.dropY(this.drop.i) - this.scroll - px(1)));
+			gr.FillSolidRect(lr.x, y, lr.w, px(3), c.accent);
 		}
 		gr.PopClip();
 		this.sb.paint(gr, { x: lr.x, y: lr.y, w: lr.w + px(14), h: lr.h }, this.scroll, this.totalH);
@@ -836,6 +846,63 @@ class PlaylistScreen {
 		if (plman.IsAutoPlaylist(this.pl)) return false;
 		const locked = typeof plman.GetPlaylistLockedActions === 'function' ? plman.GetPlaylistLockedActions(this.pl) || [] : [];
 		return !locked.includes('RemoveItems');
+	}
+
+	// ------------------------------------------------------------ files dragged in
+	canAdd() {
+		if (this.pl < 0) return true; // a playlist is made for them
+		if (plman.IsAutoPlaylist(this.pl)) return false;
+		const locked = typeof plman.GetPlaylistLockedActions === 'function' ? plman.GetPlaylistLockedActions(this.pl) || [] : [];
+		return !locked.includes('AddItems');
+	}
+	// the place in the playlist under the mouse: before or after the nearest track. Over a
+	// header, before its first track; anywhere else on the screen, at the end
+	dropIndex(x, y) {
+		const k = this.rowAt(x, y), end = this.tracks.length;
+		if (k < 0) return end;
+		const r = this.rows[k], low = y - this.listR.y + this.scroll > r.y + r.h / 2;
+		if (r.t === 'track') return low ? r.i + 1 : r.i;
+		if (r.t === 'group' && r.folded) return low ? r.last + 1 : r.i;
+		for (let j = k; j < this.rows.length; j++) if (this.rows[j].i !== undefined) return this.rows[j].i;
+		return end;
+	}
+	// how far down the list that place is: above the headers of the track that follows it
+	dropY(i) {
+		let k = this.rows.findIndex(r => r.i === i);
+		if (k < 0) return this.totalH;
+		while (k > 0 && this.rows[k - 1].t === 'section') k--;
+		return this.rows[k].y;
+	}
+	repaintList() { const lr = this.listR, r = this.rect, x = lr.x - px(4); this.app.repaintRect({ x, y: lr.y, w: r.x + r.w - x, h: lr.h }); }
+	dragOver(x, y) {
+		if (this.dirty || this.pl !== plman.ActivePlaylist) this.load();
+		if (!this.canAdd()) { this.dragLeave(); return ''; }
+		const lr = this.listR, i = this.dropIndex(x, y), edge = gu(5);
+		if (!this.drop || this.drop.i !== i) { this.drop = { i }; this.repaintList(); }
+		// held near the top or bottom of the list: it scrolls
+		this.dropDir = !inRect(x, y, lr) ? 0 : y < lr.y + edge ? -1 : y > lr.y + lr.h - edge ? 1 : 0;
+		this.dropAt = { x, y };
+		if (this.dropDir && !this.dropTimer) {
+			this.dropTimer = window.SetInterval(() => {
+				const was = this.scroll;
+				this.scroll += this.dropDir * gu(2); this.clampScroll();
+				if (this.scroll === was || !this.drop) return;
+				this.drop.i = this.dropIndex(this.dropAt.x, this.dropAt.y); this.repaintList();
+			}, 40);
+		} else if (!this.dropDir) this.dropStop();
+		return 'Add to ' + (this.pl >= 0 ? plman.GetPlaylistName(this.pl) : 'a new playlist');
+	}
+	dropStop() { if (this.dropTimer) { window.ClearInterval(this.dropTimer); this.dropTimer = 0; } }
+	dragLeave() { this.dropStop(); if (this.drop) { this.drop = null; this.repaintList(); } }
+	// foobar2000 reads the files and adds them itself, at the place it is given here
+	dropped(action) {
+		const i = this.drop ? this.drop.i : this.tracks.length;
+		this.dragLeave();
+		if (this.pl < 0) { plman.ActivePlaylist = plman.CreatePlaylist(plman.PlaylistCount, 'Default'); this.pl = plman.ActivePlaylist; }
+		plman.UndoBackup(this.pl);
+		plman.ClearPlaylistSelection(this.pl);
+		action.Playlist = this.pl; action.Base = i; action.ToSelect = true;
+		this.newAt = { pl: this.pl, i, n: this.tracks.length }; // its first track is shown once they are in
 	}
 
 	// Escape clears the selection, Ctrl+A selects every track, Delete removes the selected ones
