@@ -130,7 +130,8 @@ each one full, 2/3, 1/2 or 1/3 width and choose how much detail it shows. The bl
 - **Recently played**: your latest plays, track by track.
 - **By medium**: how much of your library came from vinyl, CD, cassette, reel-to-reel,
   shellac, SACD, DVD/Blu-ray or plain files, each with its own picture.
-- **Your Discogs shelf**: your formats and countries.
+- **Your Discogs shelf**: your formats and countries. Click a format, or *No Discogs data*,
+  to see just those albums in the Library.
 - **Your Discogs collection**: the newest 5, 10 or 20 additions to your collection and
   wantlist, marked when you've got the files.
 - **Start something**: a random album, the library, add files, unplayed vinyl, never played.
