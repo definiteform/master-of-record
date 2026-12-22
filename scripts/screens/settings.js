@@ -343,7 +343,7 @@ class SettingsScreen {
 			const C = DiscogsCollection, has = !!C.token();
 			this.row(gr, 'Access token', has
 				? 'Saved on this computer. It is sent only to Discogs, and is never shown, logged or put in settings backups.'
-				: 'Needed for a private Discogs collection, and for prices in Details. On discogs.com open Settings, Developers, and choose Generate new token; then paste it here. It lets the skin read your collection and wantlist, so keep it to yourself.',
+				: 'Needed for a private Discogs collection, and for prices and pressing details in Details. On discogs.com open Settings, Developers, and choose Generate new token; then paste it here. It lets the skin read your collection and wantlist, so keep it to yourself.',
 				(x, y) => {
 					let w = this.button(gr, 'dg:token', has ? 'Replace…' : 'Paste token…', x, y, () => {
 						let s;
@@ -368,6 +368,8 @@ class SettingsScreen {
 			(x, y) => this.toggle(gr, 'dg:daily', x, y, Settings.get('discogs.collectionDaily'), v => Settings.set('discogs.collectionDaily', v)));
 		this.row(gr, 'Prices and covers in Details', 'Asks Discogs how many copies of the release in Details are for sale and the cheapest price (kept for a day), and fetches small covers for your other records by the artist.' + (C.token() ? '' : ' Prices need the access token above.'),
 			(x, y) => this.toggle(gr, 'dg:prices', x, y, Settings.get('discogs.prices'), v => { Settings.set('discogs.prices', v); const d = this.app.screens.details; if (d) d.metadbChanged(); }));
+		this.row(gr, 'Pressing details', 'Runouts, the barcode, and who cut and pressed the record, on the Release card in Details. Asked once per release and kept for a month. Needs the access token.',
+			(x, y) => this.toggle(gr, 'dg:pressing', x, y, Settings.get('discogs.pressing'), v => { Settings.set('discogs.pressing', v); const d = this.app.screens.details; if (d) d.metadbChanged(); }));
 		if (cd && cd.folders.size > 1) {
 			const names = [...cd.skip].map(id => cd.folders.get(id)).filter(Boolean);
 			const auto = !Array.isArray(Settings.get('discogs.notOwnedFolders'));

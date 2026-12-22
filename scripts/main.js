@@ -156,6 +156,7 @@ const App = {
 		DiscogsCollection.onChange(() => { const p = this.screens.playlist; if (p) p.changed(); const d = this.screens.details; if (d) d.metadbChanged(); this.repaint(); });
 		DiscogsCollection.start();
 		DiscogsMarket.listeners.push(rid => { const d = this.screens.details; if (d) d.pricesArrived(rid); });
+		DiscogsPressing.listeners.push(rid => { const d = this.screens.details; if (d) d.pricesArrived(rid); });
 		this.readyMs = Date.now() - t0;
 		log(`ready in ${this.readyMs} ms (screen ${window.DPI || 96} dpi, ${this.title.visible() ? 'skin title bar' : 'foobar2000 title bar'})`);
 		setTimeout(() => { try { LibraryMove.announce(); } catch (e) { log('move: ' + e.message); } }, 1500);

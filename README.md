@@ -209,7 +209,10 @@ Everything about the track that's playing (or the one you've selected), laid out
 
 - **Release**: the label (with its logo if you love it), the catalogue number stamped on,
   the medium, the facts, Discogs rating stars, a have/want bar, and links to the release,
-  master, artist and label on Discogs.
+  master, artist and label on Discogs. With a Discogs access token it also shows how the
+  record was pressed: the runouts for each side (click one to copy it), who pressed it
+  and cut the lacquer, and the barcode. **Show all** adds every runout variant, studio, code
+  and rights holder. On a box set you see the disc that's playing first, and the rest a click away.
 - **Your listening**: plays in foobar2000 and on Last.fm for the track and the album, your rating, a
   timeline from the day you added it to today with a tick for every play, and plays by
   week, month or year, whichever suits how far back they go. Plays that were counted
@@ -353,7 +356,7 @@ share a name, a short hint in the lists tells them apart ("Ines Calder · Japan"
 
 **Your collection and wantlist** (on Home, in Details and in the Library) come straight from
 Discogs using your username, once a day or whenever you press **Update now**. A private
-collection also needs a personal access token, and so do the prices in Details. It stays on your computer, is only ever sent
+collection also needs a personal access token, and so do the prices and pressing details in Details. It stays on your computer, is only ever sent
 to Discogs, and never ends up in the log or in settings backups. Folders with names like
 "sold" or "gone" don't count as owned, and you can pick which folders count yourself.
 
@@ -424,7 +427,7 @@ take effect immediately.
 | **Playlist** | grouping, per-playlist grouping, start groups collapsed, covers in group headers, vinyl sides and discs, sort by release date, custom grouping |
 | **Library** | covers or list, cover size, Move library |
 | **Labels and artists** | your artists, labels and series, where logos come from, hi-res and lossless marks |
-| **Discogs and scrobbling** | two groups that open with a click. *Discogs*: username and token, collection and wantlist (update now, once a day, which folders count as owned), prices in Details, foo_discogger and its tag setup, the Discogs fields in your files. *Scrobbling*: Foo Scrobbler (pause and resume), Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics |
+| **Discogs and scrobbling** | two groups that open with a click. *Discogs*: username and token, collection and wantlist (update now, once a day, which folders count as owned), prices and pressing details in Details, foo_discogger and its tag setup, the Discogs fields in your files. *Scrobbling*: Foo Scrobbler (pause and resume), Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics |
 | **Lyrics** | find lyrics online, forget the ones it found, lyrics text size |
 | **Window and start-up** | windowless mode, which screen to open on, the mini player (mode, size, stay on top), foobar2000 preferences |
 | **Play counts** | where play counts, last played and Last.fm counts are read from |
@@ -471,7 +474,7 @@ Settings to see the new one.
 ## Privacy
 
 - The skin never sends your library or your plays anywhere. It fetches your Discogs
-  collection and wantlist, and prices and small covers for Details (from Discogs), free label logos (from Wikipedia) and lyrics (from
+  collection and wantlist, and prices, pressing details and small covers for Details (from Discogs), free label logos (from Wikipedia) and lyrics (from
   LRCLIB, which is sent the title, artist, album and length of the track on the Lyrics
   screen). foo_discogger does its own fetching, and Foo Scrobbler
   sends what you play to the services you sign in to.

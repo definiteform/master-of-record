@@ -367,3 +367,119 @@ const DiscogsMarket = {
 		return (this.SIGNS[cur] || (cur ? cur + ' ' : '')) + Number(whole).toLocaleString() + (part ? '.' + part : '');
 	},
 };
+
+// ---------------------------------------------------------------- how a pressing was made
+// Runout markings, barcodes, codes and the companies behind a release, from Discogs. It
+// needs the access token (Discogs answers nobody without one). Asked once per release,
+// kept in discogs\pressings.json for a month; nothing is written to your music files.
+// Switch: 'discogs.pressing'.
+const DiscogsPressing = {
+	FILE: MOR.dataDir + 'discogs\\pressings.json', KEEP: 30 * 24 * 3600 * 1000,
+	items: null,       // Map rid -> { at, ids: [[type, description, value]], made: [[role, name, catno]] }
+	waiting: '', timer: 0, saveTimer: 0, notBefore: 0, listeners: [],
+
+	load() {
+		if (this.items) return;
+		this.items = new Map();
+		try {
+			const j = utils.IsFile(this.FILE) ? JSON.parse(utils.ReadTextFile(this.FILE, 65001)) : null;
+			for (const [k, v] of Object.entries((j && j.items) || {})) if (v && Array.isArray(v.ids) && Array.isArray(v.made)) this.items.set(k, v);
+		} catch (e) { log('Discogs pressings file unreadable:', e.message); }
+	},
+	// the record as last answered (an old one until the new answer is in), 'wait' while asking, or null
+	peek(rid) {
+		if (!rid || !Settings.get('discogs.pressing')) return null;
+		this.load();
+		return this.items.get(String(rid)) || (this.waiting === String(rid) ? 'wait' : null);
+	},
+	ask(rid) {
+		rid = String(rid || '');
+		if (this.timer) { clearTimeout(this.timer); this.timer = 0; }
+		this.waiting = '';
+		if (!/^\d+$/.test(rid) || !Settings.get('discogs.pressing') || Date.now() < this.notBefore || !DiscogsCollection.token()) return;
+		const v = this.peek(rid);
+		if (v && v !== 'wait' && Date.now() - v.at < this.KEEP) return;
+		this.waiting = rid;
+		this.timer = setTimeout(() => { this.timer = 0; this.fetch(rid); }, 900);
+	},
+	async fetch(rid) {
+		const t0 = Date.now(), C = DiscogsCollection;
+		try {
+			for (let wait; (wait = C.lastCall + 1100 - Date.now()) > 0;) await new Promise(r => setTimeout(r, wait)); // the prices may have asked meanwhile
+			if (this.waiting !== rid) return;
+			C.lastCall = Date.now();
+			const r = await http.RequestAsync(DISCOGS_API + 'releases/' + rid, { Headers: { 'User-Agent': DISCOGS_UA, Authorization: 'Discogs token=' + C.token() }, Timeout: 15000 }).Result;
+			if (r.Status !== 200 && r.Status !== 404) throw new Error('Discogs answered ' + r.Status);
+			this.items.set(rid, this.read(r.Status === 200 ? JSON.parse(r.Body) : {}));
+			if (!this.told) { this.told = true; log(`Discogs pressings: first answer in ${Date.now() - t0} ms`); }
+			this.save();
+		} catch (e) {
+			this.notBefore = Date.now() + 10 * 60 * 1000;
+			log('Discogs pressing failed, trying again in 10 minutes:', (e && e.message) || String(e));
+		}
+		if (this.waiting === rid) this.waiting = '';
+		for (const fn of this.listeners) try { fn(rid); } catch (e) { log('pressings listener:', e.message); }
+	},
+	read(j) {
+		const s = v => String(v === undefined || v === null ? '' : v).trim();
+		return { at: Date.now(),
+			ids: (Array.isArray(j.identifiers) ? j.identifiers : []).map(i => [s(i.type), s(i.description), s(i.value)]).filter(i => i[2]),
+			made: (Array.isArray(j.companies) ? j.companies : []).map(c => [s(c.entity_type_name), s(c.name), s(c.catno)]).filter(c => c[0] && c[1]) };
+	},
+	save() {
+		if (this.saveTimer) return;
+		this.saveTimer = setTimeout(() => {
+			this.saveTimer = 0;
+			try {
+				if (!utils.IsDirectory(DiscogsCollection.DIR)) utils.CreateFolder(DiscogsCollection.DIR);
+				utils.WriteTextFile(this.FILE, JSON.stringify({ version: 1, items: Object.fromEntries(this.items) }), false, 65001);
+			} catch (e) { log('Discogs pressings not saved:', e.message); }
+		}, 3000);
+	},
+
+	// which disc and side a marking is on, and a short name for it:
+	// "Side A runout, etched" -> Side A; "Disc 3, side B" -> Disc 3 B; "CD12" -> CD 12
+	place(about) {
+		const m = /\bside\s*"?([a-z]{1,2}|\d{1,2})\b/i.exec(about) || /^([a-z]{1,2})[- ]side\b/i.exec(about) || /\b([a-z])[- ]side\b/i.exec(about);
+		const k = /\b(disc|disk|record|vinyl|cd|sacd|dvd|lp|blu-ray)\s*#?\s*(\d{1,3})\b/i.exec(about);
+		const side = m ? m[1].toUpperCase() : '', disc = k ? parseInt(k[2], 10) : 0;
+		const kind = k ? (/^(cd|sacd|dvd|lp)$/i.test(k[1]) ? k[1].toUpperCase() : 'Disc') : '';
+		return { side, disc, name: disc ? `${kind} ${disc}${side ? ' ' + side : ''}` : side ? 'Side ' + side : about.split(',')[0].trim() || 'Runout' };
+	},
+	// the order a record is made in; rights and publishing are kept apart
+	STEPS: ['Recorded At', 'Overdubbed At', 'Engineered At', 'Produced At', 'Mixed At', 'Remixed At', 'Edited At', 'Remastered At', 'Mastered At', 'Lacquer Cut At', 'Glass Mastered At', 'Plated At', 'Pressed By', 'Duplicated By', 'Manufactured By', 'Made By', 'Printed By', 'Distributed By'],
+	// { steps: [[role, names]], rights: [[role, names]], codes: [[type, values]], barcode: [],
+	//   variants: [[{ about, text, side, disc, name }]], count: markings in all }
+	view(v) {
+		if (v.shown) return v.shown;
+		const roles = new Map(), low = r => r.charAt(0) + r.slice(1).toLowerCase();
+		for (const [role, name, catno] of v.made) {
+			const n = Names.strip(name) + (catno ? ` \u00B7 ${catno}` : '');
+			if (!roles.has(role)) roles.set(role, []);
+			if (!roles.get(role).includes(n)) roles.get(role).push(n);
+		}
+		const steps = [], rights = [];
+		for (const role of this.STEPS) if (roles.has(role)) { steps.push([low(role), roles.get(role)]); roles.delete(role); }
+		for (const [role, names] of roles) rights.push([low(role), names]);
+		const variants = new Map(), barcode = [], codes = new Map(), digits = new Set();
+		let count = 0;
+		for (const [type, about, value] of v.ids) {
+			if (/matrix|runout/i.test(type)) {
+				const re = /[\s,;:(\[]*\bvari(?:ant|ation)s?\s*#?\s*([0-9]+|[a-z]\b)\s*[)\]:]*/i, m = re.exec(about), k = m ? m[1].toLowerCase() : '1';
+				const rest = about.replace(re, ' ').replace(/^[\s,;:]+|[\s,;:]+$/g, '');
+				if (!variants.has(k)) variants.set(k, []);
+				variants.get(k).push({ about: rest || 'Runout', text: value, ...this.place(rest) });
+				count++;
+			} else if (/^barcode$/i.test(type)) {
+				const d = value.replace(/\D/g, '') || value;
+				if (!digits.has(d)) { digits.add(d); barcode.push(value); }
+			} else {
+				if (!codes.has(type)) codes.set(type, []);
+				if (!codes.get(type).includes(value)) codes.get(type).push(value);
+			}
+		}
+		const out = { steps, rights, variants: [...variants.values()], barcode, codes: [...codes], count };
+		Object.defineProperty(v, 'shown', { value: out, enumerable: false });
+		return out;
+	},
+};

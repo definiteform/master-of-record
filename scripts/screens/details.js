@@ -189,6 +189,8 @@ class DetailsScreen {
 		const who = d.albumArtist || d.artist || '';
 		d.shelf = d.rid ? C.shelf({ rid: d.rid, mid: d.mid, artist: who, labels: splitLabels(d.label || '') }) : null;
 		DiscogsMarket.ask(d.rid);
+		DiscogsPressing.ask(d.rid);
+		if (this.pressRid !== d.rid) { this.pressRid = d.rid; this.pressAll = false; this.pressVar = 0; } // stays open from track to track
 
 		// every tag on the file
 		d.tags = [];
@@ -540,6 +542,8 @@ class DetailsScreen {
 		const rx = narrow ? x : x + lw + gu(3), rw = narrow ? w : w - lw - gu(3);
 		let ry = this.tiles(gr, rx, narrow ? ly + gu(1) : y, rw, [['Released', d.released], ['Country', d.country], ['Genre', d.genre], ['Style', d.style],
 			['Series', d.seriesText], ['Submitted by', d.submitted]]);
+		// under the facts: the rating and who made it on the left, the runout in the space on the right
+		const run = this.runoutState(), split = rw > gu(100) && !!run && !run.big, fw = split ? Math.floor((rw - gu(4)) * 0.42) : rw, top = ry;
 		// what Discogs members make of it: the rating, and how many have it against want it
 		const rating = parseFloat(d.rating) || 0, have = parseInt(d.have, 10) || 0, want = parseInt(d.want, 10) || 0;
 		if (rating || have || want) {
@@ -552,8 +556,8 @@ class DetailsScreen {
 				cx += sw + gu(16);
 			}
 			if (have || want) {
-				const bw = Math.max(gu(12), Math.min(gu(32), rx + rw - cx));
-				if (cx + bw > rx + rw) { cx = rx; ry += gu(6.5); }
+				const bw = Math.max(gu(12), Math.min(gu(32), rx + fw - cx));
+				if (cx + bw > rx + fw) { cx = rx; ry += gu(6.5); }
 				this.T(gr, `${have.toLocaleString()} have  ·  ${want.toLocaleString()} want`, f.small, c.faint, cx, ry, bw, gu(2.3));
 				const hw = Math.round(bw * have / Math.max(1, have + want));
 				this.R(gr, cx, ry + gu(3.2), bw, px(8), px(4), c.line);
@@ -561,8 +565,153 @@ class DetailsScreen {
 			}
 			ry += gu(6.5);
 		}
+		ry = this.factLine(gr, rx, ry + gu(0.5), fw, this.pressingFacts(), split && !this.pressAll);
+		let end = 0;
+		if (split) end = this.runout(gr, run, rx + fw + gu(4), top + gu(0.5), rw - fw - gu(4));
+		else if (run && !run.big) ry = this.runout(gr, run, rx, ry + gu(0.5), rw) + gu(0.5);
 		y = Math.max(narrow ? 0 : ly, ry) + gu(0.5);
-		return this.discogsLinks(gr, x, y, w);
+		if (run && run.big) y = this.runout(gr, run, x, y, w) + gu(1); // a box set opened up: the whole width
+		return Math.max(this.discogsLinks(gr, x, y, split ? rx + fw - x : w), end);
+	}
+
+	// ---- how it was pressed (DiscogsPressing): facts for the Release card, and the runout
+	pressing() { const v = this.d && this.d.rid ? DiscogsPressing.peek(this.d.rid) : null; return v && v !== 'wait' ? DiscogsPressing.view(v) : v; }
+	// who pressed it, who cut or mastered it, the barcode; "Show all" adds the rest.
+	// Box sets can list dozens of names and codes: four of each, and how many more.
+	pressingFacts() {
+		const p = this.pressing(), some = (l, n = 4, sep = ', ') => l.slice(0, n).join(sep) + (l.length > n ? `${sep === '\n' ? '\n' : ' '}and ${l.length - n} more` : '');
+		if (!p || p === 'wait') return [];
+		if (!this.pressAll) return [...this.mainSteps(p).map(([r, l]) => [r, some(l, 1)]), ['Barcode', p.barcode[0]]];
+		return [...p.steps.map(([r, l]) => [r, some(l)]), ['Barcode', some(p.barcode, 3, '\n')], ...p.codes.map(([r, l]) => [r, some(l)]), ...p.rights.map(([r, l]) => [r, some(l)])].slice(0, 24);
+	}
+	// a few facts on one line, each as wide as it needs; as tiles when they do not fit, or
+	// (keep) still on one line: first without the catalogue numbers, then the long ones cut short
+	factLine(gr, x, y, w, list, keep) {
+		const c = Theme.c, f = Theme.f, gap = gu(2.5);
+		list = list.filter(t => t[1]);
+		const size = () => list.map(([cap, v]) => Math.max(this.tw(gr, cap, f.small), this.tw(gr, v, f.body)) + px(6)), over = l => l.reduce((a, b) => a + b, 0) + gap * (l.length - 1) - w;
+		let wide = size();
+		if (keep && list.length && over(wide) > 0) {
+			list = list.map(([cap, v]) => [cap, v.replace(/ \u00B7 .*?(?= and \d+ more$|$)/, '')]);
+			wide = size();
+			let most = Math.max(...wide); // the long ones share what is left, evenly
+			while (most > gu(10) && over(wide.map(v => Math.min(v, most))) > 0) most -= px(4);
+			wide = wide.map(v => Math.min(v, most));
+		}
+		if (!list.length || list.some(t => t[1].includes('\n')) || wide.reduce((a, b) => a + b, 0) + gap * (list.length - 1) > w) return this.tiles(gr, x, y, w, list);
+		list.forEach(([cap, v], i) => {
+			if (!this.dry) {
+				txtOn(gr, c.raised, cap, f.small, c.faint, x, y, wide[i], gu(2.3));
+				txtOn(gr, c.raised, v, f.body, c.text, x, y + gu(2.3) + px(2), wide[i], gu(2.75));
+			}
+			x += wide[i] + gap;
+		});
+		return y + gu(6.3);
+	}
+	mainSteps(p) {
+		const first = (...res) => { for (const re of res) { const s = p.steps.find(k => re.test(k[0])); if (s) return s; } return null; };
+		return [first(/^pressed/i, /^(manufactured|made|duplicated)/i), first(/^lacquer/i, /^glass/i, /^(re)?mastered/i)].filter(Boolean);
+	}
+	// what the runout shows: nothing, a line of text, or markings. Closed, never more than
+	// four: on a box set, those of the disc that is playing. Open, up to twelve are listed
+	// together; more than that get the full width in columns, one variant at a time.
+	runoutState() {
+		const p = this.pressing();
+		if (p === 'wait') return { say: 'Asking Discogs about this pressing\u2026' };
+		if (!p) return this.d.rid && Settings.get('discogs.pressing') && !DiscogsCollection.token() ? { say: 'Runouts, barcode and pressing plant need a Discogs access token: Settings, Discogs and scrobbling.' } : null;
+		const first = p.variants[0] || [], main = this.mainSteps(p);
+		const hidden = p.count > Math.min(4, first.length) || p.steps.length > main.length || main.some(m => m[1].length > 1 || m[1][0].length > 32) || p.barcode.length > 1 || p.codes.length || p.rights.length;
+		if (!p.count && !hidden) return null;
+		if (this.pressAll) {
+			const big = p.count > 12;
+			return { p, hidden, big, sets: big ? [p.variants[Math.min(this.pressVar || 0, p.variants.length - 1)]] : p.variants };
+		}
+		const mine = first.length > 4 ? this.discPlaying(first) : [], lines = (mine.length ? mine : first).slice(0, 4);
+		return { p, hidden, sets: lines.length ? [lines] : [], note: p.count > lines.length ? (mine.length ? 'this disc, ' : '') + `${lines.length} of ${p.count}` : '' };
+	}
+	// the markings of the disc this track is on: by disc number, else by vinyl side (C goes with D)
+	discPlaying(lines) {
+		const pos = String(this.d.position || ''), side = (/^([A-Z]{1,2})\d*$/i.exec(pos) || [])[1], num = /^(?:[a-z]+)?(\d+)[-.]\d+$/i.exec(pos);
+		const disc = num ? parseInt(num[1], 10) : parseInt(this.d.disc, 10) || 0;
+		if (disc && lines.some(l => l.disc)) return lines.filter(l => l.disc === disc);
+		if (!side) return [];
+		const at = t => { const u = t.toUpperCase(); return u.length === 1 ? u.charCodeAt(0) - 65 : u[0] === u[1] ? 26 + u.charCodeAt(0) - 65 : -9; }, mine = Math.floor(at(side) / 2);
+		return lines.filter(l => /^[A-Z]{1,2}$/.test(l.side) && Math.floor(at(l.side) / 2) === mine);
+	}
+	runout(gr, run, x, y, w) {
+		const c = Theme.c, f = Theme.f, MOST = 60;
+		if (run.say) {
+			const n = Math.min(3, Math.max(1, Math.ceil(this.tw(gr, run.say, f.small) / Math.max(1, w - gu(2)))));
+			if (!this.dry) gr.GdiDrawText(run.say, f.small, c.faint, x, y, w, n * gu(2.5), 0x10 | DT.noprefix | 0x8000);
+			return y + n * gu(2.5);
+		}
+		const all = this.pressAll, p = run.p, turn = () => { if (this.cardH) this.cardH.clear(); this.app.repaintRect(this.rect); };
+		let lw = 0;
+		if (run.hidden) {
+			const label = all ? 'Show less' : 'Show all';
+			lw = this.tw(gr, label, f.small) + gu(1);
+			this.T(gr, label, f.small, c.accent, x + w - lw, y, lw, gu(2.3), DT.right | DT_LINE);
+			this.hit({ x: x + w - lw, y, w: lw, h: gu(2.5) }, () => { this.pressAll = !this.pressAll; if (!this.pressAll) this.scroll = 0; turn(); }, all ? '' : 'Every runout variant, studio, code and rights holder');
+		}
+		if (!run.sets.length) { this.T(gr, 'No runouts on Discogs', f.small, c.faint, x, y, w - lw, gu(2.3)); return y + gu(3); }
+		this.T(gr, this.copied ? 'Copied' : 'Runouts' + (run.note ? `  \u00B7  ${run.note}` : run.big ? `  \u00B7  ${p.count}` : ''), f.small, this.copied ? c.accent : c.faint, x, y, w - lw, gu(2.3));
+		y += gu(2.75);
+		if (run.big && p.variants.length > 1) { // which variant: numbered buttons
+			const h = gu(3), now = Math.min(this.pressVar || 0, p.variants.length - 1), cap = this.tw(gr, 'Variant', f.small) + gu(1.25);
+			this.T(gr, 'Variant', f.small, c.dim, x, y, cap, h, DT_LINE);
+			let cx = x + cap;
+			p.variants.forEach((l, k) => {
+				const bw = Math.max(h, this.tw(gr, String(k + 1), f.small) + gu(1.5)), i = this.hits.length;
+				if (cx + bw > x + w) { cx = x + cap; y += h + px(4); }
+				if (!this.dry) {
+					roundRect(gr, cx, y, bw, h, px(6), k === now ? c.accent : this.markFill(c, i === this.hot));
+					txt(gr, String(k + 1), f.small, k === now ? c.onAccent : c.text, cx, y, bw, h, DT.center | DT_LINE);
+				}
+				this.hit({ x: cx, y, w: bw, h }, () => { this.pressVar = k; turn(); }, `Variant ${k + 1}: ${l.length} runout${l.length === 1 ? '' : 's'}`);
+				cx += bw + px(4);
+			});
+			y += h + gu(1);
+		}
+		const mf = this.font(px(13), 0, 'Consolas'), rowH = gu(2.1) + px(5), r = this.rect;
+		const cols = run.big ? Math.max(1, Math.min(3, Math.floor((w + gu(3)) / gu(60)))) : 1, cw = Math.floor((w - gu(3) * (cols - 1)) / cols);
+		const sw = Math.min(Math.floor(cw * 0.35), Math.max(...run.sets.flat().map(l => this.tw(gr, l.name, f.small))) + gu(1.5));
+		run.sets.forEach((set, vi) => {
+			if (all && !run.big && run.sets.length > 1) { this.T(gr, `Variant ${vi + 1}`, f.small, c.accent, x, y, w, gu(2.3)); y += gu(2.6); }
+			const lines = set.slice(0, MOST), per = Math.ceil(lines.length / cols);
+			let bottom = y;
+			for (let k = 0; k < cols; k++) {
+				let ry = y;
+				const cx = x + k * (cw + gu(3));
+				for (const l of lines.slice(k * per, (k + 1) * per)) {
+					const n = all ? Math.min(4, Math.max(1, Math.ceil(this.tw(gr, l.text, mf) * 1.05 / Math.max(1, cw - sw - gu(2))))) : 1, h = n * gu(2.1) + px(5);
+					if (!this.dry && ry + h > r.y && ry < r.y + r.h) { // only what is on screen
+						const i = this.hits.length;
+						txt(gr, l.name, f.small, c.dim, cx, ry, sw - gu(0.5), rowH, DT_LINE);
+						roundRect(gr, cx + sw, ry, cw - sw, h, px(5), this.markFill(c, i === this.hot));
+						gr.GdiDrawText(l.text, mf, c.text, cx + sw + gu(1), ry + px(3), cw - sw - gu(2), n * gu(2.1), (n > 1 ? 0x10 : 0x20) | DT.noprefix | 0x8000);
+						this.hit({ x: cx + sw, y: ry, w: cw - sw, h }, () => this.copy(l.text), `${l.about}. Click to copy: ${l.text}`);
+					}
+					ry += h + px(3);
+				}
+				bottom = Math.max(bottom, ry);
+			}
+			y = bottom;
+			if (set.length > MOST) {
+				const label = `${set.length - MOST} more on discogs.com  \u2197`;
+				this.T(gr, label, f.small, c.accent, x, y, w, gu(2.5), DT_LINE);
+				this.hit({ x, y, w: Math.min(w, this.tw(gr, label, f.small) + gu(1)), h: gu(2.5) }, () => Actions.openDiscogs('release', this.d.rid), 'Open this release on discogs.com');
+				y += gu(3);
+			}
+		});
+		return y;
+	}
+	// the box behind a marking (and the price box): a wash of the theme's accent on the card
+	markFill(c, hot) { return mix(c.raised, c.accent, hot ? 0.28 : 0.16); }
+	copy(text) {
+		try { utils.SetClipboardText(text); } catch (e) { log('copy failed:', e.message); return; }
+		if (this.copied) clearTimeout(this.copied);
+		this.copied = setTimeout(() => { this.copied = 0; if (this.app.screenId === 'details') this.app.repaintRect(this.rect); }, 1500);
+		this.app.repaintRect(this.rect);
 	}
 
 	// ---- Your listening: the counts, your rating, a timeline of every play, plays by year
@@ -725,7 +874,7 @@ class DetailsScreen {
 		if (!m) return y;
 		y += gu(1);
 		const h = gu(7.5), i = this.hits.length, hot = m !== 'wait' && i === this.hot;
-		if (!this.dry) roundRect(gr, x, y, w, h, px(10), hot ? c.hover : c.bg);
+		if (!this.dry) roundRect(gr, x, y, w, h, px(10), this.markFill(c, hot));
 		if (m === 'wait') this.T(gr, 'Asking Discogs for prices\u2026', f.small, c.faint, x + gu(2), y, w - gu(4), h, DT_LINE);
 		else {
 			const link = w > gu(52) ? 'See the copies \u2197' : '\u2197', lw = this.tw(gr, link, f.small) + gu(1);

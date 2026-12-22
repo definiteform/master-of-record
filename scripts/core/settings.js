@@ -35,6 +35,7 @@ const SETTING_DEFS = {
 	'discogs.collectionDaily': { def: true, group: 'Accounts', label: 'Update your Discogs collection and wantlist once a day', hidden: true },
 	'settings.group':   { def: 'discogs' }, // which group is open in Settings, Discogs and scrobbling ('' for none)
 	'discogs.prices': { def: true, group: 'Accounts', label: 'Discogs prices in Details', hidden: true },
+	'discogs.pressing': { def: true, group: 'Accounts', label: 'Pressing details in Details', hidden: true },
 	'discogs.notOwnedFolders': { def: null, label: 'Collection folders that do not count as owned' },
 	'motion.reduce':    { def: false, group: 'Essentials', label: 'Reduce motion (records, tape and covers stay still)' },
 	'covers.animate':   { def: true, group: 'Essentials', label: 'Play animated covers' },
