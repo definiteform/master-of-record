@@ -13,8 +13,8 @@ pretty good too.
 
 ![Home](docs/screenshots/home.png)
 
-> All the pictures here use a made-up sample library (`tools/make_synthetic_library.py`)
-> with made-up plays, so none of it is anyone's real collection.
+> The pictures show the skin on my own library of about 16,000 albums, with the usernames
+> blurred and label logos left out.
 
 ---
 
@@ -342,6 +342,10 @@ take effect immediately.
 | **About** | version, the skin's data folder, **back up and restore your settings** (themes, Home, loved labels and their logos, grouping and accounts, all in one file), rebuild cover pictures, the log, refresh Home |
 
 ![Settings, Playlist](docs/screenshots/settings-playlist.png)
+
+![Settings, Library](docs/screenshots/settings-library.png)
+
+![Settings, Discogs and Last.fm](docs/screenshots/settings-accounts.png)
 
 ---
 
