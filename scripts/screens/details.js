@@ -100,7 +100,7 @@ class DetailsScreen {
 		d.ratingText = parseFloat(d.rating) > 0 ? `${parseFloat(d.rating).toFixed(2)} of 5` + (d.votes ? `  (${d.votes} votes)` : '') : '';
 		d.codecText = [d.codec, d.profile].filter(Boolean).join(' · ');
 		// names without Discogs' (2); the All tags table keeps the tags as written
-		d.labelText = Names.showLabels(d.label, d.lid).split(', ').join('\n');
+		d.labelText = Names.plainLabels(d.label).split(', ').join('\n');
 		d.artistShow = Names.strip(d.artist); d.catnoText = splitLabels(d.catno).join('\n');
 		d.firstText = detStamp(d.first); d.lastText = detStamp(d.last); d.addedText = detStamp(d.added);
 		d.seriesText = [d.series, d.seriesNo].filter(Boolean).join(', ');
@@ -123,16 +123,29 @@ class DetailsScreen {
 		if (rel && rel.Count) {
 			const rows = fb.TitleFormat(TAG.POS + '$char(1)%title%$char(1)%length%$char(1)' + pc + '$char(1)' + lc + '$char(1)%path%|%subsong%$char(1)$if2(%artist%,%album artist%)$char(1)' + PLAYS_TF_LOCAL + '$char(1)' + PLAYS_TF_LFM).EvalWithMetadbs(rel);
 			const me = h.Path + '|' + h.SubSong, albumH = [], albumL = [];
+			const songs = new Map(); // copies of a song add up as on Home (songTotal, core/plays.js)
 			let max = 1;
 			for (const r of rows) {
 				const p = r.split('\u0001');
 				const ph = Plays.here(p[7], p[6], p[1], parseInt(p[3], 10) || 0), pl = Plays.dates(p[8]);
-				for (const t of ph) albumH.push(t);
-				for (const t of pl) albumL.push(t);
 				const t = { pos: p[0], title: p[1], len: p[2], plays: Math.max(parseInt(p[3], 10) || 0, ph.length), lfm: Math.max(LastfmCounts.best(p[4], p[6], p[1]), pl.length), me: p[5] === me };
-				d.albumUndated += t.plays - ph.length; d.albumAll += t.plays;
-				d.albumPlays += t.plays; d.albumLfm += t.lfm; max = Math.max(max, t.plays);
+				const k = Plays.song(p[6], p[1]), dir = p[5].slice(0, p[5].lastIndexOf('\\'));
+				let s = songs.get(k);
+				if (!s) songs.set(k, s = { recs: new Map(), here: new Set(), there: new Set(), lfm: 0, known: Plays.songsLastfm(p[6], p[1]) });
+				const rk = p[3] + '\u0002' + p[7], own = Plays.count(p[7]);
+				let q = s.recs.get(rk); if (!q) s.recs.set(rk, q = { c: t.plays, u: Math.max(0, t.plays - own), by: new Map() });
+				q.by.set(dir, (q.by.get(dir) || 0) + 1); s.lfm = Math.max(s.lfm, t.lfm);
+				for (const v of ph) s.here.add(v);
+				for (const v of pl) s.there.add(v);
+				max = Math.max(max, t.plays);
 				d.tracks.push(t);
+			}
+			for (const s of songs.values()) {
+				const recs = [...s.recs.values()].map(q => { const m = Math.max(...q.by.values()); return { c: q.c * m, u: q.u * m }; });
+				const n = Math.max(s.here.size, songTotal(recs, Math.max(s.lfm, s.known)));
+				d.albumPlays += n; d.albumAll += n; d.albumUndated += n - s.here.size; d.albumLfm += Math.max(s.lfm, s.there.size);
+				for (const v of s.here) albumH.push(v);
+				for (const v of s.there) albumL.push(v);
 			}
 			d.maxPlays = max;
 			if (rel.Count > 1) { album = [albumH, albumL]; }
@@ -142,6 +155,9 @@ class DetailsScreen {
 		d.axis = Plays.axis(here, there, ...(album || []));
 		const bars = (h, l) => ({ here: d.axis ? Plays.bars(d.axis, h) : [], lfm: d.axis ? Plays.bars(d.axis, l) : [] });
 		d.trackBars = bars(here, there); d.albumBars = album ? bars(...album) : null;
+		const ed = Plays.editions(h); // all your editions together, the same number as on Home
+		d.editions = ed ? ed.of : 1;
+		if (ed) d.albumPlays = Math.max(d.albumPlays, ed.n);
 		d.albumPlays = d.albumPlays ? d.albumPlays.toLocaleString() : '';
 		d.albumLfm = d.albumLfm ? d.albumLfm.toLocaleString() : '';
 		d.plays = d.plays ? d.plays.toLocaleString() : '0';
@@ -477,7 +493,7 @@ class DetailsScreen {
 		let ly = y;
 		// the label: its logo when it is a label you love, else its name, large
 		const loved = d.label ? LovedLabels.match(d.label, d.series) : null;
-		const labels = d.label ? Names.showLabels(d.label, d.lid).split(', ') : [];
+		const labels = d.label ? Names.plainLabels(d.label).split(', ') : [];
 		if (loved) {
 			const lh = Math.min(LovedLabels.fitHeight(loved, lw, gu(4), gu(8)), gu(8));
 			if (!this.dry) LovedLabels.draw(gr, loved, x, ly, lw, lh, c.text, 'left');
@@ -553,7 +569,7 @@ class DetailsScreen {
 		const stats = [[d.plays, 'plays here']];
 		if (d.lfm) stats.push([d.lfm, 'on Last.fm']);
 		else if (d.lfmNote) stats.push(['\u2014', 'on Last.fm  \u24D8', d.lfmNote]);
-		if (d.albumPlays) stats.push([d.albumPlays, 'album plays']);
+		if (d.albumPlays) stats.push([d.albumPlays, d.editions > 1 ? `album plays, ${d.editions} editions` : 'album plays']);
 		if (d.albumLfm) stats.push([d.albumLfm, 'album on Last.fm']);
 		let sx = x;
 		for (const [n, label, tip] of stats) {

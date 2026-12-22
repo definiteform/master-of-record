@@ -85,7 +85,8 @@ class HomeScreen {
 		if (this.loading) { this.stale = true; return; }
 		if (!fb.IsLibraryInitialised || !fb.IsLibraryInitialised()) { this.stale = true; return; }
 		this.loading = true; this.stale = false;
-		const fields = { playCount: Settings.get('stats.playCount'), lastPlayed: Settings.get('stats.lastPlayed'), lastfmCount: Settings.get('stats.lastfmCount'), lastfmFile: LASTFM_FILE };
+		const fields = { playCount: Settings.get('stats.playCount'), lastPlayed: Settings.get('stats.lastPlayed'), lastfmCount: Settings.get('stats.lastfmCount'), lastfmFile: LASTFM_FILE,
+			rules: Plays.rules, sameSong: Plays.sameSong, totalDbs: Plays.totalDbs };
 		const done = res => {
 			this.loading = false;
 			this.handles = res.handles;
@@ -96,7 +97,7 @@ class HomeScreen {
 			Db.setCache('home', res);
 			log(`Home: ${res.totals.tracks} tracks in ${res.timing.totalMs} ms (in order ${res.timing.sortMs} ms, one batch ${res.timing.evalMs} ms, Discogs record ${res.timing.dbMs} ms)`);
 			this.loadCovers();
-			this.app.repaintRect(this.rect);
+			this.app.repaint(); // the other screens show an album's total too
 			if (this.stale) this.refreshSoon();
 		};
 		const fail = e => { log('Home worker failed, using panel thread:', e && e.message); try { done(homeStatsJob(fields, HOME_LIMITS, DB_PATH)); } catch (e2) { this.loading = false; log('Home failed:', e2.message); } };

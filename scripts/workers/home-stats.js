@@ -19,6 +19,7 @@ function homeStatsJob(fields, limits, dbPath) {
 		'%discogs_rating%', '%discogs_votes%', '$if2(%discogs_released_raw%,%discogs_released%)', '%length_seconds%', '%added%',
 		'$if2(%artist%,%album artist%)', '%title%',
 		'[%played_times_js%]', '[%lastfm_played_times_js%]', // every play here and on Last.fm (Enhanced Playback Statistics)
+		'$directory_path(%path%)',
 	].join('$char(1)');
 	// play times to milliseconds (see core/plays.js; repeated here because the worker stands alone)
 	const FIRST = Date.UTC(1990, 0, 1), LAST = Date.now() + 86400000; // outside this, a broken value, not a play
@@ -55,26 +56,70 @@ function homeStatsJob(fields, limits, dbPath) {
 	const val = s => (s === '?' ? '' : s); // foobar2000 writes ? for a tag that is not there
 	const t1 = Date.now();
 
+	// one song, however its copies spell it, and how its copies add up: core/plays.js
+	const rules = new Function(fields.rules)(), alias = fields.sameSong || {}, artistKeys = new Map();
+	const songOf = (artist, title) => {
+		let a = artistKeys.get(artist);
+		if (a === undefined) artistKeys.set(artist, a = rules.songArtist(artist) + '|');
+		const k = a + rules.songTitle(title);
+		return alias[k] || k;
+	};
+	const known = new Map(); // more Last.fm totals (Plays.totalDbs)
+	for (const file of fields.totalDbs || []) {
+		try {
+			if (!utils.IsFile(file)) continue;
+			const db = utils.OpenDatabase(file);
+			try { for (const r of db.Query('SELECT key, COUNT(*) AS n FROM play GROUP BY key', [])) known.set(r.key, (known.get(r.key) || 0) + Number(r.n)); } finally { db.Close(); }
+		} catch (e) { console.log('[MoR] Last.fm totals: ' + e.message); }
+	}
+
 	const albums = new Map();
 	// Copies of one album (another pressing, another rip) are one album in the lists of what
-	// you play. Copies belong together when they share a Discogs master release, or the artist
-	// and title with the same year, or the artist and title where one has no master release.
-	const copies = new Map();
+	// you play. Copies belong together when they share the artist and title with the same year,
+	// or the artist and title where one has no master release, or a Discogs master release and
+	// most of their songs (or the title, but for a disc number). The number alone is not enough:
+	// files tagged with another album's release would tie two different albums together, and so on.
+	const copies = new Map(), names = new Array(rows.length);
+	const plain = s => s.toLowerCase().replace(/[\s,:([-]*\b(?:disc|disk|cd)\s*\d+\b.*$/, '').trim();
 	for (let i = 0; i < rows.length; i++) {
-		const p = rows[i].split('\u0001', 12).map(val), key = p[0] + '\u0002' + p[1] + '\u0002' + p[10];
-		const year = (/\d{4}/.exec(p[2]) || [''])[0], mid = parseInt(p[11], 10) || 0, o = copies.get(key);
-		if (!o) copies.set(key, { key, name: (p[0].trim() + '\u0002' + p[1].trim()).toLowerCase(), year, mid, up: null });
+		const p = rows[i].split('\u0001', 21).map(val), key = p[0] + '\u0002' + p[1] + '\u0002' + p[10];
+		names[i] = songOf(p[19], p[20]);
+		const year = (/\d{4}/.exec(p[2]) || [''])[0], mid = parseInt(p[11], 10) || 0;
+		let o = copies.get(key);
+		if (!o) copies.set(key, o = { key, name: (p[0].trim() + '\u0002' + p[1].trim()).toLowerCase(), artist: p[0], album: p[1], year, mid, up: null, songs: new Set() });
 		else { // tracks that disagree: the earliest year and the lowest number, whichever is read first
 			if (year && (!o.year || year < o.year)) o.year = year;
 			if (mid && (!o.mid || mid < o.mid)) o.mid = mid;
 		}
+		o.songs.add(names[i].slice(names[i].indexOf('|') + 1));
 	}
+	const sharesSongs = (x, y, named) => { // named: the artist and title are the same already
+		const [a, b] = x.songs.size <= y.songs.size ? [x.songs, y.songs] : [y.songs, x.songs];
+		let n = 0; for (const t of a) if (b.has(t)) n++;
+		return n >= a.size / 2 && (named || n >= b.size / 4) && (n >= 3 || rules.songArtist(x.artist) === rules.songArtist(y.artist)); // a stray track or two proves nothing
+	};
+	const sameAlbum = (x, y) => x.name === y.name || sharesSongs(x, y)
+		|| (rules.songArtist(x.artist) === rules.songArtist(y.artist) && plain(x.album) === plain(y.album));
 	const top = o => { while (o.up) o = o.up; return o; };
 	const join = (x, y) => { x = top(x); y = top(y); if (x !== y) y.up = x; };
 	const same = new Map(), byName = new Map();
 	for (const o of copies.values()) {
-		for (const k of [o.mid ? 'm' + o.mid : '', o.year ? 'y' + o.year + '\u0002' + o.name : '']) if (k) { const q = same.get(k); if (q) join(q, o); else same.set(k, o); }
+		if (o.mid) { // the albums found under this master release so far that it is a copy of
+			const l = same.get('m' + o.mid);
+			if (!l) same.set('m' + o.mid, [o]);
+			else { for (const q of l) if (top(q) !== top(o) && sameAlbum(q, o)) join(q, o); l.push(o); }
+		}
+		if (o.year) { const k = 'y' + o.year + '\u0002' + o.name, l = same.get(k); if (l) l.push(o); else same.set(k, [o]); }
 		const l = byName.get(o.name); if (l) l.push(o); else byName.set(o.name, [o]);
+	}
+	// the same artist, title and year: one album, unless Discogs has them as different ones and
+	// they share no songs (a series, a title many albums have)
+	for (const [k, l] of same) {
+		if (k[0] !== 'y' || l.length < 2) continue;
+		const known = l.filter(o => o.mid), rest = l.filter(o => !o.mid);
+		known.forEach((x, i) => { for (let j = 0; j < i; j++) if (top(x) !== top(known[j]) && sharesSongs(x, known[j], true)) join(known[j], x); });
+		const one = new Set(known.map(top)).size === 1;
+		for (const o of rest) { const q = known.find(x => sharesSongs(x, o, true)) || (one ? known[0] : rest[0]); if (q !== o) join(q, o); }
 	}
 	// every decision is made from the groups as they are now, before joining more, and nothing
 	// below depends on the order of the library (it is not the same at every start)
@@ -90,7 +135,7 @@ function homeStatsJob(fields, limits, dbPath) {
 	const groups = new Map(), groupOf = new Map();
 	for (const o of copies.values()) {
 		const t = top(o); let g = groups.get(t);
-		if (!g) groups.set(t, g = { id: o.key, copies: [], plays: 0, lfm: 0, last: '', added: '', records: new Map(), lfmBy: new Map(), times: new Set() });
+		if (!g) groups.set(t, g = { id: o.key, copies: [], plays: 0, lfm: 0, last: '', added: '', songs: new Map() });
 		if (o.key < g.id) g.id = o.key;
 		g.copies.push(o.key); groupOf.set(o.key, g);
 	}
@@ -109,18 +154,24 @@ function homeStatsJob(fields, limits, dbPath) {
 		const plays = Math.max(parseInt(p[3], 10) || 0, here.length);
 		const lfm = Math.max(lfmOf(p[5], p[19], p[20]), there.length);
 		a.plays += plays; a.lfm += lfm; a.tracks++;
-		const g = groupOf.get(key), many = g.copies.length > 1, name = many ? p[20].trim().toLowerCase() : '';
-		if (!many) { g.plays += plays; g.lfm += lfm; }
-		else {
-			// copies with the same tags share one play record: it counts as often as the copy that has it most
-			if (plays) { const k = name + '\u0002' + plays + '\u0002' + p[4] + '\u0002' + p[21], q = g.records.get(k) || new Map(); g.records.set(k, q); q.set(key, (q.get(key) || 0) + plays); }
-			const was = g.lfmBy.get(name) || 0; if (lfm > was) { g.lfm += lfm - was; g.lfmBy.set(name, lfm); }
+		// the copies of a song (other editions, other folders) add up: rules.songTotal, below
+		const g = groupOf.get(key), name = names[i], dir = key + '\u0002' + p[23];
+		let s = g.songs.get(name);
+		const again = !!s;
+		if (!s) g.songs.set(name, s = { recs: new Map(), lfm: 0, lists: here.length || there.length ? [here, there] : null, seen: null });
+		else if (!s.seen) s.seen = { here: new Set(s.lists ? s.lists[0] : []), lfm: new Set(s.lists ? s.lists[1] : []) };
+		// copies with the same tags share one play record: it counts as often as the folder that has it most
+		if (plays) {
+			const k = plays + '\u0002' + p[4] + '\u0002' + p[21];
+			let r = s.recs.get(k); if (!r) s.recs.set(k, r = { c: plays, u: plays - here.length, by: new Map() });
+			r.by.set(dir, (r.by.get(dir) || 0) + 1);
 		}
+		if (lfm > s.lfm) { g.lfm += lfm - s.lfm; s.lfm = lfm; }
 		if (p[4] && p[4] > g.last) g.last = p[4];
 		if (p[18] && p[18] > g.added) g.added = p[18];
 		for (const [list, src] of [[here, 'here'], [there, 'lfm']]) {
 			for (const t of list) {
-				if (many) { const k = src + t + name; if (g.times.has(k)) continue; g.times.add(k); } // the same play, seen in another copy
+				if (again) { if (s.seen[src].has(t)) continue; s.seen[src].add(t); } // the same play, seen in another copy
 				const yi = yearIdx(t), y = 1990 + yi;
 				const Y = years[y] || (years[y] = { here: 0, lfm: 0 }); Y[src]++;
 				if (t >= monthStart) {
@@ -143,7 +194,20 @@ function homeStatsJob(fields, limits, dbPath) {
 		tracks++;
 	}
 	const all = [...albums.values()];
-	for (const g of groups.values()) for (const q of g.records.values()) g.plays += Math.max(...q.values());
+	const editions = {}; // albums you have more than one edition of: [plays of all of them, editions]
+	for (const g of groups.values()) {
+		for (const [name, s] of g.songs) {
+			const recs = [];
+			for (const r of s.recs.values()) { const m = Math.max(...r.by.values()); recs.push({ c: r.c * m, u: r.u * m }); }
+			g.plays += recs.length === 1 ? recs[0].c : rules.songTotal(recs, Math.max(s.lfm, known.get(name) || 0));
+		}
+		if (g.copies.length > 1) { // a few stray files are not an edition: it has half the songs of the fullest copy of that title, or six
+			const cs = g.copies.map(k => copies.get(k)), most = {};
+			for (const o of cs) most[o.name] = Math.max(most[o.name] || 0, o.songs.size);
+			const of = cs.filter(o => o.songs.size >= Math.min(6, most[o.name] / 2)).length;
+			for (const k of g.copies) editions[k] = [g.plays, of];
+		}
+	}
 	// one entry for each album, shown as the copy that has the most of `by`
 	const one = (g, by) => {
 		let r = null;
@@ -231,6 +295,7 @@ function homeStatsJob(fields, limits, dbPath) {
 	return {
 		recent: recent.map(strip), most: most.map(strip), onday: ondayList.map(strip), history: history.map(strip),
 		added: added.map(strip), unplayed: unplayed.map(strip), rediscover: rediscover.map(strip), random: random.map(strip), handles,
+		editions,
 		listening: { years: yearList, months: monthList, playsHere, playsLfm, firstPlay, day: today },
 		totals: { tracks, albums: all.length, playedTracks, seconds, withDiscogs, unplayedVinyl },
 		formats, countries, media,

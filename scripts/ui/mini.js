@@ -175,7 +175,7 @@ class MiniPlayer {
 		const v = TF_MINI.EvalWithMetadb(h).split('\u0001').map(s => (s === '?' ? '' : s));
 		const [title, artist, album, catno, label, year, pos, format, artistId, labelId] = v;
 		this.d = { title: fb.PlaybackLength > 0 ? title : (App.np.title || title), rawArtist: artist, artist: Names.strip(artist), album, catno: splitLabels(catno)[0] || '',
-			label: Names.strip(splitLabels(Names.showLabels(label, labelId))[0] || ''), year, pos, kind: Media.kindOf(format), artistId };
+			label: splitLabels(Names.plainLabels(label))[0] || '', year, pos, kind: Media.kindOf(format), artistId };
 		this.d.love = !!artist && !/^various( artists)?$/i.test(artist);
 		this.d.next = this.shape === 'card' ? this.nextTrack() : null;
 		const s = this.size(), size = this.shape === 'bar' ? s.h - px(6) : s.w - this.rail(), key = h.Path + '|' + h.SubSong + '|' + size;

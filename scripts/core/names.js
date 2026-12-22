@@ -59,7 +59,7 @@ const Names = {
 	revive(o) {
 		const reg = { label: new Map(), artist: new Map() };
 		for (const k of ['label', 'artist']) for (const [base, forms, byId, rawId, raws] of o[k] || []) {
-			reg[k].set(base, { forms: new Map(forms), byId: new Map(byId.map(([id, c, ot, min, max]) => [id, { countries: new Map(c), others: new Map(ot), min, max }])), rawId: new Map(rawId), raws: new Map(raws) });
+			reg[k].set(base, { label: k === 'label', forms: new Map(forms), byId: new Map(byId.map(([id, c, ot, min, max]) => [id, { countries: new Map(c), others: new Map(ot), min, max }])), rawId: new Map(rawId), raws: new Map(raws) });
 		}
 		return reg;
 	},
@@ -159,8 +159,9 @@ const Names = {
 		return best;
 	},
 
-	// what tells this one apart: its country, else a name it goes with (an
-	// artist on the label, the artist's label), else its years, else its ID.
+	// what tells this one apart: its country, else (for an artist) the label they are
+	// on, else its years, else its ID. Never an artist for a label: "Warner Bros.
+	// Records · Some Band" reads as if the band were part of the label's name.
 	// Worked out once per entry and kept: a name like "Not On Label" can have
 	// hundreds of Discogs IDs, and comparing each with all the others every time
 	// took seconds.
@@ -180,7 +181,7 @@ const Names = {
 		}
 		const mine = e.byId.get(id), t = e.tops.get(id) || { c: '', w: '' };
 		if (t.c && e.topCount.get(t.c) === 1) h = t.c;
-		else if (t.w && e.withOther.get(t.w) === 1) h = t.w;
+		else if (!e.label && t.w && e.withOther.get(t.w) === 1) h = t.w;
 		else {
 			const yrs = mine && mine.min <= mine.max ? (mine.min === mine.max ? String(mine.min) : `${mine.min}\u2013${mine.max}`) : '';
 			let apart = !!yrs;
@@ -210,7 +211,11 @@ const Names = {
 		return [...out];
 	},
 
-	// a list of labels ("A, B") as shown
+	// the labels of one release, on its own page or panel: only the names, as there is
+	// nothing beside them to tell apart
+	plainLabels(s) { return [...new Set(splitLabels(s).map(l => this.form(this.entry('label', l), l)))].join(', '); },
+
+	// a list of labels ("A, B") as shown in lists, where two of one name can meet
 	showLabels(s, ids) {
 		const ls = splitLabels(s), lids = this.ids(ids);
 		return ls.map((l, i) => this.show('label', l, ls.length === lids.length ? lids[i] : ls.length === 1 ? lids[0] : '')).join(', ');

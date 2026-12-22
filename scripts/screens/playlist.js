@@ -224,7 +224,7 @@ class PlaylistScreen {
 		const st = this.tracks[i];
 		d.fav = LovedLabels.artist(st[28], st[21]); d.artistsRaw = st[28];
 		d.badge = audioQuality(d.q);
-		d.rawLabel = d.label; d.label = Names.showLabels(d.label.split(/\u0003|\r?\n/).join(', '), d.lid).split(', ').join('\n');
+		d.rawLabel = d.label; d.label = Names.plainLabels(d.label.split(/\u0003|\r?\n/).join(', ')).split(', ').join('\n');
 		d.artist = Names.show('artist', d.artist, Names.ids(d.aid)[0] || ''); d.catno = splitLabels(d.catno).join('\n');
 		d.notesText = cleanDiscogsMarkup(d.notes);
 		d.profileText = d.notesText ? '' : cleanDiscogsMarkup(d.profile);
@@ -577,7 +577,7 @@ class PlaylistScreen {
 		txt(gr, sum, f.small, c.faint, x, y, w, gu(3));
 		if (d.badge) drawQualityBadge(gr, d.badge, x + textW(gr, sum, f.small) + gu(1.5), y + Math.floor((gu(3) - BADGE_H()) / 2), BADGE_H());
 		y += gu(4);
-		if (d.plays || d.lfm) { txt(gr, `${d.plays.toLocaleString()} plays here  ·  ${d.lfm.toLocaleString()} on Last.fm`, f.small, c.dim, x, y, w, gu(3)); y += gu(4); }
+		if (d.plays || d.lfm) { const e = Plays.editions(d.h); txt(gr, Plays.text(Math.max(d.plays, e ? e.n : 0), d.lfm, e ? e.of : 1), f.small, c.dim, x, y, w, gu(3)); y += gu(4); }
 		if (parseFloat(d.rating) > 0) { txt(gr, `\u2605 ${parseFloat(d.rating).toFixed(2)}` + (d.votes ? `  (${(parseInt(d.votes, 10) || 0).toLocaleString()} votes)` : ''), f.small, c.accent, x, y, w, gu(3)); y += gu(4); }
 		y = this.paintFacts(gr, x, y, w, ['label', 'catno', 'released', 'country', 'format', 'genre', 'style', 'quality'].filter(k => d[k]).map(k => [CHIP_LABEL[k], k === 'quality' ? kbps(d[k]) : d[k]]));
 		y += px(4);
@@ -702,7 +702,7 @@ class PlaylistScreen {
 		else if (l >= 0) tip = this.links[l].tip;
 		else if (h >= 0 && this.rows[h].t === 'track') {
 			const t = this.tracks[this.rows[h].i];
-			tip = `${(parseInt(t[6], 10) || 0).toLocaleString()} plays here  ·  ${(parseInt(t[7], 10) || 0).toLocaleString()} on Last.fm`;
+			tip = Plays.text(parseInt(t[6], 10) || 0, parseInt(t[7], 10) || 0);
 		} else if (h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5)) tip = this.rows[h].folded ? 'Expand this group' : 'Collapse this group';
 		else if (h >= 0 && (this.rows[h].t === 'group' || this.rows[h].t === 'album')) tip = 'Click to select, double-click to play';
 		const hf = h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5) ? this.rows[h].i : -1;

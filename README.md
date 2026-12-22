@@ -329,7 +329,7 @@ its own database of your releases so every screen can use them straight away.
 
 Those numbers Discogs puts after names, like "Warp (2)", are never shown. Two names only
 count as the same artist or label when their Discogs IDs match, and when two different ones
-share a name you get a short hint to tell them apart ("Ines Calder · Japan").
+share a name, a short hint in the lists tells them apart ("Ines Calder · Japan").
 
 **Your collection and wantlist** (on Home, in Details and in the Library) come straight from
 Discogs using your username, once a day or whenever you press **Update now**. A private
