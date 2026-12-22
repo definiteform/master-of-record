@@ -255,15 +255,15 @@ new playlist, show it in Details, or open the release on Discogs.
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-oxblood.png"><img src="docs/screenshots/theme-oxblood.png" alt="Oxblood"></a><br>Oxblood</td>
 </tr>
 <tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-sheffield-night.png"><img src="docs/screenshots/theme-sheffield-night.png" alt="Sheffield Night"></a><br>Sheffield Night</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-sheffield-day.png"><img src="docs/screenshots/theme-sheffield-day.png" alt="Sheffield Day"></a><br>Sheffield Day</td>
+</tr>
+<tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-green.png"><img src="docs/screenshots/theme-neon-green.png" alt="Neon green"></a><br>Neon green</td>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-event-horizon.png"><img src="docs/screenshots/theme-event-horizon.png" alt="Event Horizon"></a><br>Event Horizon</td>
 </tr>
 <tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-ops-console.png"><img src="docs/screenshots/theme-ops-console.png" alt="Ops Console"></a><br>Ops Console</td>
-<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-sheffield-night.png"><img src="docs/screenshots/theme-sheffield-night.png" alt="Sheffield Night"></a><br>Sheffield Night</td>
-</tr>
-<tr>
-<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-sheffield-day.png"><img src="docs/screenshots/theme-sheffield-day.png" alt="Sheffield Day"></a><br>Sheffield Day</td>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/themes-gallery.png"><img src="docs/screenshots/themes-gallery.png" alt="The theme gallery"></a><br>The theme gallery</td>
 </tr>
 </table>
