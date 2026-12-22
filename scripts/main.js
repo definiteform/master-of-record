@@ -337,7 +337,7 @@ const App = {
 };
 
 Names.onChange = () => { if (App.screens.playlist) App.screens.playlist.changed(); App.repaint(); };
-LovedLabels.onChange = () => { if (App.screens.playlist) App.screens.playlist.labelsChanged(); App.repaint(); };
+LovedLabels.onChange = () => { const p = App.screens.playlist, d = App.screens.details; if (p) p.labelsChanged(); if (d && d.cardH) d.cardH.clear(); App.repaint(); }; // a logo that arrives changes the height of Details' cards
 
 // ------------------------------------------------------------------ callbacks
 function on_size(w, h) { App.w = w; App.h = h; Paint.area = 'all'; if (w && h) App.layout(); }
