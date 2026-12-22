@@ -33,10 +33,11 @@ const HOME_BLOCKS = {
 	history:    { name: 'Recently played',         details: ['Last 5', 'Last 10', 'Last 20'] },
 };
 const HOME_DEFAULT = [
+	{ id: 'actions', width: 0.5, detail: 0 }, { id: 'onday', width: 0.5, detail: 0 },
+	{ id: 'years', width: 0.5, detail: 0 }, { id: 'shelf', width: 0.5, detail: 0 },
+	{ id: 'media', width: 0.5, detail: 1 }, { id: 'history', width: 0.5, detail: 0 },
 	{ id: 'recent', width: 1, detail: 1 }, { id: 'most', width: 1, detail: 1 },
-	{ id: 'actions', width: 0.5, detail: 0 }, { id: 'shelf', width: 0.5, detail: 1 },
-	{ id: 'media', width: 1, detail: 1 }, { id: 'collection', width: 1, detail: 1 },
-	{ id: 'onday', width: 0.5, detail: 0 }, { id: 'years', width: 0.5, detail: 0 },
+	{ id: 'collection', width: 1, detail: 1 },
 ];
 const HOME_WIDTHS = [1, 2 / 3, 1 / 2, 1 / 3];
 const HOME_WIDTH_NAMES = ['Full', '2/3', '1/2', '1/3'];
@@ -51,6 +52,32 @@ const SAVED_FILTERS = {
 	unvinyl: { name: 'Unplayed vinyl', query: 'discogs_format HAS vinyl AND (play_count MISSING OR play_count IS 0)' },
 	never:   { name: 'Never played',   query: 'play_count MISSING OR play_count IS 0' },
 };
+
+// Home's blocks in the rows they fill, left to right: { b, i: place in the list, at, share } (at
+// and share are parts of the width).
+function homeRows(list) {
+	const rows = []; let used = 2;
+	list.forEach((b, i) => {
+		const share = Math.min(1, Math.max(0.2, +b.width || 1));
+		if (used + share > 1.001) { rows.push([]); used = 0; }
+		rows[rows.length - 1].push({ b, i, at: used, share });
+		used += share;
+	});
+	return rows;
+}
+// Moves block i to the row above (dir -1) or below (dir 1) and returns its new place in the list.
+// It trades places with the block it lands on when both are as wide; else it goes in beside it.
+function homeMove(list, i, dir) {
+	const rows = homeRows(list), n = rows.findIndex(row => row.some(o => o.i === i)), to = rows[n + dir];
+	if (n < 0 || !to) return i;
+	const me = rows[n].find(o => o.i === i), over = o => Math.min(o.at + o.share, me.at + me.share) - Math.max(o.at, me.at);
+	const on = to.reduce((a, o) => (over(o) > over(a) + 0.001 ? o : a));
+	if (Math.abs(on.share - me.share) < 0.01) { [list[i], list[on.i]] = [list[on.i], list[i]]; return on.i; }
+	const wide = me.share > on.share, end = to[dir < 0 ? 0 : to.length - 1]; // a wider one goes past the whole row
+	const [b] = list.splice(i, 1), place = wide ? end.i : on.i; // its place once taken out: one less when moving down
+	list.splice(place, 0, b);
+	return place;
+}
 
 class HomeScreen {
 	constructor(app) {
@@ -175,6 +202,11 @@ class HomeScreen {
 
 		y = this.paintBlocks(gr, left, y, width);
 		this.contentH = y + this.scroll - r.y + gu(2);
+		if (this.follow) { // a block just moved up or down: scroll along with it
+			const v = this.follow, now = this.hits.find(h => h.kind === 'edit' && h.idx === v.idx), was = this.scroll;
+			this.follow = null;
+			if (now) { this.scroll += now.r.y - v.y; this.clamp(); if (this.scroll !== was) { gr.FillSolidRect(r.x, r.y, r.w, r.h, c.bg); return this.paint(gr); } }
+		}
 		this.sb.paint(gr, r, this.scroll, this.contentH);
 	}
 
@@ -199,30 +231,24 @@ class HomeScreen {
 	}
 	saveLayout(list) { Settings.set('home.layout', list); this.app.repaintRect(this.rect); }
 
-	// blocks fill rows left to right; a row's height is its tallest block
+	// blocks fill rows left to right; each starts right under the ones above it, so a tall
+	// block leaves no gap beside it
 	paintBlocks(gr, left, y, width) {
 		const c = Theme.c, f = Theme.f, list = this.layoutList(), gap = gu(5), edit = this.editing;
-		let row = [], used = 0;
-		const flush = () => {
-			if (!row.length) return;
-			let bottom = y;
-			for (const it of row) {
+		const rows = homeRows(list);
+		const y0 = y, done = []; // the blocks painted so far: { at, to, end }
+		rows.forEach((row, n) => {
+			for (const o of row) {
+				const to = o.at + o.share, y = done.reduce((m, q) => (q.at < to - 0.01 && q.to > o.at + 0.01 ? Math.max(m, q.end) : m), y0);
+				const it = { b: o.b, i: o.i, n: list.length, x: left + Math.round(o.at * (width + gap)), w: Math.round(o.share * (width + gap)) - gap, above: n > 0, below: n < rows.length - 1 };
 				const top = y + (edit ? gu(4.5) : 0);
 				let end = this.paintBlock(gr, it.b, it.x, top, it.w);
 				if (end === null) continue; // nothing to show yet (and not editing)
 				if (edit) end = this.paintEditFrame(gr, it, y, end);
-				bottom = Math.max(bottom, end);
+				done.push({ at: o.at, to, end });
 			}
-			y = bottom; row = []; used = 0;
-		};
-		list.forEach((b, i) => {
-			const share = Math.min(1, Math.max(0.2, +b.width || 1));
-			if (used + share > 1.001) flush();
-			const x = left + Math.round(used * (width + gap)), w = Math.round(share * (width + gap)) - gap;
-			row.push({ b, i, x, w, n: list.length });
-			used += share;
 		});
-		flush();
+		y = done.reduce((m, q) => Math.max(m, q.end), y0);
 		if (edit) y = this.paintAddRow(gr, left, y, width, list);
 		return y;
 	}
@@ -255,21 +281,28 @@ class HomeScreen {
 		const wi = HOME_WIDTHS.findIndex(v => Math.abs(v - b.width) < 0.01);
 		const btns = [
 			['earlier', '\uE76B', 'Move earlier', it.i > 0],
+			['up', '\uE70E', 'Move up a row', it.above],
+			['down', '\uE70D', 'Move down a row', it.below],
 			['later', '\uE76C', 'Move later', it.i < it.n - 1],
 			['width', 'Width ' + HOME_WIDTH_NAMES[wi < 0 ? 0 : wi], 'Change its width: Full, 2/3, 1/2, 1/3', true],
 			spec.details ? ['detail', spec.details[Math.min(b.detail || 0, spec.details.length - 1)], 'Show less or more', true] : null,
 			['remove', '\uE711', 'Take it off Home (Add to Home brings it back)', true],
 		].filter(Boolean);
-		let bx = r.x + r.w - gu(1);
+		// a narrow block has room for all of them only when they are closer together
+		const size = (label, tight) => (label.length === 1 ? gu(tight ? 2.75 : 3.5) : textW(gr, label, f.small) + gu(tight ? 1.5 : 2.5));
+		const tight = btns.reduce((sum, b) => sum + size(b[1]) + gu(0.75), gu(1.25)) > r.w;
+		if (tight) for (const b of btns) if (b[0] === 'width') b[1] = b[1].replace('Width ', '');
+		const room = r.w - gu(1.5) - btns.reduce((sum, b) => sum + (b[0] === 'detail' ? 0 : size(b[1], tight)) + gu(0.25), 0); // what is left for the longest one
+		let bx = r.x + r.w - gu(tight ? 0.75 : 1);
 		const bh = gu(3);
 		for (let k = btns.length - 1; k >= 0; k--) {
-			const [op, label, tip, on] = btns[k], icon = label.length === 1, bw = icon ? gu(3.5) : textW(gr, label, f.small) + gu(2.5);
+			const [op, label, tip, on] = btns[k], icon = label.length === 1, bw = tight && op === 'detail' ? Math.min(room, size(label, tight)) : size(label, tight);
 			bx -= bw;
 			const br = { x: bx, y: top + gu(0.75), w: bw, h: bh }, hot = this.hot && this.hot.kind === 'edit' && this.hot.op === op && this.hot.idx === it.i;
 			roundRect(gr, br.x, br.y, br.w, br.h, px(12), hot ? c.accent : c.raised);
 			txt(gr, label, icon ? f.icon : f.small, hot ? c.onAccent : on ? c.text : c.faint, br.x, br.y, br.w, br.h, DT.center | DT_LINE);
 			if (on) this.hits.push({ kind: 'edit', op, idx: it.i, r: br, tip });
-			bx -= gu(0.75);
+			bx -= gu(tight ? 0.25 : 0.75);
 		}
 		return end + gu(1);
 	}
@@ -305,6 +338,7 @@ class HomeScreen {
 			if (!b) return;
 			if (h.op === 'earlier' && h.idx > 0) [list[h.idx - 1], list[h.idx]] = [list[h.idx], list[h.idx - 1]];
 			if (h.op === 'later' && h.idx < list.length - 1) [list[h.idx + 1], list[h.idx]] = [list[h.idx], list[h.idx + 1]];
+			if (h.op === 'up' || h.op === 'down') this.follow = { op: h.op, idx: homeMove(list, h.idx, h.op === 'up' ? -1 : 1), y: h.r.y }, this.hot = { ...h, idx: this.follow.idx }; // stays under the mouse (paint)
 			if (h.op === 'width') { const wi = HOME_WIDTHS.findIndex(v => Math.abs(v - b.width) < 0.01); b.width = HOME_WIDTHS[(wi + 1) % HOME_WIDTHS.length]; }
 			if (h.op === 'detail') { const n = HOME_BLOCKS[b.id].details.length; b.detail = ((b.detail || 0) + 1) % n; }
 			if (h.op === 'remove') list.splice(h.idx, 1);
@@ -355,7 +389,7 @@ class HomeScreen {
 
 	paintMost(gr, x, y, w, detail = 1) {
 		const c = Theme.c, f = Theme.f, list = this.data.most.slice(0, [5, 10, 20][detail] || 10);
-		y = this.heading(gr, 'Most played', x, y, w, list.length ? 'Plays here  ·  Last.fm' : '');
+		y = this.heading(gr, 'Most played', x, y, w, list.length ? 'Plays  ·  Last.fm' : '');
 		if (!list.length) { txt(gr, 'No play counts yet.', f.body, c.dim, x, y, w, gu(3)); return y + gu(6); }
 		const cols = w > px(900) ? 2 : 1, colW = Math.floor((w - (cols - 1) * gu(4)) / cols), rh = gu(6);
 		const max = Math.max(...list.map(a => a.plays), 1);
@@ -417,7 +451,7 @@ class HomeScreen {
 			: L.years.slice(-24).map(v => ({ label: String(v.y), here: v.here, lfm: v.lfm, tip: String(v.y) }));
 		const total = L.playsHere + L.playsLfm;
 		y = this.heading(gr, detail === 1 ? 'Plays, last 12 months' : 'Plays by year', x, y, w,
-			total ? `${L.playsHere.toLocaleString()} here  ·  ${L.playsLfm.toLocaleString()} on Last.fm` + (L.firstPlay ? `  ·  since ${Plays.stamp(L.firstPlay)}` : '') : '');
+			total ? `${L.playsHere.toLocaleString()} in foobar2000` + (L.playsLfm ? `  ·  ${L.playsLfm.toLocaleString()} only on Last.fm` : '') + (L.firstPlay ? `  ·  since ${Plays.stamp(L.firstPlay)}` : '') : '');
 		if (!total) return this.noHistory(gr, x, y, w);
 		const H = gu(14), n = bars.length, gap = gu(0.75), bw = Math.max(px(4), Math.floor((w - (n - 1) * gap) / Math.max(1, n)));
 		const max = Math.max(...bars.map(b => b.here + b.lfm), 1);
@@ -430,8 +464,8 @@ class HomeScreen {
 			if (i % every === 0 || i === n - 1) txt(gr, detail === 1 ? b.label : (n > 8 ? "'" + b.label.slice(2) : b.label), f.small, c.faint, bx - gu(1), y + H + px(4), bw + gu(2), gu(2.5), DT.center | DT_LINE);
 		});
 		y += H + gu(3);
-		roundRect(gr, x, y + px(6), px(10), px(10), px(2), c.accent); txt(gr, 'Here', f.small, c.dim, x + gu(2), y, gu(8), gu(2.5));
-		roundRect(gr, x + gu(9), y + px(6), px(10), px(10), px(2), mix(c.accent, c.bg, 0.55)); txt(gr, 'Last.fm', f.small, c.dim, x + gu(11), y, gu(10), gu(2.5));
+		roundRect(gr, x, y + px(6), px(10), px(10), px(2), c.accent); txt(gr, 'foobar2000', f.small, c.dim, x + gu(2), y, gu(11), gu(2.5));
+		roundRect(gr, x + gu(14), y + px(6), px(10), px(10), px(2), mix(c.accent, c.bg, 0.55)); txt(gr, 'Only on Last.fm', f.small, c.dim, x + gu(16), y, gu(16), gu(2.5));
 		return y + gu(5);
 	}
 

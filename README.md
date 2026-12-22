@@ -115,8 +115,9 @@ volume, and a hi-res or lossless mark when it applies.
 
 ### Home
 
-Home is a page of blocks that you pick, order and size yourself. Hit **Customise** to make
-each one full, 2/3, 1/2 or 1/3 width and choose how much detail it shows. The blocks are:
+Home is a page of blocks that you pick, order and size yourself. Hit **Customise** to move
+them up, down, left or right, make each one full, 2/3, 1/2 or 1/3 width and choose how much
+detail it shows. The blocks are:
 
 - **Jump back in**: a row of albums to pick from. By default it's what you played recently
   (topped up with your favourites if that's only a few), but the picker on its heading
@@ -124,9 +125,9 @@ each one full, 2/3, 1/2 or 1/3 width and choose how much detail it shows. The bl
   (albums you played a lot but not in the last year) or random picks. Click a cover for
   choices (play, play next, add to the playlist, open in a new playlist, Details, the
   artist, Discogs, tag), or hit its round button to just play it.
-- **Most played**: your top 5, 10 or 20, with plays here and on Last.fm.
+- **Most played**: your top 5, 10 or 20, with plays in foobar2000 and on Last.fm.
 - **On this day**: what you were listening to on this date in earlier years.
-- **Plays by year**, or **the last 12 months**: here and on Last.fm, stacked.
+- **Plays by year**, or **the last 12 months**: in foobar2000 and only on Last.fm, stacked.
 - **Recently played**: your latest plays, track by track.
 - **By medium**: how much of your library came from vinyl, CD, cassette, reel-to-reel,
   shellac, SACD, DVD/Blu-ray or plain files, each with its own picture.
@@ -169,7 +170,7 @@ right where you clicked.
 
 Next to the list is the **album sidebar**: the cover (animated covers play), label, catalogue
 number, release date, country, format, genre, style, Discogs rating, audio quality, plays
-here and on Last.fm, links to the release and master on Discogs, and the release's notes
+in foobar2000 and on Last.fm, links to the release and master on Discogs, and the release's notes
 and credits. Every track also gets a quiet little bar showing how often you've played it.
 
 ### Library
@@ -200,7 +201,7 @@ Everything about the track that's playing (or the one you've selected), laid out
 - **Release**: the label (with its logo if you love it), the catalogue number stamped on,
   the medium, the facts, Discogs rating stars, a have/want bar, and links to the release,
   master, artist and label on Discogs.
-- **Your listening**: plays here and on Last.fm for the track and the album, your rating, a
+- **Your listening**: plays in foobar2000 and on Last.fm for the track and the album, your rating, a
   timeline from the day you added it to today with a tick for every play, and plays by
   week, month or year, whichever suits how far back they go. Plays that were counted
   without a date (from an import, say) are named underneath.

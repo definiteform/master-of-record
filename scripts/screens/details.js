@@ -566,7 +566,7 @@ class DetailsScreen {
 		y = this.cardTitle(gr, 'Your listening', x, y, w);
 		// the numbers
 		const big = this.font(px(32), 1), cap = f.small;
-		const stats = [[d.plays, 'plays here']];
+		const stats = [[d.plays, 'plays']];
 		if (d.lfm) stats.push([d.lfm, 'on Last.fm']);
 		else if (d.lfmNote) stats.push(['\u2014', 'on Last.fm  \u24D8', d.lfmNote]);
 		if (d.albumPlays) stats.push([d.albumPlays, d.editions > 1 ? `album plays, ${d.editions} editions` : 'album plays']);
@@ -625,8 +625,8 @@ class DetailsScreen {
 		});
 		if (d.there.length && !this.dry) {
 			const ky = y + gu(5.2);
-			gr.FillSolidRect(x, ky + px(5), px(2), px(12), c.accent); txt(gr, 'here', f.small, c.faint, x + px(8), ky, gu(8), gu(2.4));
-			gr.FillSolidRect(x + gu(7), ky + px(5), px(2), px(12), mix(c.accent, c.raised, 0.5)); txt(gr, 'Last.fm', f.small, c.faint, x + gu(7) + px(8), ky, gu(10), gu(2.4));
+			gr.FillSolidRect(x, ky + px(5), px(2), px(12), c.accent); txt(gr, 'foobar2000', f.small, c.faint, x + px(8), ky, gu(11), gu(2.4));
+			gr.FillSolidRect(x + gu(13), ky + px(5), px(2), px(12), mix(c.accent, c.raised, 0.5)); txt(gr, 'Last.fm', f.small, c.faint, x + gu(13) + px(8), ky, gu(10), gu(2.4));
 		}
 		return y + gu(d.there.length ? 8 : 6);
 	}

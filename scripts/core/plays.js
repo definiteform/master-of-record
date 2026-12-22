@@ -90,8 +90,8 @@ const Plays = {
 		const e = list[this.albumTf.EvalWithMetadb(h).split('\u0001').map(v => (v === '?' ? '' : v)).join('\u0002')];
 		return e ? { n: e[0], of: e[1] } : null;
 	},
-	// "12 plays here · 3 on Last.fm"; nothing about Last.fm when there is no count from it
-	text(here, lfm, of) { return `${here.toLocaleString()} plays here` + (of > 1 ? `, ${of} editions` : '') + (lfm ? `  ·  ${lfm.toLocaleString()} on Last.fm` : ''); },
+	// "12 plays · 3 on Last.fm"; nothing about Last.fm when there is no count from it
+	text(here, lfm, of) { return `${here.toLocaleString()} ${here === 1 ? 'play' : 'plays'}` + (of > 1 ? `, ${of} editions` : '') + (lfm ? `  ·  ${lfm.toLocaleString()} on Last.fm` : ''); },
 	// how many plays a list holds, without reading every date
 	count(js) {
 		if (!js || js.length < 3 || js.length > PLAYS_MAX_JSON) return 0;
