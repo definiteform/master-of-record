@@ -181,7 +181,7 @@ const App = {
 	},
 
 	layout() {
-		const navW = Theme.c.style === 'console' ? gu(14) : gu(10), npH = gu(10), tH = this.title.visible() ? gu(4) : 0;
+		const navW = gu(10), npH = gu(10), tH = this.title.visible() ? gu(4) : 0;
 		this.title.layout(0, 0, this.w, Math.max(1, tH));
 		this.nav.layout(0, tH, navW, this.h - npH - tH);
 		this.np.layout(0, this.h - npH, this.w, npH);

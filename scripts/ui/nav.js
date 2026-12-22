@@ -76,14 +76,14 @@ class NavBar {
 		const c = Theme.c, r = this.rect, f = Theme.f, bl = c.blocks.length ? c.blocks : [c.accent2];
 		const gap = px(3), bar = px(10), rad = gu(4), cr = this.app.contentR;
 		gr.FillSolidRect(r.x, r.y, r.w, r.h, c.bg);
-		const railW = r.w - gu(1);
+		const left = px(4), railW = r.w - left; // a thin dark margin at the window's edge
 		const tops = this.items.filter(it => it.id !== 'search' && it.id !== 'settings');
 		const top = r.y + gu(1), firstItem = tops[0].r.y + gap;
 		// top elbow: a block with a big round outer corner that turns into a bar along the top
 		// one smooth outline: outer curve, the bar, and the small inner curve where
 		// column and bar meet, filled in one go so no seams or outlines show
 		const elbow = (y, h, down, col) => {
-			const x0 = r.x + gu(1), W = railW, end = (cr ? cr.x + cr.w : r.x + r.w) - gu(2);
+			const x0 = r.x + left, W = railW, end = (cr ? cr.x + cr.w : r.x + r.w) - gu(2);
 			const ro = Math.min(rad, h, W), ri = Math.max(0, Math.min(gu(2), h - bar));
 			const pts = [], arc = (cx, cy, rr, a0, a1) => {
 				for (let k = 0; k <= 16; k++) { const a = a0 + (a1 - a0) * k / 16; pts.push(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
@@ -110,20 +110,41 @@ class NavBar {
 			const b = it.r, y = b.y + gap, h = b.h - gap;
 			let col = bl[(i + 1) % bl.length];
 			if (active) col = c.accent; else if (hov) col = mix(col, rgb(255, 255, 255), 0.25);
-			gr.FillSolidRect(r.x + gu(1), y, railW, h, col);
-			// capitals; a name too long for the block drops a size, so it always fits
-			const room = railW - px(20), label = it.label.toUpperCase();
-			const font = gr.CalcTextWidth(label, f.block) > room ? f.blockSmall : f.block;
-			txt(gr, label, font, rgb(0, 0, 0), r.x + gu(1), y + h - px(28), railW - px(12), px(24), DT.right | DT_LINE);
+			gr.FillSolidRect(r.x + left, y, railW, h, col);
+			this.blockLabel(gr, it.label.toUpperCase(), r.x + left + px(4), y + h - px(28), railW - px(9), px(24));
 		});
 		// filler between the screens and Search: one tall block, then the bottom elbow
 		const lastTop = tops[tops.length - 1].r, fy = lastTop.y + lastTop.h + gap, sy = this.items[this.items.length - 2].r.y + gap;
 		const bottom = r.y + r.h - px(2);
-		if (sy - fy - gap > gu(2)) gr.FillSolidRect(r.x + gu(1), fy, railW, sy - fy - gap, bl[(tops.length + 1) % bl.length]);
+		if (sy - fy - gap > gu(2)) gr.FillSolidRect(r.x + left, fy, railW, sy - fy - gap, bl[(tops.length + 1) % bl.length]);
 		const ly = this.items[this.items.length - 1].r;
 		if (bottom - (ly.y + ly.h) > px(4)) elbow(ly.y + ly.h + gap, bottom - (ly.y + ly.h + gap), true, bl[2 % bl.length]);
 		else elbow(bottom - gu(3), gu(3), true, bl[2 % bl.length]);
 		cap(bottom - bar, c.accent);
+	}
+
+	// A name in capitals on a console block. One too long for the block keeps its height and
+	// is drawn a little narrower: large first, then scaled down, so it stays clean.
+	blockLabel(gr, label, x, y, w, h) {
+		const black = rgb(0, 0, 0), line = (1 << 24) | 0x1000; // middle, one line
+		const width = f => gr.MeasureString(label, f, 0, 0, 10000, 1000, line).Width;
+		let font = Theme.f.block, tw = width(font);
+		if (tw <= w) { txt(gr, label, font, black, x - px(4), y, w + px(4), h, DT.right | DT_LINE); return; }
+		if (tw * 0.75 > w) { font = Theme.f.blockSmall; tw = width(font); } // never squeezed by more than a quarter
+		const key = [label, font.Name, font.Size, w, h].join('|');
+		if (!this.squeezed) this.squeezed = new Map();
+		let img = this.squeezed.get(key);
+		if (!img) {
+			const k = 4, big = gdi.Font(font.Name, font.Size * k, 0), bw = Math.ceil(width(big)) + 2;
+			const sheet = gdi.CreateImage(bw, h * k), g = sheet.GetGraphics();
+			g.SetTextRenderingHint(4);
+			g.DrawString(label, big, black, 0, 0, bw * 2, h * k, line);
+			sheet.ReleaseGraphics(g);
+			img = sheet.Resize(Math.min(w, Math.round(tw)), h, 7);
+			if (this.squeezed.size > 40) this.squeezed.clear();
+			this.squeezed.set(key, img);
+		}
+		gr.DrawImage(img, x + w - img.Width, y, img.Width, img.Height, 0, 0, img.Width, img.Height);
 	}
 
 	hit(x, y) { return this.items.findIndex(it => inRect(x, y, it.r)); }
