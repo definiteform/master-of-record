@@ -155,6 +155,7 @@ const App = {
 		// your Discogs collection and wantlist: screens re-read their marks when it changes
 		DiscogsCollection.onChange(() => { const p = this.screens.playlist; if (p) p.changed(); const d = this.screens.details; if (d) d.metadbChanged(); this.repaint(); });
 		DiscogsCollection.start();
+		DiscogsMarket.listeners.push(rid => { const d = this.screens.details; if (d) d.pricesArrived(rid); });
 		this.readyMs = Date.now() - t0;
 		log(`ready in ${this.readyMs} ms (screen ${window.DPI || 96} dpi, ${this.title.visible() ? 'skin title bar' : 'foobar2000 title bar'})`);
 		setTimeout(() => { try { LibraryMove.announce(); } catch (e) { log('move: ' + e.message); } }, 1500);

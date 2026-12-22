@@ -33,6 +33,7 @@ const SETTING_DEFS = {
 	'home.jumpShow': { def: 'recent', group: 'Essentials', label: 'Home: what Jump back in lists', hidden: true },
 	'home.layout': { def: null, group: 'Essentials', label: 'Home: blocks, their order, width and detail', hidden: true },
 	'discogs.collectionDaily': { def: true, group: 'Accounts', label: 'Update your Discogs collection and wantlist once a day', hidden: true },
+	'discogs.prices': { def: true, group: 'Accounts', label: 'Discogs prices in Details', hidden: true },
 	'discogs.notOwnedFolders': { def: null, label: 'Collection folders that do not count as owned' },
 	'motion.reduce':    { def: false, group: 'Essentials', label: 'Reduce motion (records, tape and covers stay still)' },
 	'covers.animate':   { def: true, group: 'Essentials', label: 'Play animated covers' },

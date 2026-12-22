@@ -305,9 +305,9 @@ class SettingsScreen {
 			(x, y) => this.account(gr, 'account.discogs', x, y, 'Discogs', u => `https://www.discogs.com/user/${encodeURIComponent(u)}/collection`, 'Your collection'));
 		{
 			const C = DiscogsCollection, has = !!C.token();
-			this.row(gr, 'Access token (private collection)', has
+			this.row(gr, 'Access token', has
 				? 'Saved on this computer. It is sent only to Discogs, and is never shown, logged or put in settings backups.'
-				: 'Only needed when your Discogs collection is private. On discogs.com open Settings, Developers, and choose Generate new token; then paste it here. It lets the skin read your collection and wantlist, so keep it to yourself.',
+				: 'Needed for a private Discogs collection, and for prices in Details. On discogs.com open Settings, Developers, and choose Generate new token; then paste it here. It lets the skin read your collection and wantlist, so keep it to yourself.',
 				(x, y) => {
 					let w = this.button(gr, 'dg:token', has ? 'Replace…' : 'Paste token…', x, y, () => {
 						let s;
@@ -341,6 +341,8 @@ class SettingsScreen {
 			this.row(gr, 'Collection and wantlist', ctext, (x, y) => (this.button(gr, 'dg:sync', C.syncing ? 'Updating…' : 'Update now', x, y, () => { if (!C.syncing) C.sync(false); this.app.repaint(); }, { primary: !cd, tip: 'Reads your collection and wantlist from Discogs: about 25 seconds per thousand releases' }), gu(3.5)));
 			this.row(gr, 'Update once a day', 'Quietly, about 20 seconds after foobar2000 starts, when the last update is older than a day.',
 				(x, y) => this.toggle(gr, 'dg:daily', x, y, Settings.get('discogs.collectionDaily'), v => Settings.set('discogs.collectionDaily', v)));
+			this.row(gr, 'Prices and covers in Details', 'Asks Discogs how many copies of the release in Details are for sale and the cheapest price (kept for a day), and fetches small covers for your other records by the artist.' + (C.token() ? '' : ' Prices need the access token above.'),
+				(x, y) => this.toggle(gr, 'dg:prices', x, y, Settings.get('discogs.prices'), v => { Settings.set('discogs.prices', v); const d = this.app.screens.details; if (d) d.metadbChanged(); }));
 			if (cd && cd.folders.size > 1) {
 				const names = [...cd.skip].map(id => cd.folders.get(id)).filter(Boolean);
 				const auto = !Array.isArray(Settings.get('discogs.notOwnedFolders'));

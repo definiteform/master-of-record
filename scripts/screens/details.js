@@ -185,6 +185,11 @@ class DetailsScreen {
 		d.wantText = want ? `On your wantlist since ${C.date(want.added)}` + (want.notes ? ` (${want.notes})` : '') : '';
 		d.collOther = other.length ? other.map(e => [e.label, e.catno, e.format && e.format.split(',')[0], e.year].filter(Boolean).join(' ')).join('; ') : '';
 
+		// the rest of your shelf: more by this artist (or label) that you own or want
+		const who = d.albumArtist || d.artist || '';
+		d.shelf = d.rid ? C.shelf({ rid: d.rid, mid: d.mid, artist: who, labels: splitLabels(d.label || '') }) : null;
+		DiscogsMarket.ask(d.rid);
+
 		// every tag on the file
 		d.tags = [];
 		try {
@@ -677,29 +682,123 @@ class DetailsScreen {
 		const c = Theme.c, f = Theme.f, d = this.d, C = DiscogsCollection;
 		y = this.cardTitle(gr, 'Your Discogs', x, y, w);
 		const own = d.rid ? C.owned(d.rid) : null, want = d.rid ? C.wanted(d.rid) : null;
-		const badge = (text, fill, ink, outline) => {
+		const line = (s, col = c.dim) => { if (!s) return; const n = Math.min(3, Math.max(1, Math.ceil(this.tw(gr, s, f.small) / Math.max(1, w)))); if (!this.dry) gr.GdiDrawText(s, f.small, col, x, y, w, n * gu(2.5), 0x10 | DT.noprefix | 0x8000); y += n * gu(2.5); };
+		// the badge, with up to two short lines beside it (under it when there is no room)
+		const badge = (text, fill, ink, outline, a = '', b = '') => {
 			const bf = f.bodyBold, bh = gu(4), bw = Math.min(w, this.tw(gr, text, bf) + gu(4));
 			if (!this.dry) {
 				if (outline) gr.DrawRoundRect(x, y, bw, bh, bh / 2, bh / 2, px(1.5), fill);
 				else roundRect(gr, x, y, bw, bh, Math.floor(bh / 2), fill);
 				txt(gr, text, bf, ink, x, y, bw, bh, DT.center | DT_LINE);
 			}
-			y += bh + gu(1.25);
+			const sx = x + bw + gu(2), sw = x + w - sx, need = Math.max(a ? this.tw(gr, a, f.small) : 0, b ? this.tw(gr, b, f.small) : 0);
+			if (need && need <= sw) {
+				this.T(gr, a, f.small, c.text, sx, b ? y - px(1) : y, sw, b ? gu(2.25) : bh, DT_LINE);
+				if (b) this.T(gr, b, f.small, c.faint, sx, y + gu(2), sw, gu(2.25), DT_LINE);
+				y += bh + gu(1);
+			} else { y += bh + gu(1.25); line(a, c.text); line(b); }
 		};
-		const line = (s, col = c.dim) => { if (!s) return; const n = Math.min(3, Math.max(1, Math.ceil(this.tw(gr, s, f.small) / Math.max(1, w)))); if (!this.dry) gr.GdiDrawText(s, f.small, col, x, y, w, n * gu(2.5), 0x10 | DT.noprefix | 0x8000); y += n * gu(2.5); };
 		if (!d.rid) { badge('Not matched to Discogs', c.line, c.dim); line('Tag it with foo_discogger to see your collection and wantlist here.', c.faint); }
 		else if (!C.data) { badge('Collection not saved yet', c.line, c.dim); line('Settings, Discogs and Last.fm, Update now.', c.faint); }
 		else if (own) {
-			badge('\u2713  In your collection' + (own.length > 1 ? `  \u00D7${own.length}` : ''), c.accent, c.onAccent);
-			line(`Added ${C.date(own[0].added)}`, c.text);
-			if (d.collFolder) line('Folder: ' + d.collFolder);
-			if (own[0].rating) { y += gu(0.5); this.T(gr, 'Your Discogs rating', f.small, c.faint, x, y, w, gu(2.3)); this.stars(gr, own[0].rating, x, y + gu(2.3), px(16), c.accent); y += gu(5.5); }
+			badge('\u2713  In your collection' + (own.length > 1 ? `  \u00D7${own.length}` : ''), c.accent, c.onAccent, false, `Added ${C.date(own[0].added)}`, d.collFolder ? 'Folder: ' + d.collFolder : '');
+			if (own[0].rating) { y += gu(0.5); const lw = this.tw(gr, 'Your Discogs rating', f.small) + gu(1.5); this.T(gr, 'Your Discogs rating', f.small, c.faint, x, y, lw, px(22), DT_LINE); this.stars(gr, own[0].rating, x + lw, y, px(16), c.accent); y += gu(3); }
 		} else if (want) {
-			badge('\u2661  On your wantlist', c.accent, c.accent, true);
-			line(`Since ${C.date(want.added)}` + (want.notes ? ` · ${want.notes}` : ''), c.text);
+			badge('\u2661  On your wantlist', c.accent, c.accent, true, `Since ${C.date(want.added)}`, this.waited(want.added));
+			line(want.notes);
 		} else badge('Not in your collection', c.line, c.dim);
 		if (d.collOther) { y += gu(0.75); this.T(gr, 'Other pressings you own', f.small, c.faint, x, y, w, gu(2.3)); y += gu(2.4); line(d.collOther, c.text); }
+		y = this.priceStrip(gr, x, y, w);
+		y = this.shelfRow(gr, x, y, w);
 		return y + gu(0.5);
+	}
+	// how long a record has been on your wantlist, in words
+	waited(from) {
+		const days = Math.floor((Date.now() - Date.parse(from || '')) / 86400000);
+		if (!(days >= 14)) return '';
+		const [n, unit] = days < 60 ? [Math.floor(days / 7), 'week'] : days < 730 ? [Math.floor(days / 30.44), 'month'] : [Math.floor(days / 365.25), 'year'];
+		return `Waiting ${n} ${unit}${n === 1 ? '' : 's'}`;
+	}
+	// copies for sale on Discogs and the cheapest one; a click shows them on discogs.com
+	priceStrip(gr, x, y, w) {
+		const c = Theme.c, f = Theme.f, d = this.d, m = DiscogsMarket.peek(d.rid);
+		if (!m) return y;
+		y += gu(1);
+		const h = gu(7.5), i = this.hits.length, hot = m !== 'wait' && i === this.hot;
+		if (!this.dry) roundRect(gr, x, y, w, h, px(10), hot ? c.hover : c.bg);
+		if (m === 'wait') this.T(gr, 'Asking Discogs for prices\u2026', f.small, c.faint, x + gu(2), y, w - gu(4), h, DT_LINE);
+		else {
+			const link = w > gu(52) ? 'See the copies \u2197' : '\u2197', lw = this.tw(gr, link, f.small) + gu(1);
+			if (!m.n) this.T(gr, 'No copies for sale right now', f.small, c.dim, x + gu(2), y, w - gu(4) - lw, h, DT_LINE);
+			else {
+				let cx = x + gu(2);
+				const end = x + w - gu(2) - lw;
+				for (const [a, b] of [[m.n.toLocaleString(), m.n === 1 ? 'copy for sale' : 'copies for sale'], m.price ? [DiscogsMarket.money(m.price, m.currency), 'cheapest copy'] : null].filter(Boolean)) {
+					const tw = Math.max(this.tw(gr, a, f.title), this.tw(gr, b, f.small)) + gu(1);
+					this.T(gr, a, f.title, c.text, cx, y + gu(0.9), Math.min(tw, end - cx), gu(3.5), DT_LINE);
+					this.T(gr, b, f.small, c.dim, cx, y + gu(4.3), Math.min(tw, end - cx), gu(2.4), DT_LINE);
+					cx += Math.max(tw + gu(2), gu(19));
+				}
+			}
+			this.T(gr, link, f.small, c.accent, x, y, w - gu(2), h, DT.right | DT_LINE);
+			this.hit({ x, y, w, h }, () => Actions.openDiscogs('sell/release', d.rid), 'See the copies for sale on discogs.com');
+		}
+		return y + h + gu(1);
+	}
+	// covers of your other records by this artist, or on this label
+	shelfRow(gr, x, y, w) {
+		const c = Theme.c, f = Theme.f, d = this.d, sh = d.shelf;
+		if (!sh) return y;
+		y += gu(1);
+		const sums = [sh.owned ? `${sh.owned.toLocaleString()} owned` : '', sh.wanted ? `${sh.wanted.toLocaleString()} wanted` : ''].filter(Boolean).join('  \u00B7  '), sw = this.tw(gr, sums, f.small) + gu(2);
+		this.T(gr, `${sh.name} on your ${sh.owned ? 'shelf' : 'wantlist'}`, f.bodyBold, c.text, x, y, w - sw, gu(3), DT_LINE);
+		this.T(gr, sums, f.small, c.dim, x, y, w, gu(3), DT.right | DT_LINE);
+		y += gu(3.75);
+		const gap = gu(1.5), n = Math.max(3, Math.min(8, Math.floor((w + gap) / (gu(12) + gap)))), s = Math.min(gu(16), Math.floor((w - (n - 1) * gap) / n));
+		if (!this.dry) DiscogsCollection.shelfPick(sh.list, n).forEach((e, k) => {
+			const bx = x + k * (s + gap), i = this.hits.length, hot = i === this.hot, title = Names.strip(e.title || '') || 'Untitled';
+			drawCover(gr, this.shelfCover(e, s), bx, y, s);
+			if (!e.mine) {
+				const q = gu(3), hx = bx + s - q - gu(0.75), hy = y + gu(0.75);
+				roundRect(gr, hx, hy, q, q, Math.floor(q / 2), rgb(0, 0, 0, 170));
+				const ink = drawHeart(gr, f.small, -gu(20), hy, q, c.accent); // measured off to the side, then centred
+				drawHeart(gr, f.small, hx + Math.round((q - ink.w) / 2), hy, q, rgb(255, 255, 255));
+			}
+			txt(gr, title, f.small, hot ? c.accent : c.text, bx, y + s + px(4), s, gu(2.3));
+			txt(gr, [e.mine ? 'Owned' : 'Wanted', e.year || ''].filter(Boolean).join(' \u00B7 '), f.small, c.faint, bx, y + s + px(4) + gu(2.3), s, gu(2.3));
+			this.hit({ x: bx, y, w: s, h: s + gu(5) }, () => { const t = DiscogsCollection.libraryTrack(e.id); if (t) this.showItem(t); else Actions.openDiscogs('release', e.id); },
+				[title, [Names.strip(e.label || ''), e.catno, e.format].filter(Boolean).join('  \u00B7  '), 'Click to open it: here when the files are in your library, else on discogs.com'].filter(Boolean).join('\n'));
+		});
+		return y + s + gu(5);
+	}
+	// a shelf record's cover: from your files, else Discogs' small picture of it, kept on disk
+	shelfCover(e, size) {
+		const m = this.shelfCovers || (this.shelfCovers = new ImageCache(4)), k = e.id + '|' + size, v = m.get(k);
+		if (v !== undefined) return v;
+		m.set(k, null);
+		window.SetTimeout(() => {
+			const show = img => { if (!img) return; m.set(k, img); this.app.repaintRect(this.rect); };
+			const h = DiscogsCollection.libraryTrack(e.id);
+			if (h) { Covers.get('shelf|' + k, fb.TitleFormat('[%album artist%]$char(2)[%album%]$char(2)[%discogs_release_id%]').EvalWithMetadb(h), size, h, img => (img ? show(img) : this.shelfThumb(e).then(t => show(makeThumb(t, size)), () => {}))); return; }
+			this.shelfThumb(e).then(t => show(makeThumb(t, size)), () => {});
+		}, 20);
+		return null;
+	}
+	async shelfThumb(e) {
+		const dir = DiscogsCollection.DIR + 'covers\\', file = dir + parseInt(e.id, 10) + '.jpg';
+		if (!utils.IsFile(file)) {
+			if (!Settings.get('discogs.prices') || !/^https:\/\/i\.discogs\.com\//.test(e.thumb || '')) return null;
+			for (const p of [DiscogsCollection.DIR, dir]) if (!utils.IsDirectory(p)) utils.CreateFolder(p);
+			await http.DownloadAsync(e.thumb, file, { Headers: { 'User-Agent': DISCOGS_UA }, Timeout: 20000, FollowRedirects: true }).Result;
+		}
+		const img = await gdi.LoadImageAsyncV2(0, file);
+		if (!img && utils.IsFile(file)) utils.RemovePath(file); // not a picture: asked for again another time
+		return img;
+	}
+	pricesArrived(rid) {
+		if (!this.d || String(this.d.rid) !== String(rid)) return;
+		if (this.cardH) this.cardH.clear();
+		if (this.rect && this.app.screenId === 'details') this.app.repaintRect(this.rect);
 	}
 
 	// ---- Track and file: the sound as badges, then the rest

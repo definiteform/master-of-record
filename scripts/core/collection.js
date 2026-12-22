@@ -227,19 +227,60 @@ const DiscogsCollection = {
 		if (!this.data || !mid) return [];
 		return (this.data.ownedMasters.get(String(mid)) || []).filter(e => String(e.id) !== String(rid));
 	},
+	// the rest of your shelf beside a release: other records by its artist that you own or
+	// want, or, when there are none, by its label. One entry per album (pressings of one
+	// album share a master). { name, owned, wanted, list: [entry + mine] } or null
+	shelf({ rid, mid, artist, labels }) {
+		if (!this.data) return null;
+		const num = s => (/\((\d+)\)\s*$/.exec(s) || ['', ''])[1];
+		const key = s => LovedLabels.normArtist(s), pick = (name, same) => {
+			const seen = new Set(), list = [], owned = new Set(), wanted = new Set();
+			for (const [from, mine] of [[this.data.collection, true], [this.data.wants, false]]) for (const e of from) {
+				if (!e.id || !same(e)) continue;
+				(mine ? owned : wanted).add(e.id);
+				if (String(e.id) === String(rid) || (mid && String(e.master) === String(mid))) continue;
+				const k = e.master ? 'm' + e.master : 'r' + e.id;
+				if (!seen.has(k)) { seen.add(k); list.push(Object.assign({ mine }, e)); }
+			}
+			return list.length ? { name, owned: owned.size, wanted: wanted.size, list } : null;
+		};
+		let hit = null;
+		if (artist && !/^(various( artists)?|unknown artist)$/i.test(Names.strip(artist))) {
+			const k = key(artist), n = num(artist);
+			// two artists of one name are told apart by Discogs' number, when both carry one
+			const same = s => key(s) === k && !(n && num(s) && num(s) !== n);
+			hit = pick(Names.strip(artist), e => !!e.artist && (same(e.artist) || e.artist.split(/, | & | \/ | feat\.? | featuring | with | and /i).some(same)));
+		}
+		for (const l of hit ? [] : labels || []) {
+			const k = LovedLabels.norm(l);
+			if (!k || /^(not on label|self[- ]released|no label)/i.test(l)) continue;
+			hit = pick(Names.strip(l), e => !!e.label && LovedLabels.norm(e.label) === k);
+			if (hit) break;
+		}
+		return hit;
+	},
+	// the ones to show in n places: yours first, but a wanted one always gets a place
+	shelfPick(list, n) {
+		const mine = list.filter(e => e.mine), want = list.filter(e => !e.mine);
+		const m = Math.min(mine.length, want.length ? n - 1 : n);
+		return [...mine.slice(0, m), ...want.slice(0, n - m)];
+	},
+
 	folderName(id) { return (this.data && this.data.folders.get(id)) || ''; },
 
 	// Discogs release ids that have files in your library
 	inLibrary(rid) {
 		if (!this.libRids) {
-			this.libRids = new Set();
+			this.libRids = new Map(); // release id -> its first track's place in libItems
 			try {
-				const ids = fb.TitleFormat('%discogs_release_id%').EvalWithMetadbs(fb.GetLibraryItems());
-				for (const v of ids) if (v && v !== '?') this.libRids.add(v);
+				this.libItems = fb.GetLibraryItems();
+				fb.TitleFormat('%discogs_release_id%').EvalWithMetadbs(this.libItems).forEach((v, i) => { if (v && v !== '?' && !this.libRids.has(v)) this.libRids.set(v, i); });
 			} catch (e) { log('collection: library ids failed:', e.message); }
 		}
 		return this.libRids.has(String(rid));
 	},
+	// a track of that release in your library, or null
+	libraryTrack(rid) { return this.inLibrary(rid) ? this.libItems[this.libRids.get(String(rid))] : null; },
 
 	// "4 Mar 2021" from Discogs' "2021-03-04T10:22:01-08:00"
 	date(v) {
@@ -251,5 +292,78 @@ const DiscogsCollection = {
 		if (!t) return '';
 		const min = Math.round((Date.now() - t) / 60000);
 		return min < 2 ? 'just now' : min < 90 ? `${min} minutes ago` : min < 36 * 60 ? `${Math.round(min / 60)} hours ago` : `${Math.round(min / 1440)} days ago`;
+	},
+};
+
+// What a release sells for on Discogs: how many copies are for sale and the cheapest, in
+// your Discogs currency. Asked for the release shown in Details only, with your access
+// token (Discogs answers nobody else), and kept for a day. Switch: 'discogs.prices'.
+const DiscogsMarket = {
+	FILE: MOR.dataDir + 'discogs\\prices.json', DAY: 24 * 3600 * 1000,
+	items: null,       // Map rid -> [asked at, copies for sale, cheapest price, currency]
+	waiting: '', timer: 0, saveTimer: 0, notBefore: 0, listeners: [],
+
+	load() {
+		if (this.items) return;
+		this.items = new Map();
+		try {
+			const j = utils.IsFile(this.FILE) ? JSON.parse(utils.ReadTextFile(this.FILE, 65001)) : null;
+			for (const [k, v] of Object.entries((j && j.items) || {})) if (Array.isArray(v) && Date.now() - v[0] < this.DAY) this.items.set(k, v);
+		} catch (e) { log('Discogs prices file unreadable:', e.message); }
+	},
+	// { n, price, currency } as last answered, 'wait' while asking, or null (off, no token, no answer)
+	peek(rid) {
+		if (!rid || !Settings.get('discogs.prices')) return null;
+		this.load();
+		const v = this.items.get(String(rid));
+		if (v && Date.now() - v[0] < this.DAY) return { n: v[1], price: v[2], currency: v[3] };
+		return this.waiting === String(rid) ? 'wait' : null;
+	},
+	// asks after a short pause, so stepping through tracks asks once, for the last one
+	ask(rid) {
+		rid = String(rid || '');
+		if (this.timer) { clearTimeout(this.timer); this.timer = 0; }
+		this.waiting = '';
+		if (!/^\d+$/.test(rid) || !Settings.get('discogs.prices') || this.peek(rid) || Date.now() < this.notBefore || !DiscogsCollection.token()) return;
+		this.waiting = rid;
+		this.timer = setTimeout(() => { this.timer = 0; this.fetch(rid); }, 700);
+	},
+	async fetch(rid) {
+		const t0 = Date.now(), C = DiscogsCollection;
+		try {
+			const wait = C.lastCall + 1100 - Date.now();
+			if (wait > 0) await new Promise(r => setTimeout(r, wait));
+			if (this.waiting !== rid) return;
+			C.lastCall = Date.now();
+			const r = await http.RequestAsync(DISCOGS_API + 'marketplace/stats/' + rid, { Headers: { 'User-Agent': DISCOGS_UA, Authorization: 'Discogs token=' + C.token() }, Timeout: 15000 }).Result;
+			if (r.Status !== 200 && r.Status !== 404) throw new Error('Discogs answered ' + r.Status);
+			this.items.set(rid, this.read(r.Status === 200 ? JSON.parse(r.Body) : {}));
+			if (!this.told) { this.told = true; log(`Discogs prices: first answer in ${Date.now() - t0} ms`); }
+			this.save();
+		} catch (e) {
+			this.notBefore = Date.now() + 10 * 60 * 1000; // a pause, rather than asking again for every track
+			log('Discogs prices failed, trying again in 10 minutes:', (e && e.message) || String(e));
+		}
+		if (this.waiting === rid) this.waiting = '';
+		for (const fn of this.listeners) try { fn(rid); } catch (e) { log('prices listener:', e.message); }
+	},
+	read(j) {
+		const p = j.lowest_price, n = parseInt(j.num_for_sale, 10) || 0;
+		return [Date.now(), n, n && p && Number(p.value) > 0 ? Number(p.value) : 0, (p && String(p.currency || '')) || ''];
+	},
+	save() {
+		if (this.saveTimer) return;
+		this.saveTimer = setTimeout(() => {
+			this.saveTimer = 0;
+			try {
+				if (!utils.IsDirectory(DiscogsCollection.DIR)) utils.CreateFolder(DiscogsCollection.DIR);
+				utils.WriteTextFile(this.FILE, JSON.stringify({ version: 1, items: Object.fromEntries([...this.items].filter(([, v]) => Date.now() - v[0] < this.DAY)) }), false, 65001);
+			} catch (e) { log('Discogs prices not saved:', e.message); }
+		}, 3000);
+	},
+	SIGNS: { USD: '$', GBP: '\u00A3', EUR: '\u20AC', JPY: '\u00A5', CAD: 'CA$', AUD: 'A$', NZD: 'NZ$', MXN: 'MX$', BRL: 'R$', CHF: 'CHF ', SEK: 'SEK ', DKK: 'DKK ', ZAR: 'ZAR ' },
+	money(v, cur) {
+		const [whole, part] = v.toFixed(cur === 'JPY' ? 0 : 2).split('.');
+		return (this.SIGNS[cur] || (cur ? cur + ' ' : '')) + Number(whole).toLocaleString() + (part ? '.' + part : '');
 	},
 };

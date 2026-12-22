@@ -207,7 +207,8 @@ Everything about the track that's playing (or the one you've selected), laid out
   week, month or year, whichever suits how far back they go. Plays that were counted
   without a date (from an import, say) are named underneath.
 - **Your Discogs**: whether it's in your collection (with the folder and your rating), on
-  your wantlist, or neither, plus any other pressings you own.
+  your wantlist, or neither; how many copies are for sale and the cheapest price; any other
+  pressings you own; and the covers of your other records by the artist, or on the label.
 - **Track and file**: lossless or hi-res, sample rate and bit depth, codec, bitrate,
   channels, size, and the track's credits.
 
@@ -344,7 +345,7 @@ share a name, a short hint in the lists tells them apart ("Ines Calder · Japan"
 
 **Your collection and wantlist** (on Home, in Details and in the Library) come straight from
 Discogs using your username, once a day or whenever you press **Update now**. A private
-collection also needs a personal access token. It stays on your computer, is only ever sent
+collection also needs a personal access token, and so do the prices in Details. It stays on your computer, is only ever sent
 to Discogs, and never ends up in the log or in settings backups. Folders with names like
 "sold" or "gone" don't count as owned, and you can pick which folders count yourself.
 
@@ -457,7 +458,7 @@ Settings to see the new one.
 ## Privacy
 
 - Your library and your plays never leave your computer. The skin itself fetches your Discogs
-  collection and wantlist (from Discogs), free label logos (from Wikipedia) and lyrics (from
+  collection and wantlist, and prices and small covers for Details (from Discogs), free label logos (from Wikipedia) and lyrics (from
   LRCLIB, which is sent the title, artist, album and length of the track on the Lyrics
   screen). foo_discogger and foo_scrobble do their own fetching.
 - The skin never asks for a password. The optional Discogs token lives in its own file, is
