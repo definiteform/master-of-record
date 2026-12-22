@@ -294,7 +294,7 @@ class SettingsScreen {
 	}
 
 	sec_accounts(gr) {
-		this.heading(gr, 'Discogs and Last.fm', 'Your usernames, so the skin can link to your collection and your listening. They stay on this computer. The skin never asks for a password: signing in happens in foo_discogger and foo_scrobble themselves.');
+		this.heading(gr, 'Discogs and Last.fm', 'Your usernames, so the skin can link to your collection and your listening. They stay on this computer. The skin never asks for a password: signing in happens in foo_discogger and Foo Scrobbler themselves.');
 		const comp = (file, name, what, missing) => {
 			let on = false;
 			try { on = utils.CheckComponent(file, true); } catch (e) { /* older JSplitter */ }
@@ -374,8 +374,38 @@ class SettingsScreen {
 			'Without it there are no ratings or date added, and counts come only from Enhanced Playback Statistics.');
 		comp('foo_enhanced_playcount', 'Enhanced Playback Statistics', 'It keeps the date of every play, for Plays by year, On this day and Recently played on Home and the by-year lines in Details. Its Last.fm history needs a Last.fm Pro API key since December 2026: without one it stays empty (shown as none, never as 0), so import an export above for Last.fm counts.',
 			'Without it, the skin has play counts but no listening history.');
-		comp('foo_scrobble', 'foo_scrobble', 'It sends what you play to Last.fm. Sign in to Last.fm on its preferences page.',
-			'Without it, nothing you play here reaches Last.fm.');
+		this.scrobbler(gr, comp);
+	}
+
+	// the scrobbler: Foo Scrobbler (Last.fm and ListenBrainz), or the older foo_scrobble (Last.fm only)
+	scrobbler(gr, comp) {
+		const has = n => { try { return utils.CheckComponent(n, true); } catch (e) { return false; } };
+		const old = has('foo_scrobble');
+		if (!has('foo_scrobbler_win')) {
+			if (old) comp('foo_scrobble', 'foo_scrobble', 'It sends what you play to Last.fm. The skin now comes with Foo Scrobbler, which also sends to ListenBrainz: run the installer again to swap.', '');
+			else comp('foo_scrobbler_win', 'Foo Scrobbler', '', 'Without it, nothing you play here reaches Last.fm or ListenBrainz. The installer can add it.');
+			return;
+		}
+		const paused = this.scrobblePaused();
+		this.row(gr, 'Foo Scrobbler', (paused ? 'Paused: nothing you play is sent. ' : 'Installed. It sends what you play to Last.fm, ListenBrainz or both. ') +
+			'Sign in on its preferences page: Tools, Foo Scrobbler, Services.' + (old ? ' foo_scrobble is installed as well, so plays may be sent twice: remove one of them in Preferences, Components.' : ''),
+			(x, y) => {
+				const w = this.button(gr, 'prefs:foo_scrobbler_win', 'Open preferences…', x, y, () => fb.ShowPreferences(), { tip: 'Foo Scrobbler is under Tools' });
+				if (paused !== null) this.button(gr, 'scrobble:pause', paused ? 'Resume' : 'Pause', x - w - gu(1), y, () => {
+					fb.RunMainMenuCommand('Playback/Scrobbling/' + (paused ? 'Resume' : 'Pause') + ' scrobbling');
+					this.scrobbleAt = 0; this.app.repaint();
+				}, { primary: paused, tip: paused ? 'Send what you play again' : 'Stop sending what you play until you resume' });
+				return gu(3.5);
+			});
+	}
+
+	// true, false, or null when Foo Scrobbler's menu is hidden (its own setting). The menu has
+	// "Resume scrobbling" only while it is paused, and asking for a missing command throws.
+	scrobblePaused() {
+		if (Date.now() - (this.scrobbleAt || 0) < 1000) return this.scrobbleWas;
+		const there = s => { try { fb.IsMainMenuCommandChecked('Playback/Scrobbling/' + s + ' scrobbling'); return true; } catch (e) { return false; } };
+		this.scrobbleAt = Date.now();
+		return (this.scrobbleWas = there('Pause') ? false : there('Resume') ? true : null);
 	}
 
 	// a username: Change… (or Set…), and a link to the page it names

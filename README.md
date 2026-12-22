@@ -56,13 +56,15 @@ installs whatever components are missing:
 | **Playback Statistics** 3.1.11 | play counts, dates, ratings | downloaded from foobar2000.org |
 | **Enhanced Playback Statistics** 5.0.3 | the date of every play | downloaded from its author's GitHub releases |
 | **foo_discogger** 1.0.20 Beta | tags your files from Discogs (optional, it asks) | downloaded from its author's GitHub repository |
-| **foo_scrobble** 1.6.0 | scrobbles to Last.fm (optional, it asks) | included (MIT) |
+| **Foo Scrobbler** 2.5.0 | scrobbles to Last.fm and ListenBrainz (optional, it asks) | included (MIT) |
 
 A few things worth knowing:
 
 - Components you already have are left alone. The one exception is a JSplitter older than
   4.4.8, which the skin can't run on: that gets upgraded, and the old copy is kept in
   `component-backups` in case you want it back.
+- If you have foo_scrobble, which earlier versions came with, the installer offers to swap it
+  for Foo Scrobbler. The old one goes to `component-backups`, and you sign in once more.
 - Every download is checked against a known SHA-256 fingerprint and skipped if it doesn't
   match.
 - **If you've never used Columns UI**, the layout is set up for you and foobar2000 opens
@@ -363,6 +365,9 @@ opens, and you check the tags before anything is saved.
   counts*): CSV, JSON, or Georgia-ReBORN's `lastfm-import.json`. Since December 2026
   Last.fm only hands out play history to Last.fm Pro API keys, so without one the skin
   tells you that rather than showing a misleading 0.
+- **Scrobbling** is done by Foo Scrobbler, to **Last.fm**, **ListenBrainz** or both. Sign in
+  once under *Preferences › Tools › Foo Scrobbler › Services*. You can pause and resume it
+  from the skin's Settings.
 - **History** needs Enhanced Playback Statistics and powers On this day, plays by year and
   month, recently played, and the timeline in Details.
 
@@ -413,7 +418,7 @@ take effect immediately.
 | **Playlist** | grouping, per-playlist grouping, start groups collapsed, covers in group headers, vinyl sides and discs, sort by release date, custom grouping |
 | **Library** | covers or list, cover size, Move library |
 | **Labels and artists** | your artists, labels and series, where logos come from, hi-res and lossless marks |
-| **Discogs and Last.fm** | Discogs username and token, foo_discogger and its tag setup, collection and wantlist (update now, once a day, which folders count as owned), the Discogs fields in your files, Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics, foo_scrobble |
+| **Discogs and Last.fm** | Discogs username and token, foo_discogger and its tag setup, collection and wantlist (update now, once a day, which folders count as owned), the Discogs fields in your files, Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics, Foo Scrobbler (pause and resume) |
 | **Lyrics** | find lyrics online, forget the ones it found, lyrics text size |
 | **Window and start-up** | windowless mode, which screen to open on, the mini player (mode, size, stay on top), foobar2000 preferences |
 | **Play counts** | where play counts, last played and Last.fm counts are read from |
@@ -457,10 +462,11 @@ Settings to see the new one.
 
 ## Privacy
 
-- Your library and your plays never leave your computer. The skin itself fetches your Discogs
+- The skin never sends your library or your plays anywhere. It fetches your Discogs
   collection and wantlist, and prices and small covers for Details (from Discogs), free label logos (from Wikipedia) and lyrics (from
   LRCLIB, which is sent the title, artist, album and length of the track on the Lyrics
-  screen). foo_discogger and foo_scrobble do their own fetching.
+  screen). foo_discogger does its own fetching, and Foo Scrobbler
+  sends what you play to the services you sign in to.
 - The skin never asks for a password. The optional Discogs token lives in its own file, is
   only sent to Discogs, and is never logged or backed up.
 - The log holds counts and timings, not titles or file paths.
@@ -477,7 +483,7 @@ Master of Record is released under the [MIT licence](LICENSE).
   `images/CREDITS.txt`).
 - It needs **foobar2000**, **Columns UI** and **JSplitter**, and works with
   **foo_discogger**, **Playback Statistics**, **Enhanced Playback Statistics** and
-  **foo_scrobble**. Many thanks to their authors. Columns UI (LGPL-3.0) and foo_scrobble
+  **Foo Scrobbler**. Many thanks to their authors. Columns UI (LGPL-3.0) and Foo Scrobbler
   (MIT) are included unchanged, with their licences, in `setup/components/`.
 - The Sheffield themes are a tribute to Warp Records.
 - Discogs is a trademark of Zink Media, LLC, and Last.fm of Last.fm Ltd. Master of Record

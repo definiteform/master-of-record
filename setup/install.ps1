@@ -63,10 +63,11 @@ $Components = @(
 	   Url = 'https://raw.githubusercontent.com/gitttt54/foo_discogger/master/compiled_beta/foo_discogger_v1.0.20.Beta.fb2k-component'
 	   Sha = 'c2afd68416a537f60b0cef0f561e58a7bb0369cc372a549919dc380d7709d7b6'
 	   Page = 'https://github.com/gitttt54/foo_discogger' },
-	@{ Name = 'foo_scrobble'; Title = 'foo_scrobble 1.6.0 (scrobbles what you play to Last.fm)'; Need = $false
-	   File = 'foo_scrobble-1.6.0.22456.fb2k-component'; Bundled = $true
-	   Sha = 'c196efe340e273008e534562231abca125675cd834defd07242821bdbacf87d2'
-	   Page = 'https://github.com/gix/foo_scrobble/releases' }
+	@{ Name = 'foo_scrobbler_win'; Title = 'Foo Scrobbler 2.5.0 (sends what you play to Last.fm and ListenBrainz)'; Need = $false
+	   Replaces = 'foo_scrobble'   # earlier versions of the skin came with this one; with both, plays are sent twice
+	   File = 'foo_scrobbler_win-2.5.0.fb2k-component'; Bundled = $true
+	   Sha = 'c397a8d8650e7329cb5f75e98a2473a10934f76a6672142415a6048e1240e98e'
+	   Page = 'https://github.com/zfoxer/foo_scrobbler_win/releases' }
 )
 
 Say ''
@@ -175,8 +176,18 @@ function Install-Component($c) {
 	if (-not (Test-Path -LiteralPath (Join-Path $to ($c.Name + '.dll')))) { throw 'the package has no 64-bit version' }
 }
 
+# Moves a component that another one replaces out of foobar2000, into component-backups.
+function Move-Aside([string]$name) {
+	$bak = Join-Path $Prof ('component-backups\' + $name)
+	if (Test-Path -LiteralPath $bak) { $bak += '-' + (Get-Date -Format 'yyyyMMdd-HHmmss') }
+	New-Item -ItemType Directory -Force -Path (Split-Path -Parent $bak) | Out-Null
+	Move-Item -LiteralPath (Join-Path $compDir $name) -Destination $bak
+	Say "    $($name): set aside in component-backups"
+}
+
 Say ''
 Say '  Components' 'White'
+$signIn = $false
 foreach ($c in $Components) {
 	$dll = Join-Path $compDir ($c.Name + '\' + $c.Name + '.dll')
 	$have = Test-Path -LiteralPath $dll
@@ -190,9 +201,22 @@ foreach ($c in $Components) {
 			$have = $false
 		}
 	}
-	if ($have) { Say "    $($c.Title): already installed, kept as it is"; continue }
-	if (-not $c.Need -and -not (Ask "    Install $($c.Title)?")) { Say "    $($c.Title): skipped"; continue }
-	try { Install-Component $c; Say "    $($c.Title): installed" 'Green' }
+	$old = $c.Replaces -and (Test-Path -LiteralPath (Join-Path $compDir ($c.Replaces + '\' + $c.Replaces + '.dll')))
+	if ($have) {
+		Say "    $($c.Title): already installed, kept as it is"
+		if ($old -and (Ask "    $($c.Replaces) is installed too, so plays may be sent twice. Set $($c.Replaces) aside?")) {
+			try { Move-Aside $c.Replaces } catch { $problems += "$($c.Replaces) could not be set aside: $($_.Exception.Message)" }
+		}
+		continue
+	}
+	if ($old) {
+		if (-not (Ask "    Swap $($c.Replaces) for $($c.Title)? You sign in to Last.fm once more.")) { Say "    $($c.Replaces): kept"; continue }
+	} elseif (-not $c.Need -and -not (Ask "    Install $($c.Title)?")) { Say "    $($c.Title): skipped"; continue }
+	try {
+		Install-Component $c; Say "    $($c.Title): installed" 'Green'
+		if ($c.Replaces) { $signIn = $true }
+		if ($old) { Move-Aside $c.Replaces }
+	}
 	catch { $problems += "$($c.Title): $($_.Exception.Message)"; Say "    $($c.Title): NOT installed: $($_.Exception.Message)" 'Yellow' }
 }
 Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
@@ -245,6 +269,10 @@ if (-not $layoutDone) {
 	Say "    $n. Open File, Preferences, Display, Columns UI. Click Import configuration... and pick:"; $n++
 	Say "         $fcl"
 	Say '       (It adds only the Master of Record layout. Your other Columns UI settings stay.)'
+}
+if ($signIn) {
+	Say "    $n. To scrobble: open File, Preferences, Tools, Foo Scrobbler, Services, and sign in to"; $n++
+	Say '       Last.fm, ListenBrainz or both.'
 }
 Say "    $n. Optional: in Settings, Discogs and Last.fm, put your Discogs username (and an access"; $n++
 Say '       token if your collection is private), then Update now.'

@@ -77,7 +77,7 @@ $prof = Join-Path $fb 'profile'
 foreach ($p in 'master-of-record\scripts\main.js', 'master-of-record\fonts', 'configuration\foo_ui_columns.dll.cfg', 'config.sqlite') {
 	if (-not (Test-Path -LiteralPath (Join-Path $prof $p))) { Fail "missing after install: $p" }
 }
-foreach ($c in 'foo_ui_columns', 'foo_uie_jsplitter', 'foo_playcount', 'foo_enhanced_playcount', 'foo_discogger', 'foo_scrobble') {
+foreach ($c in 'foo_ui_columns', 'foo_uie_jsplitter', 'foo_playcount', 'foo_enhanced_playcount', 'foo_discogger', 'foo_scrobbler_win') {
 	if (-not (Test-Path -LiteralPath (Join-Path $prof "user-components-x64\$c\$c.dll"))) { Fail "component not installed: $c" }
 }
 Ok 'skin, layout and all six components are in place'
@@ -107,10 +107,19 @@ function Test-Start([string]$what) {
 Test-Start 'fresh install'
 
 Step 'Test: installing again over it (an update)'
+# as if it came from a version with foo_scrobble: the installer must swap it, never leave both
+$comps = Join-Path $prof 'user-components-x64'
+Remove-Item -LiteralPath (Join-Path $comps 'foo_scrobbler_win') -Recurse -Force
+New-Item -ItemType Directory -Force -Path (Join-Path $comps 'foo_scrobble') | Out-Null
+Set-Content -LiteralPath (Join-Path $comps 'foo_scrobble\foo_scrobble.dll') -Value 'stand-in'
 $before = (Get-FileHash -LiteralPath (Join-Path $prof 'configuration\foo_ui_columns.dll.cfg')).Hash
 & powershell.exe @instArgs
 if ($LASTEXITCODE -ne 0) { Fail "the second install stopped with code $LASTEXITCODE" }
 if ((Get-FileHash -LiteralPath (Join-Path $prof 'configuration\foo_ui_columns.dll.cfg')).Hash -ne $before) { Fail 'the second install changed the Columns UI settings' }
+if (-not (Test-Path -LiteralPath (Join-Path $comps 'foo_scrobbler_win\foo_scrobbler_win.dll'))) { Fail 'the update did not install Foo Scrobbler' }
+if (Test-Path -LiteralPath (Join-Path $comps 'foo_scrobble')) { Fail 'the update left foo_scrobble beside Foo Scrobbler' }
+if (-not (Test-Path -LiteralPath (Join-Path $prof 'component-backups\foo_scrobble\foo_scrobble.dll'))) { Fail 'the update did not keep a copy of foo_scrobble' }
+Ok 'foo_scrobble was swapped for Foo Scrobbler and kept in component-backups'
 Test-Start 'update'
 
 if (-not $KeepTest) { Remove-Item -LiteralPath $test -Recurse -Force -ErrorAction SilentlyContinue }
