@@ -18,7 +18,7 @@ pretty good too.
 ## Contents
 
 - [Installing it](#installing-it)
-- [A tour of the screens](#a-tour-of-the-screens): Home · Playlist · Library · Details · Biography · Lyrics · Search
+- [A tour of the screens](#a-tour-of-the-screens): Home · Playlist · Library · Details · Biography · Lyrics · Search · Mini player
 - [Themes](#themes)
 - [Discogs: tags, collection and wantlist](#discogs-tags-collection-and-wantlist)
 - [Plays and listening history](#plays-and-listening-history)
@@ -242,6 +242,22 @@ Enter plays an album or track. Shift+Enter adds it to the current playlist, and
 right-clicking it gives you the rest: play next, add to the current playlist, open it in a
 new playlist, show it in Details, or open the release on Discogs.
 
+### Mini player (Ctrl+M)
+
+Shrinks the whole window to a small player that stays on top of your other windows. Press
+Ctrl+M, or click the button beside minimise. It comes in three shapes, and clicking the cover
+goes from one to the next:
+
+- **Bar**: a slim strip with the cover, title, artist, catalogue number, year and side.
+  Controls appear under the mouse.
+- **Record card**: a big cover with the release underneath, the controls, and what's next.
+- **Sleeve**: just the cover, until you point at it.
+
+Drag it anywhere and it opens there the next time. The mouse wheel changes the volume, and
+clicking the progress line jumps to that point in the song. Esc, or a double-click on the
+cover, brings the full window back the way it was. Shape, size and staying on top are in
+*Settings › Window and start-up*.
+
 ---
 
 ## Themes
@@ -384,7 +400,7 @@ take effect immediately.
 | **Labels and artists** | your artists, labels and series, where logos come from, hi-res and lossless marks |
 | **Discogs and Last.fm** | Discogs username and token, foo_discogger and its tag setup, collection and wantlist (update now, once a day, which folders count as owned), the Discogs fields in your files, Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics, foo_scrobble |
 | **Lyrics** | find lyrics online, forget the ones it found, lyrics text size |
-| **Window and start-up** | windowless mode, which screen to open on, foobar2000 preferences |
+| **Window and start-up** | windowless mode, which screen to open on, the mini player (shape, size, stay on top), foobar2000 preferences |
 | **Play counts** | where play counts, last played and Last.fm counts are read from |
 | **About** | version, the skin's data folder, **back up and restore your settings** (themes, Home, loved artists and labels with their logos, grouping and accounts, all in one file), rebuild cover pictures, the log, refresh Home |
 

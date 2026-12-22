@@ -25,6 +25,7 @@ class Palette {
 		add('command', 'Stop', '', () => fb.Stop());
 		add('command', 'Play a random album', 'Home', () => { this.app.show('home'); this.app.screens.home && this.app.screens.home.action('random'); }, 'shuffle');
 		add('command', 'Refresh Home', '', () => { this.app.show('home'); this.app.screens.home.refresh(); }, 'reload update');
+		add('command', 'Mini player', 'Ctrl+M', () => this.app.toggleMini(), 'small compact miniature window bar card sleeve shrink');
 		add('command', 'foobar2000 preferences', '', () => fb.ShowPreferences(), 'options settings');
 		add('command', 'Settings', 'Every skin setting', () => this.app.show('settings'), 'options preferences setup configure');
 		add('command', 'Themes, day and night, text size', 'Gallery', () => this.app.themes(), 'theme colour color look dark light night');

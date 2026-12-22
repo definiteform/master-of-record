@@ -36,7 +36,7 @@ class NowPlayingBar {
 	layout(x, y, w, h) {
 		this.rect = { x, y, w, h };
 		const cs = h - gu(2);
-		this.coverR = { x: x + gu(2), y: y + gu(1), w: cs, h: cs };
+		this.coverR = { x: x + gu(1), y: y + gu(1), w: cs, h: cs }; // the same space on every side, centred under the navigation bar
 		// centre column: buttons above seekbar
 		const cw = Math.min(px(560), Math.max(px(280), w - px(640)));
 		const cx = x + Math.floor((w - cw) / 2);

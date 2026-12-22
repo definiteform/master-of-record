@@ -10,8 +10,8 @@ const FRAME = { Default: 0, NoCaption: 1, NoBorder: 2 };
 const WIN_ICON = { min: '\uE921', max: '\uE922', restore: '\uE923', close: '\uE8BB', menu: '\uE700' };
 
 const Frame = {
-	apply() {
-		const on = Settings.get('window.frameless');
+	apply(force = false) { // force: without foobar2000's bars whatever the setting (the mini player)
+		const on = force || Settings.get('window.frameless');
 		try { if (fb.Window) fb.Window.FrameStyle = on ? FRAME.NoCaption : FRAME.Default; } catch (e) { log('frame style failed:', e.message); }
 		// Find Columns UI's View menu toggles by name, whatever its exact menu path is.
 		let cmds = [];
@@ -54,6 +54,7 @@ class TitleBar {
 			close: { x: x + w - bw, y, w: bw, h, tip: 'Close' },
 			max: { x: x + w - bw * 2, y, w: bw, h, tip: 'Maximise' },
 			min: { x: x + w - bw * 3, y, w: bw, h, tip: 'Minimise' },
+			mini: { x: x + w - bw * 4, y, w: bw, h, tip: 'Mini player   (Ctrl+M)' },
 			menu: { x, y, w: gu(10), h, tip: 'foobar2000 menu' },
 		};
 		try { if (fb.Window && Settings.get('window.frameless')) fb.Window.SetMaximizeButtonArea(this.btn.max.x, y, bw, h); } catch (e) { /* older JSplitter */ }
@@ -67,9 +68,15 @@ class TitleBar {
 		txt(gr, WIN_ICON.menu, f.icon, this.hover === 'menu' ? c.text : c.dim, r.x, r.y, gu(10), r.h, DT.center | DT_LINE);
 		txt(gr, MOR.name, f.small, c.faint, r.x + gu(11), r.y, px(300), r.h);
 		const maxed = fb.Window && fb.Window.IsMaximized;
-		for (const k of ['min', 'max', 'close']) {
+		for (const k of ['mini', 'min', 'max', 'close']) {
 			const b = this.btn[k];
 			if (this.hover === k) gr.FillSolidRect(b.x, b.y, b.w, b.h, k === 'close' ? rgb(196, 43, 28) : c.hover);
+			if (k === 'mini') { // a small window in the corner of a large one
+				const u = px(1), ix = b.x + Math.floor(b.w / 2) - 6 * u, iy = b.y + Math.floor(b.h / 2) - 5 * u;
+				gr.DrawRect(ix, iy, 11 * u, 9 * u, u, c.dim);
+				gr.FillSolidRect(ix + 5 * u, iy + 5 * u, 5 * u, 3 * u, c.dim);
+				continue;
+			}
 			const icon = k === 'max' ? (maxed ? WIN_ICON.restore : WIN_ICON.max) : WIN_ICON[k];
 			txt(gr, icon, gdi.Font(f.icon.Name, px(10)), this.hover === k && k === 'close' ? rgb(255, 255, 255) : c.dim, b.x, b.y, b.w, b.h, DT.center | DT_LINE);
 		}
@@ -95,6 +102,7 @@ class TitleBar {
 			case 'close': W ? W.Close() : fb.Exit(); break;
 			case 'min': if (W) W.Minimize(); break;
 			case 'max': if (W) W.IsMaximized ? W.Restore() : W.Maximize(); break;
+			case 'mini': this.app.toggleMini(); break;
 			case 'menu':
 				log('title bar: menu button clicked');
 				try { this.app.mainMenu(x, y); } catch (e) { log('main menu failed:', e.message); this.app.nativeMainMenu(x, y); }

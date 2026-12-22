@@ -41,7 +41,7 @@ const Backup = {
 	settingsToKeep() {
 		const out = {};
 		for (const k in SETTING_DEFS) {
-			if (k.startsWith('dev.')) continue;
+			if (k.startsWith('dev.') || k === 'mini.pos' || k === 'mini.back') continue; // window places belong to this PC
 			const v = Settings.get(k);
 			if (JSON.stringify(v) !== JSON.stringify(SETTING_DEFS[k].def)) out[k] = v; // only what you changed
 		}
@@ -88,7 +88,7 @@ const Backup = {
 		if (!j || j.kind !== BACKUP_KIND || typeof j.settings !== 'object' || !j.settings) throw new Error('the file is not a Master of Record backup');
 		const settings = {}, files = [];
 		for (const k of Object.keys(j.settings)) {
-			if (k.startsWith('dev.') || !Object.prototype.hasOwnProperty.call(SETTING_DEFS, k)) continue; // only settings this skin has
+			if (k.startsWith('dev.') || k === 'mini.pos' || k === 'mini.back' || !Object.prototype.hasOwnProperty.call(SETTING_DEFS, k)) continue; // only settings this skin has
 			settings[k] = j.settings[k];
 		}
 		for (const f of Array.isArray(j.files) ? j.files : []) {

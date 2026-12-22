@@ -412,6 +412,14 @@ class SettingsScreen {
 			(x, y) => this.toggle(gr, 'frameless', x, y, Settings.get('window.frameless'), v => { Settings.set('window.frameless', v); Frame.apply(); this.app.layout(); }));
 		this.row(gr, 'Open on', 'The screen shown when foobar2000 starts.',
 			(x, y) => this.seg(gr, 'start', x, y, [['home', 'Home'], ['playlist', 'Playlist'], ['library', 'Library']], Settings.get('startScreen'), v => Settings.set('startScreen', v)));
+		this.row(gr, 'Mini player', 'Shrinks the window to a small player. Also the button beside minimise, or Ctrl+M. Esc brings the full window back.',
+			(x, y) => (this.button(gr, 'mini', 'Open it', x, y, () => this.app.toggleMini()), gu(3.5)));
+		this.row(gr, 'Mini player shape', 'You can also click its cover to change it.',
+			(x, y) => this.seg(gr, 'minishape', x, y, [['bar', 'Bar'], ['card', 'Record card'], ['sleeve', 'Sleeve']], Settings.get('mini.shape'), v => Settings.set('mini.shape', v)));
+		this.row(gr, 'Mini player size', null,
+			(x, y) => this.seg(gr, 'minisize', x, y, ['Small', 'Medium', 'Large'].map((n, i) => [i, n]), Settings.get('mini.size'), v => Settings.set('mini.size', v)));
+		this.row(gr, 'Keep the mini player on top', 'It stays above your other windows.',
+			(x, y) => this.toggle(gr, 'minipin', x, y, Settings.get('mini.pin'), v => Settings.set('mini.pin', v)));
 		this.row(gr, 'foobar2000 preferences', 'Output, playback, library folders and components.',
 			(x, y) => (this.button(gr, 'prefs', 'Open preferences…', x, y, () => fb.ShowPreferences()), gu(3.5)));
 	}

@@ -118,7 +118,7 @@ const Paint = {
 	},
 	// a menu or panel drawn over the screens: animations pause underneath it
 	overlay() {
-		return !!(MenuHost.active || (App.palette && App.palette.open) || (App.gallery && App.gallery.open) || (App.labelsPanel && App.labelsPanel.open));
+		return !!(App.small || MenuHost.active || (App.palette && App.palette.open) || (App.gallery && App.gallery.open) || (App.labelsPanel && App.labelsPanel.open));
 	},
 	paint(gr) {
 		const w = App.w, h = App.h, area = this.area;
@@ -134,18 +134,20 @@ Paint.init();
 
 const App = {
 	w: 0, h: 0, screenId: '', screens: {}, capture: null, over: null,
-	nav: null, np: null, title: null, tip: null, tipText: '', contentR: null, palette: null,
+	mini: null, nav: null, np: null, title: null, tip: null, tipText: '', contentR: null, palette: null,
 
 	init() {
 		const t0 = Date.now();
 		Settings.load();
 		Theme.fonts();
 		Theme.build();
-		window.SetInterval(() => { if (Theme.checkAuto()) App.repaint(); }, 60000); // day and night
+		window.SetInterval(() => { if (Theme.checkAuto()) { if (App.small) App.mini.fit(App.mini.where()); App.repaint(); } }, 60000); // day and night
 		this.nav = new NavBar(this);
 		this.np = new NowPlayingBar(this);
 		this.title = new TitleBar(this);
 		Frame.apply();
+		// foobar2000 was closed while the mini player was on: the full window comes back
+		if (Settings.get('mini.back')) { try { inc('ui/mini.js'); MiniPlayer.recover(); } catch (e) { log('mini player: could not restore the window:', e.message); } }
 		this.tip = window.CreateTooltip(Theme.f.small.Name, px(TYPE.small + 1));
 		this.tip.SetMaxWidth(px(420));
 		this.np.refresh();
@@ -167,6 +169,13 @@ const App = {
 
 	get screen() { return this.screens[this.screenId]; },
 
+	// the mini player (ui/mini.js), loaded the first time it is used
+	get small() { return !!(this.mini && this.mini.on); },
+	toggleMini() {
+		if (!this.mini) { inc('ui/mini.js'); this.mini = new MiniPlayer(this); }
+		if (this.mini.on) this.mini.leaveMini(); else this.mini.enter();
+	},
+
 	show(id, initial) {
 		if (!SCREEN_FACTORIES[id]) id = 'home';
 		if (!this.screens[id]) {
@@ -181,6 +190,7 @@ const App = {
 	},
 
 	layout() {
+		if (this.small) { this.mini.layout(this.w, this.h); return; }
 		const navW = gu(10), npH = gu(10), tH = this.title.visible() ? gu(4) : 0;
 		this.title.layout(0, 0, this.w, Math.max(1, tH));
 		this.nav.layout(0, tH, navW, this.h - npH - tH);
@@ -192,6 +202,7 @@ const App = {
 	},
 
 	paint(gr) {
+		if (this.small) { this.mini.paint(gr); return; }
 		const c = Theme.c;
 		gr.FillSolidRect(0, 0, this.w, this.h, c.bg);
 		if (this.screen && this.contentR.w > 0) {
@@ -231,11 +242,11 @@ const App = {
 	},
 
 	repaint() { window.Repaint(); },
-	repaintRect(r) { if (r) window.RepaintRect(r.x, r.y, r.w, r.h); },
+	repaintRect(r) { if (this.small) { if (r === this.np.rect) window.Repaint(); return; } if (r) window.RepaintRect(r.x, r.y, r.w, r.h); },
 	// redraw a hover area with a margin for highlights drawn a little outside it,
 	// kept inside the screen's own rectangle
 	repaintAround(r, inside) {
-		if (!r) return;
+		if (!r || this.small) return;
 		const m = gu(1.5), b = inside || { x: 0, y: 0, w: window.Width, h: window.Height };
 		const x0 = Math.max(b.x, r.x - m), y0 = Math.max(b.y, r.y - m), x1 = Math.min(b.x + b.w, r.x + r.w + m), y1 = Math.min(b.y + b.h, r.y + r.h + m);
 		if (x1 > x0 && y1 > y0) window.RepaintRect(x0, y0, x1 - x0, y1 - y0);
@@ -249,6 +260,7 @@ const App = {
 	},
 
 	partAt(x, y) {
+		if (this.small) return this.mini;
 		if (this.title.visible() && inRect(x, y, this.title.rect)) return this.title;
 		if (inRect(x, y, this.np.rect)) return this.np;
 		if (inRect(x, y, this.nav.rect)) return this.nav;
@@ -341,11 +353,13 @@ function on_mouse_move(x, y) {
 }
 function on_mouse_leave() { if (App.modal && App.modal.leave) App.modal.leave(); if (App.over && App.over.leave) App.over.leave(); App.over = null; App.tooltip(''); }
 function on_mouse_lbtn_down(x, y) {
+	App.skipUp = false;
 	if (App.modal) return;
 	const p = App.partAt(x, y);
 	if (p && p.down && p.down(x, y)) App.capture = p;
 }
 function on_mouse_lbtn_up(x, y) {
+	if (App.skipUp) { App.skipUp = false; return; } // the end of the double-click that left the mini player
 	if (App.modal) {
 		if (App.title.visible() && inRect(x, y, App.title.rect) && App.modal !== MenuHost) log('title bar click taken by an open panel:', App.modal.constructor.name);
 		App.modal.up(x, y); return;
@@ -361,10 +375,12 @@ function on_mouse_rbtn_up(x, y) {
 	if (p && p.rup && p.rup(x, y)) return true;
 	return !utils.IsKeyPressed(0x10); // keep the JSplitter menu on Shift + right-click
 }
-function on_mouse_wheel(step) { if (App.modal) { App.modal.wheel(step); return; } if (App.over && App.over.wheel) App.over.wheel(step); }
+function on_mouse_wheel(step) { if (App.modal) { App.modal.wheel(step); return; } if (App.small) { App.mini.wheel(step); return; } if (App.over && App.over.wheel) App.over.wheel(step); }
 
 function on_key_down(vkey) {
 	App.skipChar = false;
+	if (vkey === 0x4D && utils.IsKeyPressed(0x11) && !MenuHost.active) { App.skipChar = true; App.toggleMini(); return; } // Ctrl+M
+	if (App.small) { App.skipChar = true; App.mini.key(vkey); return; }
 	if (App.modal) { App.modal.key(vkey); return; }
 	if (vkey === 0x4B && utils.IsKeyPressed(0x11)) { App.search(); return; } // Ctrl+K
 	if (App.screen && typeof App.screen.key === 'function' && App.screen.key(vkey)) return;
@@ -375,7 +391,7 @@ function on_key_down(vkey) {
 	else if (vkey === 0x20) fb.PlayOrPause();
 }
 
-function on_char(code) { if (App.skipChar) { App.skipChar = false; return; } if (App.modal) App.modal.char(code); else if (App.screen && typeof App.screen.char === 'function') App.screen.char(code); }
+function on_char(code) { if (App.small) return; if (App.skipChar) { App.skipChar = false; return; } if (App.modal) App.modal.char(code); else if (App.screen && typeof App.screen.char === 'function') App.screen.char(code); }
 
 // The track you played is selected too. When it ends, the selection goes with the music
 // to the next track. Anything else you have selected stays as it is.
@@ -397,17 +413,21 @@ const PlayedSelection = {
 };
 try { PlayedSelection.last = PlayedSelection.now(); } catch (e) { /* nothing playing */ }
 
-function on_playback_new_track() { PlayedSelection.follow(); App.np.refresh(); if (App.screens.playlist) App.screens.playlist.nowPlayingChanged(); if (App.screens.details) App.screens.details.nowPlayingChanged(); if (App.screens.biography) App.screens.biography.nowPlayingChanged(); if (App.screens.lyrics) App.screens.lyrics.nowPlayingChanged(); App.repaint(); }
-function on_playback_stop(reason) { App.np.motion(); if (reason !== 2) { App.np.refresh(); App.repaint(); } }
+function on_playback_new_track() { PlayedSelection.follow(); App.np.refresh(); miniChanged(); if (App.screens.playlist) App.screens.playlist.nowPlayingChanged(); if (App.screens.details) App.screens.details.nowPlayingChanged(); if (App.screens.biography) App.screens.biography.nowPlayingChanged(); if (App.screens.lyrics) App.screens.lyrics.nowPlayingChanged(); App.repaint(); }
+function on_playback_stop(reason) { App.np.motion(); if (reason !== 2) { App.np.refresh(); miniChanged(); App.repaint(); } }
 function on_playback_pause() { App.np.motion(); App.repaint(); }
 function on_playback_starting() { App.repaintRect(App.np.rect); }
 function on_playback_time() { App.repaintRect(App.np.rect); }
 function on_playback_seek() { App.repaintRect(App.np.rect); if (App.screens.lyrics) App.screens.lyrics.seeked(); }
-function on_playback_dynamic_info_track() { App.np.refresh(); App.repaintRect(App.np.rect); }
-function on_playback_order_changed() { App.repaintRect(App.np.rect); }
+function on_playback_dynamic_info_track() { App.np.refresh(); miniChanged(); App.repaintRect(App.np.rect); }
+function on_playback_order_changed() { miniChanged(); App.repaintRect(App.np.rect); }
+function on_playback_queue_changed() { miniChanged(); }
+function on_always_on_top_changed() { if (App.small) App.repaint(); }
 function on_volume_change() { App.repaintRect(App.np.rect); }
 
-function plChanged() { if (App.screens.playlist) App.screens.playlist.changed(); }
+// what the mini player shows: the track, and the one after it
+function miniChanged() { if (App.small) { App.mini.refresh(); App.repaint(); } }
+function plChanged() { miniChanged(); if (App.screens.playlist) App.screens.playlist.changed(); }
 function on_playlist_switch() { plChanged(); }
 function on_playlists_changed() { plChanged(); }
 function on_playlist_items_added() { plChanged(); }
@@ -436,8 +456,8 @@ function on_item_played() { libChanged(); }
 // tags rewritten (foo_discogger, the tag editor): the playlist re-reads its rows,
 // once the burst of changes is over; files outside the Media Library included
 const tagsChanged = debounce(() => { const p = App.screens.playlist; if (p) p.changed(); }, 400);
-function on_metadb_changed(list, fromhook) { if (fromhook) libChanged(); else tagsChanged(); if (App.screens.details) App.screens.details.metadbChanged(); }
+function on_metadb_changed(list, fromhook) { if (fromhook) libChanged(); else tagsChanged(); miniChanged(); if (App.screens.details) App.screens.details.metadbChanged(); }
 
-function on_script_unload() { logFlush(); Db.close(); }
+function on_script_unload() { if (App.small) App.mini.unload(); logFlush(); Db.close(); }
 
 App.init();
