@@ -19,7 +19,7 @@ const LIB_FACETS = [
 	{ id: 'style',   name: 'Style',        all: 'All styles', values: a => (a.styles.length ? a.styles : ['No style']) },
 	{ id: 'decade',  name: 'Decade',       all: 'All decades', values: a => [/^\d{4}$/.test(a.year) ? a.year.slice(0, 3) + '0s' : 'No year'] },
 	{ id: 'year',    name: 'Year',         all: 'All years', values: a => [/^\d{4}$/.test(a.year) ? a.year : 'No year'] },
-	{ id: 'format',  name: 'Format',       all: 'All formats', values: a => [a.kind || 'No Discogs data'] },
+	{ id: 'format',  name: 'Format',       all: 'All formats', values: a => [!a.rid ? 'No Discogs data' : a.kind || 'No format'] }, // as Home's Discogs shelf counts them
 	{ id: 'country', name: 'Country',      all: 'All countries', values: a => [a.country || 'Unknown country'] },
 ];
 

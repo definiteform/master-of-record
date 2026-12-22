@@ -90,7 +90,9 @@ class HomeScreen {
 			this.loading = false;
 			this.handles = res.handles;
 			delete res.handles;
+			const was = this.data && this.data.listening;
 			this.data = res;
+			Plays.history(res, was, fields, () => { if (this.data !== res) return; Db.setCache('home', res); this.app.repaintRect(this.rect); });
 			Db.setCache('home', res);
 			log(`Home: ${res.totals.tracks} tracks in ${res.timing.totalMs} ms (in order ${res.timing.sortMs} ms, one batch ${res.timing.evalMs} ms, Discogs record ${res.timing.dbMs} ms)`);
 			this.loadCovers();
@@ -494,9 +496,11 @@ class HomeScreen {
 		const entries = Object.entries(d.formats).sort((a, b) => b[1] - a[1]);
 		const max = Math.max(...entries.map(e => e[1]), 1), lw = gu(12), nw = gu(6), bw = Math.max(gu(6), Math.min(px(520), w - lw - nw - gu(1)));
 		entries.forEach(([k, n], i) => {
-			const ry = y + i * gu(3);
-			txt(gr, k, f.small, c.dim, x, ry, lw, gu(3));
-			roundRect(gr, x + lw, ry + gu(1), Math.max(px(3), Math.round(bw * n / max)), px(8), px(4), k === 'No Discogs data' ? c.line : c.accent);
+			const ry = y + i * gu(3), r = { x: x - gu(1), y: ry, w: lw + bw + nw + gu(3), h: gu(3) }, hot = this.hot && this.hot.kind === 'shelf' && this.hot.id === k;
+			if (hot) roundRect(gr, r.x, r.y, r.w, r.h, px(6), c.hover);
+			this.hits.push({ kind: 'shelf', id: k, n, r });
+			txt(gr, k, f.small, hot ? c.text : c.dim, x, ry, lw, gu(3));
+			roundRect(gr, x + lw, ry + gu(1), Math.max(px(3), Math.round(bw * n / max)), px(8), px(4), /^No /.test(k) ? c.line : c.accent);
 			txt(gr, n.toLocaleString(), f.small, c.dim, x + lw + bw + gu(1), ry, nw, gu(3));
 		});
 		y += entries.length * gu(3) + gu(2);
@@ -556,6 +560,7 @@ class HomeScreen {
 			this.app.tooltip([a.album + ' — ' + Names.strip(a.artist), [Names.strip(a.label), a.catno, a.country, a.format].filter(Boolean).join('  ·  '), h.playR ? 'Click for choices  ·  the round button plays it' : 'Click to play  ·  right-click for more'].join('\n'));
 		} else if (h && h.kind === 'edit') this.app.tooltip(h.tip || '');
 		else if (h && h.kind === 'customise') this.app.tooltip('Choose what Home shows, in what order, how wide and how much detail');
+		else if (h && h.kind === 'shelf') this.app.tooltip(`Show ${h.n === 1 ? 'it' : `these ${h.n.toLocaleString()}`} in the Library`);
 		else if (h && h.kind === 'jumpShow') this.app.tooltip('Choose what this block lists');
 		else if (h && h.kind === 'disc') this.app.tooltip(h.here ? 'Click to play it' : 'Not in your library. Click to open it on discogs.com');
 		else this.app.tooltip('');
@@ -587,6 +592,7 @@ class HomeScreen {
 			else Actions.playAlbum(this.data[h.section][h.i], this.handleFor(h.section, h.i));
 		}
 		else if (h.kind === 'search') this.app.search(this.searchR);
+		else if (h.kind === 'shelf') { this.app.show('library'); const L = this.app.screens.library; L.text = ''; L.typing = false; L.browse('format', h.id); }
 		else if (h.kind === 'edit' || h.kind === 'add' || h.kind === 'reset' || h.kind === 'done') this.editOp(h);
 		else if (h.kind === 'customise') { this.editing = !this.editing; this.app.repaintRect(this.rect); }
 		else if (h.kind === 'jumpShow') {

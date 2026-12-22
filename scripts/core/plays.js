@@ -33,6 +33,8 @@ const Plays = {
 	},
 	// the dated plays of one track here (a personal add-on may know more: see main.js, my-copy.js)
 	here(js, artist, title, count) { return this.dates(js); },
+	// Home's plays by year and by month (the same add-on may put a fuller `listening` in res, then call done)
+	history(res, was, fields, done) {},
 	// how many plays a list holds, without reading every date
 	count(js) {
 		if (!js || js.length < 3 || js.length > PLAYS_MAX_JSON) return 0;

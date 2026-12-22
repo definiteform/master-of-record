@@ -173,7 +173,7 @@ function homeStatsJob(fields, limits, dbPath) {
 	let withDiscogs = 0, unplayedVinyl = 0;
 	for (const a of all) {
 		const f = a.format.toLowerCase();
-		const kind = !a.rid ? 'No Discogs data' : f.includes('vinyl') ? 'Vinyl' : f.includes('cd') ? 'CD' : f.includes('cass') ? 'Cassette' : f.includes('file') ? 'File' : 'Other';
+		const kind = !a.rid ? 'No Discogs data' : !f ? 'No format' : f.includes('vinyl') ? 'Vinyl' : f.includes('cd') ? 'CD' : f.includes('cass') ? 'Cassette' : f.includes('file') ? 'File' : 'Other';
 		formats[kind] = (formats[kind] || 0) + 1;
 		const mk = mediaKind(a.format); if (mk) media[mk] = (media[mk] || 0) + 1;
 		if (a.rid) { withDiscogs++; if (a.country) countries[a.country] = (countries[a.country] || 0) + 1; }
