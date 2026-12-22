@@ -458,7 +458,7 @@ class HomeScreen {
 		const h = gu(4.5);
 		HOME_ACTIONS.forEach(a => {
 			let label = a.label;
-			if (a.id === 'unvinyl' && this.data) label += '  ' + this.data.totals.unplayedVinyl;
+			if (a.id === 'unvinyl' && this.data) label += '  ' + this.data.totals.unplayedVinyl.toLocaleString();
 			const bw = textW(gr, label, f.body) + gu(7);
 			if (cx + bw > x + w) { cx = x; y += h + gu(1); }
 			const hot = this.hot && this.hot.kind === 'action' && this.hot.id === a.id;
@@ -476,7 +476,7 @@ class HomeScreen {
 		const c = Theme.c, f = Theme.f, d = this.data;
 		const order = ['vinyl', 'shellac', 'cd', 'sacd', 'video', 'cassette', 'reel', 'file'], list = order.filter(k => d.media[k]);
 		const total = list.reduce((s, k) => s + d.media[k], 0);
-		y = this.heading(gr, 'By medium', x, y, w, `${total} of ${d.totals.albums} albums have a Discogs format`);
+		y = this.heading(gr, 'By medium', x, y, w, `${total.toLocaleString()} of ${d.totals.albums.toLocaleString()} albums have a Discogs format`);
 		if (!list.length) { txt(gr, 'Tag your albums with Discogs to see what they were issued on.', f.body, c.dim, x, y, w, gu(3)); return y + gu(6); }
 		const is = [gu(5), gu(8), gu(12)][detail] || gu(8), cw = Math.max(is + gu(2), gu(14)), per = Math.max(1, Math.floor(w / cw));
 		list.forEach((k, i) => {
@@ -490,17 +490,17 @@ class HomeScreen {
 
 	paintShelf(gr, x, y, w, detail = 1) {
 		const c = Theme.c, f = Theme.f, d = this.data;
-		y = this.heading(gr, 'Your Discogs shelf', x, y, w, `${d.totals.withDiscogs} of ${d.totals.albums} matched to Discogs`);
+		y = this.heading(gr, 'Your Discogs shelf', x, y, w, `${d.totals.withDiscogs.toLocaleString()} of ${d.totals.albums.toLocaleString()} matched to Discogs`);
 		const entries = Object.entries(d.formats).sort((a, b) => b[1] - a[1]);
 		const max = Math.max(...entries.map(e => e[1]), 1), lw = gu(12), nw = gu(6), bw = Math.max(gu(6), Math.min(px(520), w - lw - nw - gu(1)));
 		entries.forEach(([k, n], i) => {
 			const ry = y + i * gu(3);
 			txt(gr, k, f.small, c.dim, x, ry, lw, gu(3));
 			roundRect(gr, x + lw, ry + gu(1), Math.max(px(3), Math.round(bw * n / max)), px(8), px(4), k === 'No Discogs data' ? c.line : c.accent);
-			txt(gr, n, f.small, c.dim, x + lw + bw + gu(1), ry, nw, gu(3));
+			txt(gr, n.toLocaleString(), f.small, c.dim, x + lw + bw + gu(1), ry, nw, gu(3));
 		});
 		y += entries.length * gu(3) + gu(2);
-		const top = Object.entries(d.countries).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${k} ${n}`).join('   ·   ');
+		const top = Object.entries(d.countries).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${k} ${n.toLocaleString()}`).join('   ·   ');
 		if (top && detail >= 1) { txt(gr, 'Countries:   ' + top, f.small, c.faint, x, y, w, gu(3)); y += gu(3); }
 		return y + gu(3);
 	}

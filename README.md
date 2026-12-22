@@ -244,32 +244,46 @@ new playlist, show it in Details, or open the release on Discogs.
 <table>
 <tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-paper.png"><img src="docs/screenshots/theme-paper.png" alt="Paper"></a><br>Paper</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-white.png"><img src="docs/screenshots/theme-white.png" alt="White"></a><br>White</td>
+</tr>
+<tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-cream.png"><img src="docs/screenshots/theme-cream.png" alt="Cream"></a><br>Cream</td>
-</tr>
-<tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-black.png"><img src="docs/screenshots/theme-black.png" alt="Black"></a><br>Black</td>
-<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-midnight.png"><img src="docs/screenshots/theme-midnight.png" alt="Midnight"></a><br>Midnight</td>
 </tr>
 <tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-midnight.png"><img src="docs/screenshots/theme-midnight.png" alt="Midnight"></a><br>Midnight</td>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-blue.png"><img src="docs/screenshots/theme-blue.png" alt="Blue"></a><br>Blue</td>
+</tr>
+<tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-oxblood.png"><img src="docs/screenshots/theme-oxblood.png" alt="Oxblood"></a><br>Oxblood</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-red.png"><img src="docs/screenshots/theme-neon-red.png" alt="Neon red"></a><br>Neon red</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-gold.png"><img src="docs/screenshots/theme-neon-gold.png" alt="Neon gold"></a><br>Neon gold</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-green.png"><img src="docs/screenshots/theme-neon-green.png" alt="Neon green"></a><br>Neon green</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-blue.png"><img src="docs/screenshots/theme-neon-blue.png" alt="Neon blue"></a><br>Neon blue</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-cover.png"><img src="docs/screenshots/theme-cover.png" alt="Cover"></a><br>Cover</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-album.png"><img src="docs/screenshots/theme-album.png" alt="Album"></a><br>Album</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-shuffle.png"><img src="docs/screenshots/theme-shuffle.png" alt="Shuffle"></a><br>Shuffle</td>
 </tr>
 <tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-sheffield-night.png"><img src="docs/screenshots/theme-sheffield-night.png" alt="Sheffield Night"></a><br>Sheffield Night</td>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-sheffield-day.png"><img src="docs/screenshots/theme-sheffield-day.png" alt="Sheffield Day"></a><br>Sheffield Day</td>
 </tr>
 <tr>
-<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-green.png"><img src="docs/screenshots/theme-neon-green.png" alt="Neon green"></a><br>Neon green</td>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-event-horizon.png"><img src="docs/screenshots/theme-event-horizon.png" alt="Event Horizon"></a><br>Event Horizon</td>
-</tr>
-<tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-ops-console.png"><img src="docs/screenshots/theme-ops-console.png" alt="Ops Console"></a><br>Ops Console</td>
-<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/themes-gallery.png"><img src="docs/screenshots/themes-gallery.png" alt="The theme gallery"></a><br>The theme gallery</td>
 </tr>
 </table>
 
 Right-click anywhere, type "themes" into Ctrl+K, or go to *Settings › Look* to open the
 gallery. Hovering a theme tries it on the whole skin; click to keep it.
+
+[![The theme gallery](docs/screenshots/themes-gallery.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/themes-gallery.png)
 
 | Group | Themes |
 |---|---|

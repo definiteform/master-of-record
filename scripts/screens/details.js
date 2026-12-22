@@ -278,11 +278,11 @@ class DetailsScreen {
 				if (t.me) roundRect(gr, b.x, y, b.w, rh, px(6), c.accentSoft);
 				const txt = t.me ? TXT : (g, ...a) => txtOn(g, c.bg, ...a);
 				txt(gr, t.pos, f.small, t.me ? c.accent : c.faint, b.x + gu(1), y, gu(4), rh, DT.right | DT_LINE);
-				txt(gr, t.title, t.me ? f.bodyBold : f.body, c.text, b.x + gu(6), y, b.w - gu(27), rh);
+				txt(gr, t.title, t.me ? f.bodyBold : f.body, c.text, b.x + gu(6), y, b.w - gu(28), rh);
 				const bw = gu(8), bx = b.x + b.w - gu(16), by = y + Math.floor(rh / 2) - px(1);
 				roundRect(gr, bx, by, bw, px(3), px(2), c.line);
 				if (t.plays) roundRect(gr, bx, by, Math.max(px(3), Math.round(bw * t.plays / d.maxPlays)), px(3), px(2), t.me ? c.accent : c.dim);
-				txt(gr, t.plays ? String(t.plays) : '', f.small, c.faint, bx - gu(5), y, gu(4), rh, DT.right | DT_LINE);
+				txt(gr, t.plays ? t.plays.toLocaleString() : '', f.small, c.faint, bx - gu(6), y, gu(5), rh, DT.right | DT_LINE);
 				txt(gr, t.len, f.small, c.dim, b.x + b.w - gu(7), y, gu(6), rh, DT.right | DT_LINE);
 				y += rh;
 			}

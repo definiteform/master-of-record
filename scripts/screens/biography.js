@@ -324,7 +324,7 @@ class BiographyScreen {
 
 		// most played tracks
 		if (d.top.length) {
-			y = this.heading(gr, 'Most played', b.x, y, b.w, `${d.trackCount} tracks in your library`);
+			y = this.heading(gr, 'Most played', b.x, y, b.w, `${d.trackCount.toLocaleString()} tracks in your library`);
 			const rh = gu(3) + px(4), max = d.top[0].plays;
 			d.top.forEach((t, i) => {
 				const id = 't:' + i, hot = this.hot === id;
@@ -332,11 +332,11 @@ class BiographyScreen {
 				txt(gr, String(i + 1), f.small, c.faint, b.x, y, gu(3), rh, DT.right | DT_LINE);
 				txt(gr, t.title, f.body, c.text, b.x + gu(4), y, Math.floor(b.w * 0.45), rh);
 				txt(gr, t.album, f.small, c.dim, b.x + gu(5) + Math.floor(b.w * 0.45), y, Math.floor(b.w * 0.3), rh);
-				const bw = gu(10), bx = b.x + b.w - gu(17), by = y + Math.floor(rh / 2) - px(1);
+				const bw = gu(9), bx = b.x + b.w - gu(20), by = y + Math.floor(rh / 2) - px(1);
 				roundRect(gr, bx, by, bw, px(3), px(2), c.line);
 				roundRect(gr, bx, by, Math.max(px(3), Math.round(bw * t.plays / max)), px(3), px(2), c.accent);
-				txt(gr, String(t.plays), f.small, c.faint, bx + bw, y, gu(4), rh, DT.right | DT_LINE);
-				txt(gr, fmtTime(t.secs), f.small, c.dim, b.x + b.w - gu(3), y, gu(3), rh, DT.right | DT_LINE);
+				txt(gr, t.plays.toLocaleString(), f.small, c.faint, bx + bw, y, gu(5), rh, DT.right | DT_LINE);
+				txt(gr, fmtTime(t.secs), f.small, c.dim, b.x + b.w - gu(5), y, gu(5), rh, DT.right | DT_LINE);
 				this.hit(id, { x: b.x, y, w: b.w, h: rh }, { dbl: () => this.playTrack(t), tip: 'Double-click to play' });
 				y += rh;
 			});

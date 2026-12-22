@@ -472,10 +472,10 @@ class LibraryScreen {
 					const two = [[a.album || 'Untitled', f.body, c.text, x, y + gu(0.6), w, gu(2.6)], [a.artist, f.small, c.dim, x, y + gu(3), w, gu(2.4)]];
 					if (tx === txt) for (const l of two) txt(gr, ...l); else txtBlockOn(gr, c.bg, { x, y, w, h: rh }, two);
 				} else if (k.id === 'plays') {
-					const bw = Math.max(0, w - gu(4));
+					const bw = Math.max(0, w - gu(5));
 					roundRect(gr, x, y + rh / 2 - px(2), bw, px(4), px(2), c.raised);
 					if (a.plays) roundRect(gr, x, y + rh / 2 - px(2), Math.max(px(4), Math.round(bw * a.plays / maxPlays)), px(4), px(2), c.accent);
-					tx(gr, a.plays ? String(a.plays) : '', f.small, c.dim, x + bw, y, gu(4), rh, DT.right | DT_LINE);
+					tx(gr, a.plays ? a.plays.toLocaleString() : '', f.small, c.dim, x + bw, y, gu(5), rh, DT.right | DT_LINE);
 				} else {
 					const v = k.id === 'year' ? libReleased(a) : k.id === 'label' ? a.labels.join(', ') : k.id === 'tracks' ? String(a.tracks)
 						: k.id === 'styles' ? (a.styles.length ? a.styles : a.genres).join(', ') : a[k.id] || '';
@@ -502,7 +502,7 @@ class LibraryScreen {
 	albumTip(a) {
 		return [a.album, a.artist, [libReleased(a), a.labels.join(', '), a.catno].filter(Boolean).join(' · '),
 			[a.format, a.country].filter(Boolean).join(' · '), [a.genres.join(', '), a.styles.join(', ')].filter(Boolean).join(' — '),
-			`${a.tracks} tracks` + (a.plays ? ` · ${a.plays} plays` : '')].filter(Boolean).join('\n');
+			`${a.tracks} tracks` + (a.plays ? ` · ${a.plays.toLocaleString()} plays` : '')].filter(Boolean).join('\n');
 	}
 
 	// ------------------------------------------------------------ actions
@@ -594,7 +594,7 @@ class LibraryScreen {
 		if (!row || row.all) return;
 		const list = this.albums.filter(a => this.facet.values(a).includes(row.value)).sort(this.sortDef.cmp);
 		const m = new SkinMenu();
-		m.AppendMenuItem(0, 1, `Play all ${list.length} releases`);
+		m.AppendMenuItem(0, 1, `Play all ${list.length.toLocaleString()} releases`);
 		m.AppendMenuItem(0, 2, 'Add all to current playlist');
 		m.Track(x, y, id => { if (id === 1) this.playList(list); else if (id === 2) this.addList(list); });
 	}

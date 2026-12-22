@@ -604,7 +604,7 @@ class PlaylistScreen {
 		else if (l >= 0) tip = this.links[l].tip;
 		else if (h >= 0 && this.rows[h].t === 'track') {
 			const t = this.tracks[this.rows[h].i];
-			tip = `${parseInt(t[6], 10) || 0} plays here  ·  ${parseInt(t[7], 10) || 0} on Last.fm`;
+			tip = `${(parseInt(t[6], 10) || 0).toLocaleString()} plays here  ·  ${(parseInt(t[7], 10) || 0).toLocaleString()} on Last.fm`;
 		} else if (h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5)) tip = this.rows[h].folded ? 'Expand this group' : 'Collapse this group';
 		else if (h >= 0 && (this.rows[h].t === 'group' || this.rows[h].t === 'album')) tip = 'Click to select, double-click to play';
 		const hf = h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5) ? this.rows[h].i : -1;

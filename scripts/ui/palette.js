@@ -124,7 +124,7 @@ class Palette {
 				});
 				if (albums.size > 1) {
 					const all = found.Clone ? found.Clone() : found;
-					this.libResults.push({ kind: 'album', title: `Play all ${albums.size} albums matching “${this.query.trim()}”`, detail: `${found.Count} tracks, oldest release first`,
+					this.libResults.push({ kind: 'album', title: `Play all ${albums.size.toLocaleString()} albums matching “${this.query.trim()}”`, detail: `${found.Count.toLocaleString()} tracks, oldest release first`,
 						run: () => Actions.playItems(Actions.sortHandles(all, Grouping.ALBUM_ORDER)),
 						items: () => Actions.sortHandles(all, Grouping.ALBUM_ORDER), name: this.query.trim(),
 						alt: () => { if (plman.ActivePlaylist >= 0) plman.InsertPlaylistItems(plman.ActivePlaylist, plman.PlaylistItemCount(plman.ActivePlaylist), Actions.sortHandles(all, Grouping.ALBUM_ORDER)); } });
