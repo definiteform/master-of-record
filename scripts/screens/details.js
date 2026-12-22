@@ -96,6 +96,7 @@ class DetailsScreen {
 		d.firstMs = Plays.ms(d.first); d.lastMs = Plays.ms(d.last); d.addedMs = Plays.ms(d.added);
 		d.q = audioQuality(d.quality);
 		d.rating5 = parseInt(d.rating5, 10) || 0;
+		if (d.votes) d.votes = (parseInt(d.votes, 10) || 0).toLocaleString();
 		d.ratingText = parseFloat(d.rating) > 0 ? `${parseFloat(d.rating).toFixed(2)} of 5` + (d.votes ? `  (${d.votes} votes)` : '') : '';
 		d.codecText = [d.codec, d.profile].filter(Boolean).join(' · ');
 		// names without Discogs' (2); the All tags table keeps the tags as written
@@ -692,7 +693,7 @@ class DetailsScreen {
 		if (d.q) { const bw = this.dry ? badgeWidth(gr, d.q, bh) : drawQualityBadge(gr, d.q, sx, y + px(3), bh); sx += bw + gu(2); }
 		const spec = [d.rate, d.bits].filter(Boolean).join('  /  ');
 		if (spec) { const sf = this.font(px(22), 1), sw = this.tw(gr, spec, sf) + gu(2); this.T(gr, spec, sf, c.text, sx, y, sw, gu(4.5)); sx += sw + gu(1); }
-		for (const chip of [d.codecText, d.bitrate, d.channels].filter(Boolean)) {
+		for (const chip of [d.codecText, kbps(d.bitrate), d.channels].filter(Boolean)) {
 			const cw = this.tw(gr, chip, f.small) + gu(2), ch = gu(3);
 			if (sx + cw > x + w) { sx = x; y += gu(5); }
 			this.R(gr, sx, y + Math.round((gu(4.5) - ch) / 2), cw, ch, px(6), c.hover);

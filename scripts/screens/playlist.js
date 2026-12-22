@@ -480,8 +480,8 @@ class PlaylistScreen {
 		if (d.badge) drawQualityBadge(gr, d.badge, x + textW(gr, sum, f.small) + gu(1.5), y + Math.floor((gu(3) - BADGE_H()) / 2), BADGE_H());
 		y += gu(4);
 		if (d.plays || d.lfm) { txt(gr, `${d.plays.toLocaleString()} plays here  ·  ${d.lfm.toLocaleString()} on Last.fm`, f.small, c.dim, x, y, w, gu(3)); y += gu(4); }
-		if (parseFloat(d.rating) > 0) { txt(gr, `\u2605 ${parseFloat(d.rating).toFixed(2)}` + (d.votes ? `  (${d.votes} votes)` : ''), f.small, c.accent, x, y, w, gu(3)); y += gu(4); }
-		y = this.paintFacts(gr, x, y, w, ['label', 'catno', 'released', 'country', 'format', 'genre', 'style', 'quality'].filter(k => d[k]).map(k => [CHIP_LABEL[k], d[k]]));
+		if (parseFloat(d.rating) > 0) { txt(gr, `\u2605 ${parseFloat(d.rating).toFixed(2)}` + (d.votes ? `  (${(parseInt(d.votes, 10) || 0).toLocaleString()} votes)` : ''), f.small, c.accent, x, y, w, gu(3)); y += gu(4); }
+		y = this.paintFacts(gr, x, y, w, ['label', 'catno', 'released', 'country', 'format', 'genre', 'style', 'quality'].filter(k => d[k]).map(k => [CHIP_LABEL[k], k === 'quality' ? kbps(d[k]) : d[k]]));
 		y += px(4);
 		if (d.rid || d.mid) { // both Discogs links on one line
 			let lx = x;

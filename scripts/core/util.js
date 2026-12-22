@@ -64,6 +64,9 @@ const inRect = (x, y, r) => r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.
 const DT = { left: 0x0, center: 0x1, right: 0x2, vcenter: 0x4, single: 0x20, noprefix: 0x800, ellipsis: 0x8000 | 0x40000 };
 const DT_LINE = DT.vcenter | DT.single | DT.noprefix | DT.ellipsis;
 
+// "5168 kbps" as "5,168 kbps"
+const kbps = s => String(s || '').replace(/\d{4,}(?= kbps)/, n => Number(n).toLocaleString());
+
 function debounce(fn, ms) {
 	let id = 0;
 	return (...a) => { if (id) clearTimeout(id); id = setTimeout(() => { id = 0; fn(...a); }, ms); };
