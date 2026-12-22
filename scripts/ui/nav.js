@@ -18,8 +18,8 @@ class NavBar {
 		this.rect = { x, y, w, h };
 		const ih = gu(7), style = Theme.c && Theme.c.style;
 		const edge = style === 'console' ? gu(6) : gu(1); // room for the console elbows
-		const top = style === 'signal' && Theme.hasMark() ? gu(9) : edge; // room for the theme's logo
-		this.markR = top !== edge ? { x: x + gu(1.5), y: y + gu(1.5), w: w - gu(3), h: gu(6.5) } : null;
+		const top = style === 'signal' && Theme.hasMark() ? gu(9) : style === 'console' ? edge - px(3) : edge; // room for the theme's logo; console: both elbows equally high
+		this.markR = style === 'signal' && top !== edge ? { x: x + gu(1.5), y: y + gu(1.5), w: w - gu(3), h: gu(6.5) } : null;
 		this.items = NAV_ITEMS.map((it, i) => ({ ...it, r: { x, y: y + top + i * ih, w, h: ih } }));
 		this.items.push({ id: 'search', label: 'Search', icon: ICON.search, key: 'Ctrl+K', r: { x, y: y + h - ih * 2 - edge, w, h: ih } });
 		this.items.push({ id: 'settings', label: 'Settings', icon: ICON.settings, r: { x, y: y + h - ih - edge, w, h: ih } });
@@ -78,7 +78,7 @@ class NavBar {
 		gr.FillSolidRect(r.x, r.y, r.w, r.h, c.bg);
 		const left = px(4), railW = r.w - left; // a thin dark margin at the window's edge
 		const tops = this.items.filter(it => it.id !== 'search' && it.id !== 'settings');
-		const top = r.y + gu(1), firstItem = tops[0].r.y + gap;
+		const top = r.y + px(2), firstItem = tops[0].r.y + gap;
 		// top elbow: a block with a big round outer corner that turns into a bar along the top
 		// one smooth outline: outer curve, the bar, and the small inner curve where
 		// column and bar meet, filled in one go so no seams or outlines show

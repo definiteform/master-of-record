@@ -185,7 +185,9 @@ const App = {
 		this.title.layout(0, 0, this.w, Math.max(1, tH));
 		this.nav.layout(0, tH, navW, this.h - npH - tH);
 		this.np.layout(0, this.h - npH, this.w, npH);
-		this.contentR = { x: navW, y: tH, w: Math.max(0, this.w - navW), h: Math.max(0, this.h - npH - tH) };
+		// console style: the screens sit between the bars along the top and bottom (ui/nav.js)
+		const bars = Theme.c.style === 'console', edge = bars ? px(12) : 0, top = tH + edge, end = this.h - npH - edge;
+		this.contentR = { x: navW, y: top, w: Math.max(0, this.w - navW), h: Math.max(0, end - top) };
 		for (const id in this.screens) this.screens[id].layout(this.contentR.x, this.contentR.y, this.contentR.w, this.contentR.h);
 	},
 

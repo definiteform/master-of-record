@@ -236,6 +236,50 @@ function txtBlockOn(gr, bg, box, lines) {
 	TextSprites.draw(gr, lines.map(l => [Theme.upper && Theme.upper.has(l[1]) ? String(l[0]).toUpperCase() : String(l[0]), l[1], l[2], l[3] - bx, l[4] - by, l[5], l[6], l[7] === undefined ? DT_LINE : l[7]]), bg, bx, by, box.w, box.h);
 }
 
+// Where the ink of a sign really is inside a line `h` high (fonts leave uneven space
+// above and below their letters): drawn once on a small picture and measured.
+const INK = new WeakMap();
+function inkOf(s, font, h) {
+	let m = INK.get(font);
+	if (!m) INK.set(font, m = new Map());
+	const k = s + h;
+	if (m.has(k)) return m.get(k);
+	const W = h * 2, img = gdi.CreateImage(W, h), g = img.GetGraphics();
+	g.FillSolidRect(0, 0, W, h, rgb(255, 255, 255));
+	g.SetTextRenderingHint(5);
+	txtDirect(g, s, font, rgb(0, 0, 0), Math.floor(h / 4), 0, W, h);
+	img.ReleaseGraphics(g);
+	const p = img.GetPixelData('bgra32');
+	let top = h, bottom = -1, left = W, right = -1;
+	for (let y = 0; y < h; y++) for (let x = 0; x < W; x++) {
+		if (p[(y * W + x) * 4 + 1] > 128) continue;
+		if (y < top) top = y; if (y > bottom) bottom = y; if (x < left) left = x; if (x > right) right = x;
+	}
+	const v = bottom < 0 ? { top: 0, h, left: 0, w: h } : { top, h: bottom - top + 1, left: left - Math.floor(h / 4), w: right - left + 1 };
+	m.set(k, v);
+	return v;
+}
+
+// A heart beside a name set in `font` on the line (y, h): as high as the capitals (at most
+// maxH) and centred on them. x: its left edge. Returns { x, y, w, h } of the heart itself.
+const HEARTS = new Map();
+function drawHeart(gr, font, x, y, h, col, maxH = px(20), sign = '\uEB52') {
+	const cap = inkOf('H', font, h), want = Math.min(cap.h, maxH), name = Theme.f.icon.Name;
+	// the icon size whose heart comes out that high
+	const key = name + '|' + want + '|' + h;
+	let hf = HEARTS.get(key);
+	if (!hf) {
+		for (let s = want; ; s++) { hf = gdi.Font(name, s, 0); if (inkOf('\uEB52', hf, h).h >= want || s > want * 1.6) break; }
+		if (HEARTS.size > 60) HEARTS.clear();
+		HEARTS.set(key, hf);
+	}
+	const ink = inkOf(sign, hf, h);
+	// a heart is heavier at the top, so its true middle sits a touch above its box's middle
+	const top = Math.round(y + cap.top + (cap.h - ink.h) / 2 + ink.h * 0.04);
+	txt(gr, sign, hf, col, x - ink.left, top - ink.top, h * 2, h);
+	return { x, y: top, w: ink.w, h: ink.h };
+}
+
 function roundRect(gr, x, y, w, h, r, col) {
 	if (w <= 0 || h <= 0) return;
 	r = Theme.c && Theme.c.square ? 0 : Math.min(r, Math.floor(w / 2), Math.floor(h / 2)); // signal style: square corners

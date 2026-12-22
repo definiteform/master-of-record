@@ -338,11 +338,13 @@ opens, and you check the tags before anything is saved.
 ## Labels and artists you love
 
 Got a favourite band of all time? Love an artist and their releases get a **banner of their
-own** in the Playlist: a solid band in your theme's colour with the name in large capitals,
-and the colours of the cover washing in from the right. In mixed lists, their tracks carry a
-heart. Click the heart beside the name in Biography, right-click a release in the Playlist or
+own** in the Playlist: a lighter band (darker on light themes) with a full-height cover, the
+name in large capitals and a heart, so you spot them as you scroll. In mixed lists, their tracks carry
+a heart. Click the heart beside the name in Biography, right-click a release in the Playlist or
 Library, or add them by name. When two artists share a name, their Discogs IDs keep them
 apart.
+
+[![An artist you love in the Playlist](docs/screenshots/artists-you-love.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/artists-you-love.png)
 
 Do the same with the labels and series you care about, and their releases get a tinted
 header and the label's logo in the Playlist, plus a logo plate in the sidebar. Logos are

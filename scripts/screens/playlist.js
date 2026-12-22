@@ -50,7 +50,6 @@ class PlaylistScreen {
 		this.playing = -1; this.side = null; this.sideKey = '';
 		this.covers = new ImageCache(8); this.groupCovers = new ImageCache(24);
 		this.links = []; this.hotLink = -1; this.groupBtn = null;
-		this.banners = new Map(); // backgrounds of the banners for artists you love
 		// groups folded or unfolded by hand, per playlist and grouping (the rest
 		// follow "Groups start collapsed"); kept while foobar2000 runs
 		this.folds = new Map();
@@ -247,7 +246,7 @@ class PlaylistScreen {
 		if (img === undefined) {
 			this.groupCovers.set(key, null);
 			utils.GetAlbumArtAsyncV2(window.ID, this.items[row.i], 0, false).then(res => {
-				this.groupCovers.set(key, res && res.image ? makeThumb(res.image, gu(row.fav ? 8 : 6)) : null);
+				this.groupCovers.set(key, res && res.image ? makeThumb(res.image, row.fav ? gu(10) - px(6) : gu(6)) : null);
 				this.app.repaintRect(this.listR);
 			}).catch(() => {});
 		}
@@ -319,22 +318,34 @@ class PlaylistScreen {
 		try { this.paintGroupInner(gr, { ...row, banded: true }, x, y, w, h, false); } finally { Theme.c = base; }
 	}
 
-	// An artist you love: a banner nobody can scroll past. Solid accent colour, the
-	// name in large capitals, and the colours of the cover washing in from the right.
+	// the band behind an artist you love: the theme's own background, lightened (on a
+	// light theme, darkened) until it stands out from it equally well in every theme
+	bandTint(hot) {
+		const c = Theme.c;
+		if (!this.tint || this.tint.bg !== c.bg || this.tint.text !== c.text) {
+			const goal = luminance(c.bg) < luminance(c.text) ? 2 : 1.5;
+			let k = 0.05;
+			while (k < 0.6 && contrast(mix(c.bg, c.text, k), c.bg) < goal) k += 0.01;
+			this.tint = { bg: c.bg, text: c.text, k };
+		}
+		return mix(c.bg, c.text, this.tint.k + (hot ? 0.04 : 0));
+	}
+
+	// An artist you love: that band, the cover as high as the band, the name in large
+	// capitals and a heart. No other header has that shape, whatever the theme.
 	paintBanner(gr, row, x, y, w, h, hot) {
-		const base = Theme.c, f = Theme.f, t = this.tracks[row.i], ink = base.onAccent, tint = base.accent;
+		const base = Theme.c, f = Theme.f, t = this.tracks[row.i], tint = this.bandTint(hot);
 		const covers = Settings.get('grouping.covers'), cover = this.groupCover(row);
-		const by = y + px(3), bh = h - px(6), back = this.bannerBack(row, cover, w, bh);
-		if (back.raw && gr === Paint.windowGr) gr.GdiDrawBitmap(back.raw, x, by, w, bh, 0, 0, w, bh);
-		else gr.DrawImage(back.img, x, by, w, bh, 0, 0, w, bh);
-		Theme.c = this.inkOn(ink, tint);
+		const by = y + px(3), bh = h - px(6);
+		roundRect(gr, x, by, w, bh, px(8), tint);
+		Theme.c = this.inkOn(tint);
 		try {
 			const c = Theme.c, n = row.last - row.i + 1;
 			const right = this.paintMarks(gr, row, x, by, w - gu(1.5), bh, covers);
 			let tx = x + gu(1);
 			txt(gr, row.folded ? '\uE76C' : '\uE70D', f.icon, this.hotFold === row.i || hot ? c.text : c.dim, tx, by, gu(3), bh, DT.center | DT_LINE);
 			tx += gu(3);
-			if (covers) { const cs = gu(8); drawCover(gr, cover, tx, by + Math.floor((bh - cs) / 2), cs); tx += cs + gu(2); }
+			if (covers) { drawCover(gr, cover, tx, by, bh); tx += bh + gu(2); }
 			// the name as the tags write it, when the list only spells it differently
 			const same = s => LovedLabels.normArtist(s) === LovedLabels.normArtist(row.fav.name);
 			const name = Names.strip(same(t[22]) ? t[22] : row.fav.name).toUpperCase();
@@ -352,7 +363,7 @@ class PlaylistScreen {
 			};
 			const ny = covers ? by + Math.floor(bh / 2) - gu(4) : by, nh = covers ? gu(4.5) : bh;
 			txt(gr, name, font, c.text, tx, ny, nw + px(2), nh);
-			txt(gr, '\uEB52', f.icon, c.text, tx + nw + gu(0.5), ny, hs, nh, DT.center | DT_LINE);
+			drawHeart(gr, font, tx + nw + gu(1), ny, nh, c.accent);
 			if (covers) line(ny + nh, gu(3), tx); else line(by, bh, tx + nw + hs + gu(1.5));
 		} finally { Theme.c = base; }
 	}
@@ -365,47 +376,6 @@ class PlaylistScreen {
 		let s = Math.round(base.Size * (Theme.f.title.Name === Theme.f.body.Name ? 1.45 : 1.2));
 		while (s > Theme.f.body.Size && textW(gr, name, at(s)) > room) s--;
 		return at(s);
-	}
-
-	// the banner's background, made once per cover and width, then copied
-	bannerBack(row, cover, w, h) {
-		const c = Theme.c, k = [albumKey(this.tracks[row.i]), w, h, c.accent, c.bg, cover ? 1 : 0].join('|');
-		const have = this.banners.get(k);
-		if (have) return have;
-		const img = gdi.CreateImage(w, h), g = img.GetGraphics();
-		g.FillSolidRect(0, 0, w, h, c.accent);
-		if (cover) {
-			// the cover shrunk to a few dots and stretched again: soft colours, no picture
-			const x0 = Math.floor(w * 0.3), rw = w - x0, small = cover.Resize(12, 12, 7);
-			const lightInk = luminance(c.onAccent) > 0.5, shade = lightInk ? rgb(0, 0, 0) : rgb(255, 255, 255);
-			g.SetInterpolationMode(7);
-			g.DrawImage(small, x0, -h, rw + gu(4), h * 3, 1, 1, 10, 10);
-			g.FillGradRect(x0 - 1, 0, rw + 2, h, 0, withAlpha(shade, 0), withAlpha(shade, 105), 1); // keeps the text readable
-			g.FillGradRect(x0 - 1, 0, rw + 2, h, 0, c.accent, withAlpha(c.accent, 50), 1);
-			g.FillSolidRect(x0 - 1, 0, 2, h, c.accent);
-		}
-		img.ReleaseGraphics(g);
-		if (cover) img.StackBlur(3); // evens out the fine steps of the two gradients
-		let out = img;
-		if (!c.square) { // rounded corners, on the list's own background
-			const r = px(10), mask = gdi.CreateImage(w, h), mg = mask.GetGraphics();
-			mg.FillSolidRect(0, 0, w, h, rgb(255, 255, 255));
-			mg.SetSmoothingMode(4);
-			mg.FillRoundRect(-1, -1, w + 1, h + 1, r, r, rgb(0, 0, 0));
-			mask.ReleaseGraphics(mg);
-			img.ApplyMask(mask);
-			out = gdi.CreateImage(w, h);
-			const og = out.GetGraphics();
-			og.FillSolidRect(0, 0, w, h, c.bg);
-			og.DrawImage(img, 0, 0, w, h, 0, 0, w, h);
-			out.ReleaseGraphics(og);
-		}
-		let raw = null;
-		try { raw = out.CreateRawBitmap(); } catch (e) { /* drawn the ordinary way */ }
-		const v = { img: out, raw };
-		if (this.banners.size >= 24) this.banners.delete(this.banners.keys().next().value);
-		this.banners.set(k, v);
-		return v;
 	}
 
 	// the band's row of dots, drawn once as a picture (one dot at a time was ~230
@@ -516,24 +486,26 @@ class PlaylistScreen {
 
 	// an album by an artist you love, in a group with others: a slim banner
 	paintAlbumBanner(gr, row, x, y, w, h, hot) {
-		const base = Theme.c, f = Theme.f, t = this.tracks[row.i], ink = base.onAccent, tint = hot ? mix(base.accent, ink, 0.1) : base.accent;
+		const base = Theme.c, f = Theme.f, t = this.tracks[row.i], tint = this.bandTint(hot);
 		roundRect(gr, x, y + px(3), w, h - px(5), px(8), tint);
-		Theme.c = this.inkOn(ink, tint);
+		Theme.c = this.inkOn(tint);
 		try {
 			const c = Theme.c, right = this.paintMarks(gr, row, x, y + px(3), w - gu(1.5), h - px(5), false), ty = y + px(3), th = h - px(5);
 			const name = Names.strip(t[22] || row.fav.name).toUpperCase(), nw = Math.min(textW(gr, name, f.bodyBold), Math.floor((right - x) * 0.4));
 			let tx = x + gu(2);
 			txt(gr, name, f.bodyBold, c.text, tx, ty, nw + px(2), th);
-			txt(gr, '\uEB52', f.icon, c.text, tx + nw + gu(0.5), ty, gu(2.5), th, DT.center | DT_LINE);
+			drawHeart(gr, f.bodyBold, tx + nw + gu(0.75), ty, th, c.accent);
 			tx += nw + gu(4);
 			const a = t[4] || 'Unknown album', aw = Math.min(textW(gr, a, f.body) + gu(2), Math.floor((right - tx) * 0.7));
 			txt(gr, a, f.body, c.text, tx, ty, aw, th);
 			txt(gr, [t[8], t[16]].filter(Boolean).join('  \u00B7  '), f.small, c.dim, tx + aw, ty + px(1), right - tx - aw, th);
 		} finally { Theme.c = base; }
 	}
-	// the theme's colours for drawing on a solid tint
-	inkOn(ink, tint) {
-		return Object.assign({}, Theme.c, { text: ink, dim: mix(ink, tint, 0.12), faint: mix(ink, tint, 0.2), accent: ink, line: tint, hover: tint, bg: tint, raised: mix(tint, ink, 0.15) });
+	// the theme's colours for drawing on that band
+	inkOn(tint) {
+		const c = Theme.c, accent = contrast(c.accent, tint) >= 1.9 ? c.accent : c.text;
+		const strong = contrast(c.text, tint) < 5; // little room between text and band: keep the small text close to the text colour
+		return Object.assign({}, c, { dim: mix(c.text, tint, strong ? 0.08 : 0.22), faint: mix(c.text, tint, strong ? 0.15 : 0.32), accent, line: tint, hover: tint, bg: tint, raised: mix(tint, c.text, 0.12) });
 	}
 
 	paintAlbum(gr, row, x, y, w, h, hot) {
@@ -560,7 +532,7 @@ class PlaylistScreen {
 		txt(gr, isPlaying ? (fb.IsPaused ? ICON.pause : ICON.play) : t[0], isPlaying ? f.icon : f.small, isPlaying ? c.accent : c.faint, cx, y, cols.posW - gu(1), h, DT.right | DT_LINE);
 		cx += cols.posW + gu(1);
 		txt(gr, t[1], isPlaying ? f.bodyBold : f.body, c.text, cx, y, cols.titleW - gu(row.fav ? 4 : 2), h);
-		if (row.fav) TXT(gr, '\uEB52', f.icon, c.accent, cx + cols.titleW - gu(3.5), y, gu(2.5), h, DT.center | DT_LINE);
+		if (row.fav) drawHeart(gr, f.body, cx + cols.titleW - gu(2.5), y, h, c.accent);
 		cx += cols.titleW;
 		if (cols.artistW) txt(gr, t[2] !== t[3] || !this.group.key ? t[2] : '', f.body, c.dim, cx, y, cols.artistW - gu(2), h);
 		txt(gr, t[5], f.small, c.dim, x + w - cols.lenW - gu(1), y, cols.lenW, h, DT.right | DT_LINE); // before the bar: its box touches the end of it
