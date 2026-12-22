@@ -11,7 +11,7 @@ next to what you really listen to.
 It's quick with big libraries, it doesn't send your library anywhere, and I think it looks
 pretty good too.
 
-![Home](docs/screenshots/home.png)
+[![Home](docs/screenshots/home.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/home.png)
 
 ---
 
@@ -139,7 +139,7 @@ There's a search bar at the top, too. On Home you can just start typing.
 
 ### Playlist
 
-![Playlist](docs/screenshots/playlist.png)
+[![Playlist](docs/screenshots/playlist.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/playlist.png)
 
 The playlist groups tracks however suits you. There are 14 ready-made groupings: by
 Discogs release, master, label, label and catalogue number, format or country; by album,
@@ -173,7 +173,7 @@ and credits. Every track also gets a quiet little bar showing how often you've p
 
 ### Library
 
-![Library](docs/screenshots/library.png)
+[![Library](docs/screenshots/library.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/library.png)
 
 Browse by album artist, label, genre, style, decade, year, format or country, with counts
 next to each (Ctrl+click picks several). Albums show as **covers or a list**:
@@ -192,7 +192,7 @@ browse its artist, label or style, open it on Discogs or tag it with foo_discogg
 
 ### Details
 
-![Details](docs/screenshots/details.png)
+[![Details](docs/screenshots/details.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/details.png)
 
 Everything about the track that's playing (or the one you've selected), laid out as cards:
 
@@ -214,7 +214,7 @@ the Discogs ones first. Press F to filter them.
 
 ### Biography
 
-![Biography](docs/screenshots/biography.png)
+[![Biography](docs/screenshots/biography.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/biography.png)
 
 An artist page built entirely from your Discogs tags and your library, so nothing is
 fetched online: their picture (or a mosaic of their covers), profile, aliases, members,
@@ -241,12 +241,35 @@ new playlist, show it in Details, or open the release on Discogs.
 
 ## Themes
 
-![Themes](docs/screenshots/themes-grid.png)
+<table>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-paper.png"><img src="docs/screenshots/theme-paper.png" alt="Paper"></a><br>Paper</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-cream.png"><img src="docs/screenshots/theme-cream.png" alt="Cream"></a><br>Cream</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-black.png"><img src="docs/screenshots/theme-black.png" alt="Black"></a><br>Black</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-midnight.png"><img src="docs/screenshots/theme-midnight.png" alt="Midnight"></a><br>Midnight</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-blue.png"><img src="docs/screenshots/theme-blue.png" alt="Blue"></a><br>Blue</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-oxblood.png"><img src="docs/screenshots/theme-oxblood.png" alt="Oxblood"></a><br>Oxblood</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-green.png"><img src="docs/screenshots/theme-neon-green.png" alt="Neon green"></a><br>Neon green</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-event-horizon.png"><img src="docs/screenshots/theme-event-horizon.png" alt="Event Horizon"></a><br>Event Horizon</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-ops-console.png"><img src="docs/screenshots/theme-ops-console.png" alt="Ops Console"></a><br>Ops Console</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-sheffield-night.png"><img src="docs/screenshots/theme-sheffield-night.png" alt="Sheffield Night"></a><br>Sheffield Night</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-sheffield-day.png"><img src="docs/screenshots/theme-sheffield-day.png" alt="Sheffield Day"></a><br>Sheffield Day</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/themes-gallery.png"><img src="docs/screenshots/themes-gallery.png" alt="The theme gallery"></a><br>The theme gallery</td>
+</tr>
+</table>
 
 Right-click anywhere, type "themes" into Ctrl+K, or go to *Settings › Look* to open the
 gallery. Hovering a theme tries it on the whole skin; click to keep it.
-
-![Theme gallery](docs/screenshots/themes-gallery.png)
 
 | Group | Themes |
 |---|---|
@@ -320,7 +343,7 @@ rescanning every file**, and keeps your play counts, ratings, dates and playlist
 
 ## Settings
 
-![Settings, Look](docs/screenshots/settings-look.png)
+[![Settings, Look](docs/screenshots/settings-look.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/settings-look.png)
 
 All the settings are on one screen, each with a line explaining what it does, and changes
 take effect immediately.
@@ -337,11 +360,11 @@ take effect immediately.
 | **Play counts** | where play counts, last played and Last.fm counts are read from |
 | **About** | version, the skin's data folder, **back up and restore your settings** (themes, Home, loved labels and their logos, grouping and accounts, all in one file), rebuild cover pictures, the log, refresh Home |
 
-![Settings, Playlist](docs/screenshots/settings-playlist.png)
+[![Settings, Playlist](docs/screenshots/settings-playlist.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/settings-playlist.png)
 
-![Settings, Library](docs/screenshots/settings-library.png)
+[![Settings, Library](docs/screenshots/settings-library.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/settings-library.png)
 
-![Settings, Discogs and Last.fm](docs/screenshots/settings-accounts.png)
+[![Settings, Discogs and Last.fm](docs/screenshots/settings-accounts.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/settings-accounts.png)
 
 ---
 
