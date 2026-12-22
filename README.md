@@ -13,9 +13,6 @@ pretty good too.
 
 ![Home](docs/screenshots/home.png)
 
-> The pictures show the skin on my own library of about 16,000 albums, with the usernames
-> blurred and label logos left out.
-
 ---
 
 ## Contents
@@ -66,8 +63,7 @@ A few things worth knowing:
   4.4.8, which the skin can't run on: that gets upgraded, and the old copy is kept in
   `component-backups` in case you want it back.
 - Every download is checked against a known SHA-256 fingerprint and skipped if it doesn't
-  match. Components whose authors haven't said they can be shared are always fetched from
-  their official homes, never from here.
+  match.
 - **If you've never used Columns UI**, the layout is set up for you and foobar2000 opens
   straight into the skin. If it asks which user interface to use, pick Columns UI.
 - **If you already use Columns UI**, your setup isn't touched. Go to *File › Preferences ›
@@ -258,7 +254,7 @@ gallery. Hovering a theme tries it on the whole skin; click to keep it.
 | Dark | Black, Midnight, Blue, Oxblood |
 | Neon | Neon blue, Neon green, Neon red, Neon gold |
 | From the cover | **Cover** tints everything from the album cover, **Album** borrows its colour, and **Shuffle** gives every album a colour of its own (the same one each time) |
-| Labels | **Sheffield Night** and **Sheffield Day**, inspired by the Warp Records website: electric violet, heavy capitals, square corners, a dot-matrix progress bar, and a WARP callout on Warp releases. All credit to Warp, who didn't make or endorse them. Their logo isn't included; add it yourself if you want it in the rail |
+| Labels | **Sheffield Night** and **Sheffield Day**, inspired by the Warp Records website: electric violet, heavy capitals, square corners, a dot-matrix progress bar, and a WARP callout on Warp releases. Add the Warp logo yourself if you want it in the rail |
 | Sci-fi | **Event Horizon**: deep blue, a stone-grey rail, amber chevrons and a nine-chevron progress bar. **Ops Console**: black panels framed in rounded coloured blocks, with tall narrow capitals |
 | Your own | pick a background and an accent; rename, tweak or delete them later |
 
@@ -370,12 +366,9 @@ I wanted this to stay snappy with a really large library, so:
   wheel notch, and redraws only the list that moves. *Reduce motion* in Settings turns the
   glide off.
 
-I tested it on a library of 220,000 tracks and 16,000 albums: playing a song causes no
-pause at all, a hover highlight takes 2 to 5 ms on
-Home, the Library and the playlist, scrolling runs at about 50 frames a second on every
-screen, and opening the Library
-for the first time in a session takes under a second. On the small sample library it
-starts in under 50 ms and reads and groups a 10,000-track playlist in about 120 ms.
+On a library of 220,000 tracks and 16,000 albums, playing a song causes no pause at all,
+scrolling runs at about 50 frames a second on every screen, and opening the Library for the
+first time in a session takes under a second.
 
 If you replace an album's cover without changing any tags, clear the cover cache in
 Settings to see the new one.
