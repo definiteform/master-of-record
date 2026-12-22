@@ -285,12 +285,9 @@ class BiographyScreen {
 		// profile
 		if (d.profile) {
 			y = this.heading(gr, 'Profile', b.x, y + gu(1), b.w, 'from Discogs');
-			const full = Math.ceil(gr.MeasureString(d.profile, f.body, 0, 0, b.w, 100000, 0).Height);
-			const lineH = gr.MeasureString('Ag', f.body, 0, 0, b.w, 1000, 0).Height;
-			const maxH = Math.ceil(lineH * 7), h = this.profileOpen ? full : Math.min(full, maxH);
-			gr.DrawString(d.profile, f.body, c.text, b.x, y, b.w, h + 2, this.profileOpen ? 0 : 0x8000);
-			y += h + gu(1);
-			if (full > maxH + 1) {
+			const text = textBlock(gr, d.profile, f.body, b.w), most = 7;
+			y += drawTextBlock(gr, text, f.body, c.text, b.x, y, b.w, this.profileOpen ? undefined : most) + gu(1);
+			if (text.lines.length > most) {
 				this.button(gr, 'profile', this.profileOpen ? 'Show less' : 'Read the whole profile', b.x, y, gu(22), () => { this.profileOpen = !this.profileOpen; this.app.repaintRect(this.rect); });
 				y += gu(5);
 			}

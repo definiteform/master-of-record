@@ -236,6 +236,34 @@ function txtBlockOn(gr, bg, box, lines) {
 	TextSprites.draw(gr, lines.map(l => [Theme.upper && Theme.upper.has(l[1]) ? String(l[0]).toUpperCase() : String(l[0]), l[1], l[2], l[3] - bx, l[4] - by, l[5], l[6], l[7] === undefined ? DT_LINE : l[7]]), bg, bx, by, box.w, box.h);
 }
 
+// A longer text broken into lines that fit `w`, kept so it is only worked out once.
+// (GDI+ DrawString would wrap it too, but it picks a heavier cut of Inter, so text looks bold.)
+const BLOCKS = new Map();
+function textBlock(gr, s, font, w) {
+	const key = [font.Name, font.Size, font.Style, Math.floor(w), s].join('|');
+	let b = BLOCKS.get(key);
+	if (!b) {
+		const lines = [];
+		for (const p of String(s).split(/\r?\n/)) {
+			if (!p.trim()) { lines.push(''); continue; }
+			const e = gr.EstimateLineWrap(p, font, Math.floor(w));
+			for (let i = 0; i < e.length; i += 2) lines.push(String(e[i]).trim());
+		}
+		b = { lines, lineH: gr.CalcTextHeight('Ag', font) };
+		if (BLOCKS.size > 60) BLOCKS.clear();
+		BLOCKS.set(key, b);
+	}
+	return b;
+}
+
+// draws the first n lines of it; the last one ends in ... when there is more. Returns the height.
+function drawTextBlock(gr, b, font, col, x, y, w, n = b.lines.length) {
+	n = Math.min(n, b.lines.length);
+	const more = n < b.lines.length;
+	for (let i = 0; i < n; i++) txt(gr, more && i === n - 1 ? b.lines.slice(i).filter(Boolean).slice(0, 2).join(' ') : b.lines[i], font, col, x, y + i * b.lineH, w + px(4), b.lineH);
+	return n * b.lineH;
+}
+
 // Where the ink of a sign really is inside a line `h` high (fonts leave uneven space
 // above and below their letters): drawn once on a small picture and measured.
 const INK = new WeakMap();

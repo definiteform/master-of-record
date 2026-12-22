@@ -603,8 +603,8 @@ class PlaylistScreen {
 			y += gu(3);
 			const avail = bottom - y - creditsH - gu(4);
 			// whole paragraphs that fit; cut inside one only when even the first is too long
-			const measure = t => Math.ceil(gr.MeasureString(t, f.small, 0, 0, w, 100000, 0).Height);
-			const oneLine = gr.MeasureString('Ag', f.small, 0, 0, w, 1000, 0).Height;
+			const measure = t => { const b = textBlock(gr, t, f.small, w); return b.lines.length * b.lineH; };
+			const oneLine = textBlock(gr, 'Ag', f.small, w).lineH;
 			const paras = text.split(/\n\s*\n/);
 			let shown = '', h = 0;
 			for (const p of paras) {
@@ -613,7 +613,7 @@ class PlaylistScreen {
 				shown = next; h = nh;
 			}
 			if (!shown) { shown = paras[0]; h = Math.min(measure(shown), Math.max(oneLine, Math.floor(avail / oneLine) * oneLine)); }
-			gr.DrawString(shown, f.small, c.dim, x, y, w, h + 1, 0x8000);
+			drawTextBlock(gr, textBlock(gr, shown, f.small, w), f.small, c.dim, x, y, w, Math.round(h / oneLine));
 			y += h + px(4);
 			if (shown.length < text.length) this.link(gr, 'Read all in Details  \u2192', x, y, w, () => {
 				this.app.show('details');
