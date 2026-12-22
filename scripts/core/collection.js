@@ -228,8 +228,8 @@ const DiscogsCollection = {
 		return (this.data.ownedMasters.get(String(mid)) || []).filter(e => String(e.id) !== String(rid));
 	},
 	// the rest of your shelf beside a release: other records by its artist that you own or
-	// want, or, when there are none, by its label. One entry per album (pressings of one
-	// album share a master). { name, owned, wanted, list: [entry + mine] } or null
+	// want, or, when there are none, by its label. Yours: one entry per album (pressings of
+	// one album share a master). Wanted: every pressing, also of an album you own. { name, owned, wanted, list: [entry + mine] } or null
 	shelf({ rid, mid, artist, labels }) {
 		if (!this.data) return null;
 		const num = s => (/\((\d+)\)\s*$/.exec(s) || ['', ''])[1];
@@ -238,8 +238,8 @@ const DiscogsCollection = {
 			for (const [from, mine] of [[this.data.collection, true], [this.data.wants, false]]) for (const e of from) {
 				if (!e.id || !same(e)) continue;
 				(mine ? owned : wanted).add(e.id);
-				if (String(e.id) === String(rid) || (mid && String(e.master) === String(mid))) continue;
-				const k = e.master ? 'm' + e.master : 'r' + e.id;
+				if (String(e.id) === String(rid) || (mine && mid && String(e.master) === String(mid))) continue;
+				const k = mine && e.master ? 'm' + e.master : (mine ? 'r' : 'w') + e.id;
 				if (!seen.has(k)) { seen.add(k); list.push(Object.assign({ mine }, e)); }
 			}
 			return list.length ? { name, owned: owned.size, wanted: wanted.size, list } : null;
@@ -259,10 +259,10 @@ const DiscogsCollection = {
 		}
 		return hit;
 	},
-	// the ones to show in n places: yours first, but a wanted one always gets a place
+	// the ones to show in n places: yours first, but up to two wanted ones always get a place
 	shelfPick(list, n) {
 		const mine = list.filter(e => e.mine), want = list.filter(e => !e.mine);
-		const m = Math.min(mine.length, want.length ? n - 1 : n);
+		const m = Math.min(mine.length, n - Math.min(want.length, n > 3 ? 2 : 1));
 		return [...mine.slice(0, m), ...want.slice(0, n - m)];
 	},
 
