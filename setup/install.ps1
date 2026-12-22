@@ -58,11 +58,11 @@ $Components = @(
 	   Url = 'https://github.com/kbuffington/foo_enhanced_playcount/releases/download/5.0.3/foo_enhanced_playcount-v5.0.3.fb2k-component'
 	   Sha = '0af1c51a5a3bfcab90db0368059031804c1e89bf868a33cfed0e8777985ad32b'
 	   Page = 'https://www.foobar2000.org/components/view/foo_enhanced_playcount' },
-	@{ Name = 'foo_discogger'; Title = 'foo_discogger 1.0.20 Beta (tags your files from Discogs)'; Need = $false
-	   File = 'foo_discogger_v1.0.20.Beta.fb2k-component'
-	   Url = 'https://raw.githubusercontent.com/gitttt54/foo_discogger/master/compiled_beta/foo_discogger_v1.0.20.Beta.fb2k-component'
-	   Sha = 'c2afd68416a537f60b0cef0f561e58a7bb0369cc372a549919dc380d7709d7b6'
-	   Page = 'https://github.com/gitttt54/foo_discogger' },
+	@{ Name = 'foo_discogger'; Title = 'foo_discogger 1.0.22.3.1 (tags your files from Discogs)'; Need = $false
+	   File = 'foo_discogger-1.0.22.3.1-x64.fb2k-component'
+	   Url = 'https://github.com/definiteform/foo_discogger/releases/download/v1.0.22.3.1/foo_discogger-1.0.22.3.1-x64.fb2k-component'
+	   Sha = 'c70a58bd6647627996dfbcf04d3cf7c1615093b0919da334da10fd6bcf15dcb5'
+	   Page = 'https://github.com/definiteform/foo_discogger/releases' },
 	@{ Name = 'foo_scrobbler_win'; Title = 'Foo Scrobbler 2.5.0 (sends what you play to Last.fm and ListenBrainz)'; Need = $false
 	   Replaces = 'foo_scrobble'   # earlier versions of the skin came with this one; with both, plays are sent twice
 	   File = 'foo_scrobbler_win-2.5.0.fb2k-component'; Bundled = $true

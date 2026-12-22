@@ -55,7 +55,7 @@ installs whatever components are missing:
 | **JSplitter** 4.4.8 | runs the skin | downloaded from its author's GitHub releases |
 | **Playback Statistics** 3.1.11 | play counts, dates, ratings | downloaded from foobar2000.org |
 | **Enhanced Playback Statistics** 5.0.3 | the date of every play | downloaded from its author's GitHub releases |
-| **foo_discogger** 1.0.20 Beta | tags your files from Discogs (optional, it asks) | downloaded from its author's GitHub repository |
+| **foo_discogger** 1.0.22.3.1 | tags your files from Discogs (optional, it asks) | downloaded from [our build's GitHub releases](https://github.com/definiteform/foo_discogger/releases) (LGPL) |
 | **Foo Scrobbler** 2.5.0 | scrobbles to Last.fm and ListenBrainz (optional, it asks) | included (MIT) |
 
 A few things worth knowing:
@@ -82,11 +82,14 @@ Open *Settings › Discogs and scrobbling* and type your **Discogs username**, t
 Discogs, you'll also need to paste a **personal access token** (you can make one on
 discogs.com under *Settings › Developers*).
 
-If you tag your files with foo_discogger, it's worth importing the skin's tag setup: on the
-same settings page, click **Open Tag mappings…** and import
-`master-of-record\setup\Master of Record tags.tm`. Out of the box foo_discogger leaves about
-half the fields the skin can show switched off, and it has the have/want counts the wrong
-way round. This fixes both.
+To tag your files with foo_discogger, sign it in once: *Preferences › Tools › Tagging ›
+Discogger*, OAuth tab, paste a personal access token into **Token**, leave **Secret** empty
+and press **Test**. The build the installer adds is [our fork](https://github.com/definiteform/foo_discogger)
+of Da yuyu's component, with the fields this skin shows already switched on.
+
+Used foo_discogger before? The installer keeps the one you have. Import the skin's tag setup
+to get every field: on the same settings page, click **Open Tag mappings…** and import
+`master-of-record\setup\Master of Record tags.tm`.
 
 ### Rather do it by hand?
 
