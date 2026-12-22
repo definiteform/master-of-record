@@ -521,6 +521,36 @@ class PlaylistScreen {
 		txt(gr, b, f.small, c.dim, x + gu(2) + aw, y + px(5), right - x - aw - gu(2), h - px(4));
 	}
 
+	// a label (or series) you love: its logo, how many of its albums you have, and from which
+	// decades, this album's marked. A click shows them in the Library.
+	paintLabelCard(gr, d, x, y, w) {
+		const c = Theme.c, f = Theme.f, e = d.loved, n = LovedLabels.count(e), span = LovedLabels.span(e), chart = !!span && span.decades.length > 1;
+		// the series name goes under its owner's logo (with no logo the full name is already shown)
+		const tag = LovedLabels.logo(LovedLabels.logoOf(e)) ? LovedLabels.seriesTag(e) : '', tagH = tag ? gu(2.5) : 0;
+		const h = gu(chart ? 13 : 10) + (chart ? 0 : tagH), lw = Math.round(w * (LovedLabels.aspect(e) > 3 ? 0.46 : 0.4)), hot = this.links.length === this.hotLink;
+		roundRect(gr, x, y, w, h, px(10), hot ? c.hover : c.bg);
+		LovedLabels.draw(gr, e, x + gu(1.5), y + gu(2), lw - gu(1), h - gu(4) - tagH, c.text, 'center');
+		if (tag) txt(gr, tag.toUpperCase().split('').join('\u200A'), f.small, c.dim, x + gu(1), y + h - gu(1.5) - tagH, lw, tagH, DT.center | DT_LINE);
+		gr.FillSolidRect(x + lw + gu(2), y + gu(2), 1, h - gu(4), c.line);
+		const rx = x + lw + gu(3.25), rw = x + w - gu(1.5) - rx, top = y + (chart ? gu(1) : Math.floor((h - gu(6)) / 2)), num = n.toLocaleString(), nw = textW(gr, num, f.title);
+		txt(gr, num, f.title, c.text, rx, top, rw, gu(3.5), DT_LINE);
+		txt(gr, n === 1 ? 'album' : 'albums', f.small, c.dim, rx + nw + gu(1), top + px(2), rw - nw - gu(3), gu(3.5), DT_LINE);
+		drawHeart(gr, f.body, x + w - gu(3.5), y + gu(1), gu(3.5), c.accent);
+		if (chart) {
+			const ds = span.decades, gap = px(ds.length > 6 ? 2 : 4), bw = Math.min(gu(4), Math.floor((rw - (ds.length - 1) * gap) / ds.length)), max = Math.max(...ds.map(q => q[1]), 1), by = y + gu(9.5), H = gu(4.5);
+			const mine = Math.floor((parseInt((/\d{4}/.exec(d.date) || [])[0], 10) || 0) / 10) * 10, every = Math.ceil(gu(3) / (bw + gap));
+			ds.forEach(([dec, k], i) => {
+				const bx = rx + i * (bw + gap), bh = k ? Math.max(px(3), Math.round(H * k / max)) : px(1);
+				roundRect(gr, bx, by - bh, bw, bh, k ? px(2) : 0, dec === mine ? c.accent : k ? c.faint : c.line);
+				if ((ds.length - 1 - i) % every === 0) txt(gr, "'" + String(dec).slice(2), f.small, dec === mine ? c.dim : c.faint, bx - gu(1), by + px(2), bw + gu(2), gu(2.4), DT.center | DT_LINE);
+			});
+		} else txt(gr, span ? (span.first === span.last ? String(span.first) : `${span.first}\u2013${span.last}`) : 'in your library', f.small, c.faint, rx, top + gu(3.25), rw, gu(2.75), DT_LINE);
+		const years = span ? (span.first === span.last ? `, ${span.first}` : `, ${span.first}\u2013${span.last}`) : '', series = e.kind === 'series';
+		this.links.push({ r: { x, y, w, h }, run: series ? () => {} : () => { this.app.show('library'); this.app.screens.library.browseLabel(e); },
+			tip: `A ${series ? 'series' : 'label'} you love: ${num} ${n === 1 ? 'album' : 'albums'} in your library${years}.${series ? '' : ' Click to see them.'}` });
+		return y + h + gu(2);
+	}
+
 	paintTrack(gr, row, x, y, w, h, hot, cols) {
 		const c = Theme.c, f = Theme.f, i = row.i, t = this.tracks[i];
 		const sel = plman.IsPlaylistItemSelected(this.pl, i), isPlaying = i === this.playing;
@@ -550,20 +580,7 @@ class PlaylistScreen {
 		let y = r.y + gu(2);
 		drawCover(gr, this.covers.get(d.key) || null, x, y, w);
 		y += w + gu(2);
-		if (d.loved) { // a label you love: its logo on a plate, and how much of it you have
-			// the plate takes the logo's shape: a low strip for wide logos, taller for square or upright ones
-			// the series name goes under its owner's logo (with no logo the full name is already shown)
-			const tag = LovedLabels.logo(LovedLabels.logoOf(d.loved)) ? LovedLabels.seriesTag(d.loved) : '', tagH = tag ? gu(2.5) : 0;
-			const lw = w - gu(4), lh = Math.min(LovedLabels.fitHeight(d.loved, lw, gu(5), gu(14)), Math.round(lw * 0.6)), bh = lh + gu(3) + tagH;
-			roundRect(gr, x, y, w, bh, px(10), c.bg);
-			LovedLabels.draw(gr, d.loved, x + gu(2), y + gu(1.5), lw, lh, c.text, 'center');
-			// a series under its owner's logo: the series name, spaced capitals
-			if (tag) txt(gr, tag.toUpperCase().split('').join('\u200A'), f.small, c.dim, x, y + gu(1.5) + lh + px(4), w, tagH, DT.center | DT_LINE);
-			y += bh + px(6);
-			const n = LovedLabels.count(d.loved);
-			txt(gr, `\u2665  A ${d.loved.kind === 'series' ? 'series' : 'label'} you love` + (n ? `  ·  ${n} ${n === 1 ? 'album' : 'albums'} in your library` : ''), f.small, c.accent, x, y, w, gu(2.5));
-			y += gu(3.5);
-		}
+		if (d.loved) y = this.paintLabelCard(gr, d, x, y, w);
 		txt(gr, d.album || 'Unknown album', f.title, c.text, x, y, w, gu(3) + px(4));
 		y += gu(3) + px(6);
 		txt(gr, d.artist, f.body, c.dim, x, y, w, gu(3));

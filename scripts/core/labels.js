@@ -120,21 +120,33 @@ const LovedLabels = {
 	count(entry) {
 		if (!this.counts) {
 			const t0 = Date.now(), items = fb.GetLibraryItems();
-			const vals = fb.TitleFormat('$meta_sep(discogs_label,$char(3))$char(1)$meta_sep(discogs_series,$char(3))$char(1)%album artist%|%album%|%discogs_release_id%$char(1)$meta_sep(album artist,$char(3))$char(1)%discogs_artist_id%$char(1)%album artist%').EvalWithMetadbs(items);
+			const vals = fb.TitleFormat('$meta_sep(discogs_label,$char(3))$char(1)$meta_sep(discogs_series,$char(3))$char(1)%album artist%|%album%|%discogs_release_id%$char(1)$meta_sep(album artist,$char(3))$char(1)%discogs_artist_id%$char(1)%album artist%$char(1)' + TAG.YEAR).EvalWithMetadbs(items);
 			const sets = new Map();
 			for (const v of vals) {
 				const p = v.split('\u0001');
 				for (const e of [this.match(p[0], p[1]), this.artist(p[3] && p[3] !== '?' ? p[3] : p[5], p[4] === '?' ? '' : p[4])]) {
 					if (!e) continue;
 					const s = this.countKey(e);
-					if (!sets.has(s)) sets.set(s, new Set());
-					sets.get(s).add(p[2]);
+					if (!sets.has(s)) sets.set(s, new Map());
+					const y = (/\d{4}/.exec(p[6]) || [''])[0], of = sets.get(s);
+					if (!of.get(p[2])) of.set(p[2], y);
 				}
 			}
 			this.counts = new Map([...sets].map(([k, v]) => [k, v.size]));
+			this.years = new Map([...sets].map(([k, v]) => [k, [...v.values()].filter(Boolean).map(Number).sort((a, b) => a - b)]));
 			log(`labels you love: counted ${items.Count} tracks in ${Date.now() - t0} ms`);
 		}
 		return this.counts.get(this.countKey(entry)) || 0;
+	},
+	// the years of those albums: { first, last, decades: [[1990, albums], ...] with no decade left out }
+	span(entry) {
+		this.count(entry);
+		const ys = this.years.get(this.countKey(entry)) || [], decades = [];
+		if (!ys.length) return null;
+		const at = y => Math.floor(y / 10) * 10, d1 = at(ys[ys.length - 1]), d0 = Math.max(at(ys[0]), d1 - 90);
+		for (let d = d0; d <= d1; d += 10) decades.push([d, 0]);
+		for (const y of ys) if (y >= d0) decades[(at(y) - d0) / 10][1]++;
+		return { first: ys[0], last: ys[ys.length - 1], decades };
 	},
 	countKey(e) { return e.kind === 'artist' ? 'artist|' + this.normArtist(e.name) + '|' + (e.id || '') : this.slug(e.name); },
 	libraryChanged() { this.counts = null; },

@@ -165,6 +165,7 @@ class LibraryScreen {
 		if (handles) this.noHandle.clear();
 		this.idx = new Map(list.map((a, i) => [a.key, i]));
 		this.recompute();
+		if (this.wantLabel && list.length) this.browseLabel(this.wantLabel);
 	}
 
 	// text filter -> browse column values -> picked values -> sort
@@ -536,14 +537,25 @@ class LibraryScreen {
 
 	browse(facetId, value) {
 		Settings.set('library.browse', facetId);
-		this.picked.clear(); if (value) this.picked.add(value);
+		this.picked.clear(); for (const v of [].concat(value || [])) this.picked.add(v);
 		this.fScroll = 0;
 		this.changed();
 		if (value) { // bring the picked value into view in the column
-			const i = this.facetRows.findIndex(r => r.value === value);
+			const i = this.facetRows.findIndex(r => this.picked.has(r.value));
 			if (i >= 0 && this.facetArea) this.fScroll = Math.max(0, (i + 1) * gu(3.5) - this.facetArea.h / 2);
 		}
 		this.app.repaintRect(this.rect);
+	}
+
+	// every album on a label you love, however its name is written; asked for before the
+	// library has been read, it waits for it
+	browseLabel(entry) {
+		this.wantLabel = this.albums.length ? null : entry;
+		if (this.wantLabel) return;
+		const name = LovedLabels.norm(entry.name), found = new Set();
+		for (const a of this.albums) for (const l of a.labels) if (LovedLabels.norm(l.split(' \u00B7 ')[0]) === name) found.add(l);
+		this.text = ''; this.typing = false;
+		this.browse('label', [...found]);
 	}
 
 	select(a, index) { this.sel = a ? a.key : ''; this.anchor = index; this.app.repaintRect(this.listR); }

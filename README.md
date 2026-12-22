@@ -18,7 +18,8 @@ pretty good too.
 ## Contents
 
 - [Installing it](#installing-it)
-- [A tour of the screens](#a-tour-of-the-screens): Home · Playlist · Library · Details · Biography · Lyrics · Search · Mini player
+- [A tour of the screens](#a-tour-of-the-screens): Home · Playlist · Library · Details · Biography · Lyrics · Search
+- [Mini player: three modes](#mini-player-three-modes)
 - [Themes](#themes)
 - [Discogs: tags, collection and wantlist](#discogs-tags-collection-and-wantlist)
 - [Plays and listening history](#plays-and-listening-history)
@@ -243,21 +244,30 @@ Enter plays an album or track. Shift+Enter adds it to the current playlist, and
 right-clicking it gives you the rest: play next, add to the current playlist, open it in a
 new playlist, show it in Details, or open the release on Discogs.
 
-### Mini player (Ctrl+M)
+---
 
-Shrinks the whole window to a small player that stays on top of your other windows. Press
-Ctrl+M, or click the button beside minimise. It comes in three shapes, and clicking the cover
-goes from one to the next:
+## Mini player: three modes
 
-- **Bar**: a slim strip with the cover, title, artist, catalogue number, year and side.
-  Controls appear under the mouse.
-- **Record card**: a big cover with the release underneath, the controls, and what's next.
-- **Sleeve**: just the cover, until you point at it.
+Press **Ctrl+M**, or click the button beside minimise, and the whole window shrinks to a small
+player that stays on top of your other windows. It has three modes, and clicking the cover
+goes from one to the next.
 
-Drag it anywhere and it opens there the next time. The mouse wheel changes the volume, and
-clicking the progress line jumps to that point in the song. Esc, or a double-click on the
-cover, brings the full window back the way it was. Shape, size and staying on top are in
-*Settings › Window and start-up*.
+[![The three modes: bar, record card and sleeve](docs/screenshots/mini-player.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/mini-player.png)
+
+| Mode | What it shows | Good for |
+|---|---|---|
+| **Bar** | the cover, title, artist, catalogue number, year and side; the controls appear under the mouse | a corner of the screen while you work |
+| **Record card** | a big cover with the release underneath, the controls, and what's next | seeing the release and running the music |
+| **Sleeve** | just the cover, until you point at it | enjoying the artwork |
+
+Every mode follows your theme:
+
+[![The mini player in four themes](docs/screenshots/mini-player-themes.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/mini-player-themes.png)
+
+- **Move it** by dragging. It opens in the same place the next time.
+- **Volume** is on the mouse wheel, and a click on the progress line jumps to that point.
+- **Go back** with Esc or a double-click on the cover: the full window returns the way it was.
+- **Mode, size and staying on top** are in *Settings › Window and start-up*.
 
 ---
 
@@ -345,6 +355,8 @@ opens, and you check the tags before anything is saved.
 
 - **Play counts** use whichever is higher: Playback Statistics' count, or the number of
   plays Enhanced Playback Statistics has on record.
+- **Several editions of one album** add up to one total, the same on Home, in Details and in
+  the Playlist. A Last.fm total that every copy carries counts once.
 - **Last.fm counts** come from Enhanced Playback Statistics, a Last.fm count tag, or an
   export of your scrobbles that you import (*Settings › Discogs and Last.fm › Last.fm play
   counts*): CSV, JSON, or Georgia-ReBORN's `lastfm-import.json`. Since December 2026
@@ -365,8 +377,9 @@ apart.
 [![An artist you love in the Playlist](docs/screenshots/artists-you-love.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/artists-you-love.png)
 
 Do the same with the labels and series you care about, and their releases get a tinted
-header and the label's logo in the Playlist, plus a logo plate in the sidebar. Logos are
-drawn as see-through shapes in your theme's colours.
+header and the label's logo in the Playlist. The sidebar gets a **label card**: the logo, how
+many of its albums you have, and a small chart of their decades. Click it to see them all in
+the Library. Logos are drawn as see-through shapes in your theme's colours.
 
 The skin will only fetch a logo from Wikipedia when its file page says it's public domain
 or CC0. Any other logo you add yourself, and it stays on your computer. A series (say, a
@@ -401,7 +414,7 @@ take effect immediately.
 | **Labels and artists** | your artists, labels and series, where logos come from, hi-res and lossless marks |
 | **Discogs and Last.fm** | Discogs username and token, foo_discogger and its tag setup, collection and wantlist (update now, once a day, which folders count as owned), the Discogs fields in your files, Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics, foo_scrobble |
 | **Lyrics** | find lyrics online, forget the ones it found, lyrics text size |
-| **Window and start-up** | windowless mode, which screen to open on, the mini player (shape, size, stay on top), foobar2000 preferences |
+| **Window and start-up** | windowless mode, which screen to open on, the mini player (mode, size, stay on top), foobar2000 preferences |
 | **Play counts** | where play counts, last played and Last.fm counts are read from |
 | **About** | version, the skin's data folder, **back up and restore your settings** (themes, Home, loved artists and labels with their logos, grouping and accounts, all in one file), rebuild cover pictures, the log, refresh Home |
 
