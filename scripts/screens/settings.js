@@ -9,7 +9,7 @@ const SETTINGS_SECTIONS = [
 	{ id: 'playlist', name: 'Playlist',            icon: '\uE8FD' },
 	{ id: 'library',  name: 'Library',             icon: '\uE8F1' },
 	{ id: 'labels',   name: 'Labels and artists',  icon: '\uE734' },
-	{ id: 'accounts', name: 'Discogs and Last.fm', icon: '\uE77B' },
+	{ id: 'accounts', name: 'Discogs and scrobbling', icon: '\uE77B' },
 	{ id: 'lyrics',   name: 'Lyrics',              icon: ICON.lyrics },
 	{ id: 'window',   name: 'Window and start-up', icon: '\uE737' },
 	{ id: 'counts',   name: 'Play counts',         icon: '\uE9D9' },
@@ -68,20 +68,21 @@ class SettingsScreen {
 
 	button(gr, id, label, x, y, run, o = {}) {
 		const c = Theme.c, f = Theme.f, w = textW(gr, label, f.small) + gu(3), h = gu(3.5), r = { x: x - w, y, w, h };
-		roundRect(gr, r.x, r.y, w, h, px(9), o.primary ? (this.hot === id ? mix(c.accent, c.text, 0.15) : c.accent) : this.hot === id ? c.hover : c.raised);
+		roundRect(gr, r.x, r.y, w, h, px(9), o.primary ? (this.hot === id ? mix(c.accent, c.text, 0.15) : c.accent) : o.on ? mix(c.raised, c.text, this.hot === id ? 0.2 : 0.1) : this.hot === id ? c.hover : c.raised);
 		txt(gr, label, f.small, o.primary ? c.onAccent : c.text, r.x, r.y, w, h, DT.center | DT_LINE);
 		this.hit(id, r, { run, tip: o.tip });
 		return w;
 	}
 
-	// one setting: name and a line of help on the left, its control on the right
+	// one setting: name and a line of help on the left, its control on the right. The help is
+	// broken into lines once and kept: letting Windows wrap it took up to 6 ms a text, every frame.
 	row(gr, name, help, control) {
 		const c = Theme.c, f = Theme.f, R = this.colR;
 		const lw = Math.floor(R.w * 0.68);
-		const hh = help ? Math.ceil(gr.MeasureString(help, f.small, 0, 0, lw, 10000, 0).Height) : 0;
+		const b = help ? textBlock(gr, help, f.small, lw) : null, hh = b ? b.lines.length * b.lineH : 0;
 		const y = this.y;
 		txt(gr, name, f.body, c.text, R.x, y, lw, gu(3));
-		if (help) gr.GdiDrawText(help, f.small, c.dim, R.x, y + gu(3), lw, hh + px(4), 0x10 | DT.noprefix);
+		if (b) drawTextBlock(gr, b, f.small, c.dim, R.x, y + gu(3), lw);
 		const ch = control ? control(R.x + R.w, y) || gu(3.5) : 0;
 		this.y = y + Math.max(gu(3) + hh, ch) + gu(2);
 		gr.FillSolidRect(R.x, this.y - gu(1), R.w, 1, c.line);
@@ -93,9 +94,7 @@ class SettingsScreen {
 		txt(gr, s, f.title, c.text, R.x, this.y, R.w, gu(4));
 		this.y += gu(4.5);
 		if (sub) {
-			const h = Math.ceil(gr.MeasureString(sub, f.small, 0, 0, R.w, 10000, 0).Height);
-			gr.GdiDrawText(sub, f.small, c.dim, R.x, this.y, R.w, h + px(4), 0x10 | DT.noprefix);
-			this.y += h + gu(1);
+			this.y += drawTextBlock(gr, textBlock(gr, sub, f.small, R.w), f.small, c.dim, R.x, this.y, R.w) + gu(1);
 		}
 		this.y += gu(2);
 	}
@@ -293,14 +292,51 @@ class SettingsScreen {
 		this.row(gr, 'Hi-res and lossless marks', 'The Hi-Res Audio logo marks lossless audio above CD quality (more than 16 bits or 48 kHz, or DSD); the FLAC meter with "lossless" marks other lossless audio. Shown in Playlist headers, the sidebar and the now-playing bar.', null);
 	}
 
+	// one line for each app: how things stand, and a click opens its settings. Opening one closes
+	// the other, so the page stays short.
 	sec_accounts(gr) {
-		this.heading(gr, 'Discogs and Last.fm', 'Your usernames, so the skin can link to your collection and your listening. They stay on this computer. The skin never asks for a password: signing in happens in foo_discogger and Foo Scrobbler themselves.');
-		const comp = (file, name, what, missing) => {
-			let on = false;
-			try { on = utils.CheckComponent(file, true); } catch (e) { /* older JSplitter */ }
-			this.row(gr, name, on ? `Installed. ${what}` : missing,
-				(x, y) => (on ? this.button(gr, 'prefs:' + file, 'Open preferences…', x, y, () => fb.ShowPreferences(), { tip: `${name} has its own page in foobar2000's preferences` }) : txt(gr, 'Not installed', Theme.f.small, Theme.c.faint, x - gu(20), y, gu(20), gu(3.5), DT.right | DT_LINE), gu(3.5)));
-		};
+		this.heading(gr, 'Discogs and scrobbling', 'Your accounts and the components that use them. The skin never asks for a password.');
+		const C = DiscogsCollection, cd = C.data, paused = this.scrobblePaused();
+		const has = n => { try { return utils.CheckComponent(n, true); } catch (e) { return false; } };
+		this.group(gr, 'discogs', 'Discogs',
+			C.syncing ? 'Reading from Discogs…' : cd ? `${cd.owned.size.toLocaleString()} owned, ${cd.wanted.size.toLocaleString()} wanted, saved ${C.ago(cd.updated)}` : Settings.get('account.discogs') ? 'Collection not saved yet' : 'Not set up yet',
+			Settings.get('account.discogs') ? [C.syncing ? 'Updating…' : 'Update now', () => { if (!C.syncing) C.sync(false); this.app.repaint(); }] : null,
+			() => this.discogsRows(gr));
+		this.group(gr, 'scrobbling', 'Scrobbling',
+			has('foo_scrobbler_win') ? (paused ? 'Paused: nothing you play is sent' : 'Foo Scrobbler, for Last.fm and ListenBrainz') : has('foo_scrobble') ? 'foo_scrobble, for Last.fm' : 'No scrobbler installed',
+			has('foo_scrobbler_win') && paused !== null ? [paused ? 'Resume' : 'Pause', () => this.scrobbleToggle(paused)] : null,
+			() => this.scrobblingRows(gr));
+	}
+
+	// a line that opens and closes; `act` ([label, run]) is its main button, shown while closed
+	group(gr, id, name, state, act, rows) {
+		const c = Theme.c, f = Theme.f, R = this.colR, open = Settings.get('settings.group') === id, hid = 'group:' + id;
+		const h = gu(5.5), r = { x: R.x, y: this.y, w: R.w, h };
+		roundRect(gr, r.x, r.y, r.w, r.h, px(9), this.hot === hid ? c.hover : c.raised);
+		txt(gr, open ? '\uE70D' : '\uE76C', f.icon, c.dim, r.x + gu(1.5), r.y, gu(3), h, DT_LINE);
+		const nx = r.x + gu(5), nw = textW(gr, name, f.bodyBold) + gu(2);
+		txt(gr, name, f.bodyBold, c.text, nx, r.y, nw, h);
+		this.hit(hid, r, { run: () => this.apply(() => { this.scroll = 0; Settings.set('settings.group', open ? '' : id); }), tip: open ? 'Click to close' : 'Click to open' });
+		const bw = act && !open ? this.button(gr, hid + ':act', act[0], r.x + r.w - gu(1), r.y + gu(1), act[1], { on: true }) + gu(2) : gu(2);
+		txt(gr, state, f.small, c.dim, nx + nw, r.y, r.w - (nx - r.x) - nw - bw, h);
+		this.y += h + gu(1.5);
+		if (!open) return;
+		this.colR = { x: R.x + gu(2), w: R.w - gu(4) };
+		this.y += gu(1);
+		rows();
+		this.colR = R;
+		this.y += gu(1);
+	}
+
+	// a component's row: installed or not, and a way to its preferences
+	comp(gr, file, name, what, missing) {
+		let on = false;
+		try { on = utils.CheckComponent(file, true); } catch (e) { /* older JSplitter */ }
+		this.row(gr, name, on ? `Installed. ${what}` : missing,
+			(x, y) => (on ? this.button(gr, 'prefs:' + file, 'Open preferences…', x, y, () => fb.ShowPreferences(), { tip: `${name} has its own page in foobar2000's preferences` }) : txt(gr, 'Not installed', Theme.f.small, Theme.c.faint, x - gu(20), y, gu(20), gu(3.5), DT.right | DT_LINE), gu(3.5)));
+	}
+
+	discogsRows(gr) {
 		this.row(gr, 'Discogs username', Settings.get('account.discogs') ? `discogs.com/user/${Settings.get('account.discogs')}` : 'Not set.',
 			(x, y) => this.account(gr, 'account.discogs', x, y, 'Discogs', u => `https://www.discogs.com/user/${encodeURIComponent(u)}/collection`, 'Your collection'));
 		{
@@ -321,10 +357,28 @@ class SettingsScreen {
 					return gu(3.5);
 				});
 		}
-		comp('foo_discogger', 'foo_discogger', 'It writes the Discogs tags this skin reads: label, catalogue number, credits, notes, release dates. Right-click any album in the skin and choose Tag with Discogs.',
+		// your collection and wantlist, read from Discogs with your username
+		const C = DiscogsCollection, cd = C.data, cs = C.status;
+		const fail = cs && !cs.ok ? ` The last update did not work: ${cs.error || 'no reason given'}` : '';
+		const ctext = C.syncing ? `Reading from Discogs… ${C.progress || ''}`
+			: cd ? `${cd.owned.size.toLocaleString()} releases in your collection and ${cd.wanted.size.toLocaleString()} on your wantlist (Discogs user ${cd.user}), saved ${C.ago(cd.updated)}.${fail}`
+			: `Not saved yet.${fail} Update reads them from Discogs with your username above: enough when your collection is public; a private one also needs the access token.`;
+		this.row(gr, 'Collection and wantlist', ctext, (x, y) => (this.button(gr, 'dg:sync', C.syncing ? 'Updating…' : 'Update now', x, y, () => { if (!C.syncing) C.sync(false); this.app.repaint(); }, { primary: !cd, tip: 'Reads your collection and wantlist from Discogs: about 25 seconds per thousand releases' }), gu(3.5)));
+		this.row(gr, 'Update once a day', 'Quietly, about 20 seconds after foobar2000 starts, when the last update is older than a day.',
+			(x, y) => this.toggle(gr, 'dg:daily', x, y, Settings.get('discogs.collectionDaily'), v => Settings.set('discogs.collectionDaily', v)));
+		this.row(gr, 'Prices and covers in Details', 'Asks Discogs how many copies of the release in Details are for sale and the cheapest price (kept for a day), and fetches small covers for your other records by the artist.' + (C.token() ? '' : ' Prices need the access token above.'),
+			(x, y) => this.toggle(gr, 'dg:prices', x, y, Settings.get('discogs.prices'), v => { Settings.set('discogs.prices', v); const d = this.app.screens.details; if (d) d.metadbChanged(); }));
+		if (cd && cd.folders.size > 1) {
+			const names = [...cd.skip].map(id => cd.folders.get(id)).filter(Boolean);
+			const auto = !Array.isArray(Settings.get('discogs.notOwnedFolders'));
+			this.row(gr, 'Folders that don\'t count as owned', (names.length ? `Not counted as yours: ${names.join(', ')}.` : 'Every folder counts as yours.')
+				+ (auto ? ' Until you choose, folders named like Sold or For sale are left out.' : '') + ' Records in these folders get no "In your collection" mark.',
+				(x, y) => (this.button(gr, 'dg:folders', 'Choose…', x, y, () => this.chooseFolders()), gu(3.5)));
+		}
+		this.comp(gr, 'foo_discogger', 'foo_discogger', 'It writes the Discogs tags this skin reads: label, catalogue number, credits, notes, release dates. Right-click any album in the skin and choose Tag with Discogs.',
 			'The skin reads the Discogs tags it writes; without it, releases show only their ordinary tags.');
 		if (Discogger.installed()) {
-			this.row(gr, 'Tag setup', 'foo_discogger writes only the fields switched on in its Tag mappings, and many the skin shows (format, series, credits, notes, side headings, artist details) start switched off. To switch them all on: Open Tag mappings, click Load/Save…, choose Import…, pick "Master of Record tags.tm" (Show the file finds it), then press OK. This replaces your tag list: if you changed it yourself, choose Export… first to keep a copy.',
+			this.row(gr, 'Tag setup', 'Switches on every field the skin shows. Open Tag mappings, click Load/Save…, choose Import…, pick "Master of Record tags.tm" (Show the file finds it) and press OK. It replaces your tag list: to keep yours, choose Export… first.',
 				(x, y) => { const w = this.button(gr, 'dg:file', 'Show the file', x, y, () => Discogger.showSetupFile(), { tip: Discogger.SETUP_FILE });
 					this.button(gr, 'dg:map', 'Open Tag mappings…', x - w - gu(1), y, () => Discogger.openTagSetup(), { primary: true, tip: 'foo_discogger\'s own Tag mappings window' }); return gu(3.5); });
 			const ck = Discogger.fieldCheck(() => this.app.repaint());
@@ -332,24 +386,6 @@ class SettingsScreen {
 			const text = !ck ? 'Checking your library…' : ck.error ? 'The check did not work this time; see the log.' : !ck.albums ? 'No albums in the Media Library yet.'
 				: `${n(ck.albums, 'album', 'albums')} in your library: ${ck.full.toLocaleString()} with every field the skin reads` + (ck.thin.length ? `, ${ck.thin.length.toLocaleString()} tagged with fewer fields (before the skin's setup)` : '') + (ck.off.length ? `, ${ck.off.length.toLocaleString()} not on Discogs yet` : '') + '.'
 				+ (ck.thin.length || ck.off.length ? ' Each button makes a playlist of those albums: select them there, right-click and choose Tag with Discogs.' : '');
-			// your collection and wantlist, read from Discogs with your username
-			const C = DiscogsCollection, cd = C.data, cs = C.status;
-			const fail = cs && !cs.ok ? ` The last update did not work: ${cs.error || 'no reason given'}` : '';
-			const ctext = C.syncing ? `Reading from Discogs… ${C.progress || ''}`
-				: cd ? `${cd.owned.size.toLocaleString()} releases in your collection and ${cd.wanted.size.toLocaleString()} on your wantlist (Discogs user ${cd.user}), saved ${C.ago(cd.updated)}.${fail} They show as marks in Playlist headers, in Details and on Home.`
-				: `Not saved yet.${fail} Update reads them from Discogs with your username above: enough when your collection is public; a private one also needs the access token.`;
-			this.row(gr, 'Collection and wantlist', ctext, (x, y) => (this.button(gr, 'dg:sync', C.syncing ? 'Updating…' : 'Update now', x, y, () => { if (!C.syncing) C.sync(false); this.app.repaint(); }, { primary: !cd, tip: 'Reads your collection and wantlist from Discogs: about 25 seconds per thousand releases' }), gu(3.5)));
-			this.row(gr, 'Update once a day', 'Quietly, about 20 seconds after foobar2000 starts, when the last update is older than a day.',
-				(x, y) => this.toggle(gr, 'dg:daily', x, y, Settings.get('discogs.collectionDaily'), v => Settings.set('discogs.collectionDaily', v)));
-			this.row(gr, 'Prices and covers in Details', 'Asks Discogs how many copies of the release in Details are for sale and the cheapest price (kept for a day), and fetches small covers for your other records by the artist.' + (C.token() ? '' : ' Prices need the access token above.'),
-				(x, y) => this.toggle(gr, 'dg:prices', x, y, Settings.get('discogs.prices'), v => { Settings.set('discogs.prices', v); const d = this.app.screens.details; if (d) d.metadbChanged(); }));
-			if (cd && cd.folders.size > 1) {
-				const names = [...cd.skip].map(id => cd.folders.get(id)).filter(Boolean);
-				const auto = !Array.isArray(Settings.get('discogs.notOwnedFolders'));
-				this.row(gr, 'Folders that don\'t count as owned', (names.length ? `Not counted as yours: ${names.join(', ')}.` : 'Every folder counts as yours.')
-					+ (auto ? ' Until you choose, folders named like Sold or For sale are left out.' : '') + ' Records in these folders get no "In your collection" mark.',
-					(x, y) => (this.button(gr, 'dg:folders', 'Choose…', x, y, () => this.chooseFolders()), gu(3.5)));
-			}
 			this.row(gr, 'Discogs fields in your files', text, ck && !ck.error && (ck.thin.length || ck.off.length) ? (x, y) => {
 				let w = 0;
 				if (ck.off.length) w = this.button(gr, 'dg:off', 'Not on Discogs', x, y, () => Discogger.checkPlaylist('off'), { tip: 'A playlist of the albums with no Discogs release id' }) + gu(1);
@@ -357,6 +393,10 @@ class SettingsScreen {
 				return gu(3.5);
 			} : null);
 		}
+	}
+
+	scrobblingRows(gr) {
+		this.scrobbler(gr);
 		this.row(gr, 'Last.fm username', Settings.get('account.lastfm') ? `last.fm/user/${Settings.get('account.lastfm')}` : 'Not set.',
 			(x, y) => this.account(gr, 'account.lastfm', x, y, 'Last.fm', u => `https://www.last.fm/user/${encodeURIComponent(u)}`, 'Your profile'));
 		{
@@ -370,20 +410,19 @@ class SettingsScreen {
 					return gu(3.5);
 				});
 		}
-		comp('foo_playcount', 'Playback Statistics', 'Play counts, first and last played, date added and your rating. Its Library menu exports and imports the statistics.',
+		this.comp(gr, 'foo_playcount', 'Playback Statistics', 'Play counts, first and last played, date added and your rating. Its Library menu exports and imports the statistics.',
 			'Without it there are no ratings or date added, and counts come only from Enhanced Playback Statistics.');
-		comp('foo_enhanced_playcount', 'Enhanced Playback Statistics', 'It keeps the date of every play, for Plays by year, On this day and Recently played on Home and the by-year lines in Details. Its Last.fm history needs a Last.fm Pro API key since December 2026: without one it stays empty (shown as none, never as 0), so import an export above for Last.fm counts.',
+		this.comp(gr, 'foo_enhanced_playcount', 'Enhanced Playback Statistics', 'It keeps the date of every play, for Plays by year, On this day and Recently played on Home and the by-year lines in Details. Its Last.fm history needs a Last.fm Pro API key since December 2026: without one it stays empty (shown as none, never as 0), so import an export above for Last.fm counts.',
 			'Without it, the skin has play counts but no listening history.');
-		this.scrobbler(gr, comp);
 	}
 
 	// the scrobbler: Foo Scrobbler (Last.fm and ListenBrainz), or the older foo_scrobble (Last.fm only)
-	scrobbler(gr, comp) {
+	scrobbler(gr) {
 		const has = n => { try { return utils.CheckComponent(n, true); } catch (e) { return false; } };
 		const old = has('foo_scrobble');
 		if (!has('foo_scrobbler_win')) {
-			if (old) comp('foo_scrobble', 'foo_scrobble', 'It sends what you play to Last.fm. The skin now comes with Foo Scrobbler, which also sends to ListenBrainz: run the installer again to swap.', '');
-			else comp('foo_scrobbler_win', 'Foo Scrobbler', '', 'Without it, nothing you play here reaches Last.fm or ListenBrainz. The installer can add it.');
+			if (old) this.comp(gr, 'foo_scrobble', 'foo_scrobble', 'It sends what you play to Last.fm. The skin now comes with Foo Scrobbler, which also sends to ListenBrainz: run the installer again to swap.', '');
+			else this.comp(gr, 'foo_scrobbler_win', 'Foo Scrobbler', '', 'Without it, nothing you play here reaches Last.fm or ListenBrainz. The installer can add it.');
 			return;
 		}
 		const paused = this.scrobblePaused();
@@ -391,12 +430,14 @@ class SettingsScreen {
 			'Sign in on its preferences page: Tools, Foo Scrobbler, Services.' + (old ? ' foo_scrobble is installed as well, so plays may be sent twice: remove one of them in Preferences, Components.' : ''),
 			(x, y) => {
 				const w = this.button(gr, 'prefs:foo_scrobbler_win', 'Open preferences…', x, y, () => fb.ShowPreferences(), { tip: 'Foo Scrobbler is under Tools' });
-				if (paused !== null) this.button(gr, 'scrobble:pause', paused ? 'Resume' : 'Pause', x - w - gu(1), y, () => {
-					fb.RunMainMenuCommand('Playback/Scrobbling/' + (paused ? 'Resume' : 'Pause') + ' scrobbling');
-					this.scrobbleAt = 0; this.app.repaint();
-				}, { primary: paused, tip: paused ? 'Send what you play again' : 'Stop sending what you play until you resume' });
+				if (paused !== null) this.button(gr, 'scrobble:pause', paused ? 'Resume' : 'Pause', x - w - gu(1), y, () => this.scrobbleToggle(paused), { primary: paused, tip: paused ? 'Send what you play again' : 'Stop sending what you play until you resume' });
 				return gu(3.5);
 			});
+	}
+
+	scrobbleToggle(paused) {
+		fb.RunMainMenuCommand('Playback/Scrobbling/' + (paused ? 'Resume' : 'Pause') + ' scrobbling');
+		this.scrobbleAt = 0; this.app.repaint();
 	}
 
 	// true, false, or null when Foo Scrobbler's menu is hidden (its own setting). The menu has

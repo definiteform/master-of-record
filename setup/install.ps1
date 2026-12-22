@@ -274,7 +274,7 @@ if ($signIn) {
 	Say "    $n. To scrobble: open File, Preferences, Tools, Foo Scrobbler, Services, and sign in to"; $n++
 	Say '       Last.fm, ListenBrainz or both.'
 }
-Say "    $n. Optional: in Settings, Discogs and Last.fm, put your Discogs username (and an access"; $n++
+Say "    $n. Optional: in Settings, Discogs and scrobbling, put your Discogs username (and an access"; $n++
 Say '       token if your collection is private), then Update now.'
 Say ''
 

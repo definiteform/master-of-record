@@ -92,7 +92,7 @@ const Discogger = {
 		return false;
 	},
 	tag(items) {
-		if (!this.installed()) { fb.ShowPopupMessage('Tagging with Discogs needs the foo_discogger component. Settings, Discogs and Last.fm, says how to add it.', MOR.name); return; }
+		if (!this.installed()) { fb.ShowPopupMessage('Tagging with Discogs needs the foo_discogger component. Settings, Discogs and scrobbling, says how to add it.', MOR.name); return; }
 		if (!this.run('Write tags...', items)) fb.ShowPopupMessage('foo_discogger did not start: it may still have a window open for another release. Finish or close that window, then try again.', MOR.name);
 	},
 	// its Tag mappings window; the command needs a track, any track

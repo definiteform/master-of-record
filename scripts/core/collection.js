@@ -122,7 +122,7 @@ const DiscogsCollection = {
 		if (this.syncing) return true;
 		const user = this.user();
 		if (!user) {
-			if (!quiet) fb.ShowPopupMessage('Put your Discogs username in Settings, Discogs and Last.fm first. Nothing else is needed: no password and no sign-in.', MOR.name);
+			if (!quiet) fb.ShowPopupMessage('Put your Discogs username in Settings, Discogs and scrobbling first. Nothing else is needed: no password and no sign-in.', MOR.name);
 			return false;
 		}
 		this.syncing = true; this.progress = ''; this.changed();
@@ -153,9 +153,9 @@ const DiscogsCollection = {
 			if (r.Status === 200) return JSON.parse(r.Body);
 			if (r.Status === 429) { await new Promise(res => setTimeout(res, 61000)); continue; }
 			if (r.Status === 404) throw new Error('Discogs has no user by that name. Check the username in Settings.');
-			if (r.Status === 401 && tok) throw new Error('Discogs did not accept your access token. Make a new one on discogs.com (Settings, Developers) and paste it again in Settings, Discogs and Last.fm.');
+			if (r.Status === 401 && tok) throw new Error('Discogs did not accept your access token. Make a new one on discogs.com (Settings, Developers) and paste it again in Settings, Discogs and scrobbling.');
 			if (r.Status === 401 || r.Status === 403) throw new Error(tok ? 'Discogs says this collection is private and the access token belongs to someone else. Check the username, or paste your own token.'
-				: 'Your Discogs collection is private. Paste a Discogs access token in Settings, Discogs and Last.fm (Access token), or make your collection public on discogs.com (Settings, Privacy).');
+				: 'Your Discogs collection is private. Paste a Discogs access token in Settings, Discogs and scrobbling (Access token), or make your collection public on discogs.com (Settings, Privacy).');
 			throw new Error('Discogs answered ' + r.Status + '. Try again later.');
 		}
 		throw new Error('Discogs is busy. Try again in a few minutes.');

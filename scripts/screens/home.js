@@ -263,7 +263,7 @@ class HomeScreen {
 			case 'actions': return this.paintActions(gr, x, y, w);
 			case 'shelf': return d ? this.paintShelf(gr, x, y, w, det) : empty('Reading your library…');
 			case 'media': return d && d.media ? this.paintMedia(gr, x, y, w, det) : empty('Reading your library…');
-			case 'collection': return DiscogsCollection.data ? this.paintCollection(gr, x, y, w, det) : empty('Shows once your Discogs collection is saved: Settings, Discogs and Last.fm, Update now.');
+			case 'collection': return DiscogsCollection.data ? this.paintCollection(gr, x, y, w, det) : empty('Shows once your Discogs collection is saved: Settings, Discogs and scrobbling, Update now.');
 			case 'onday': return d && d.onday ? this.paintOnDay(gr, x, y, w, det) : empty('Reading your library…');
 			case 'years': return d && d.listening ? this.paintYears(gr, x, y, w, det) : empty('Reading your library…');
 			case 'history': return d && d.history ? this.paintHistory(gr, x, y, w, det) : empty('Reading your library…');

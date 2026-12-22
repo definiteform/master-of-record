@@ -77,7 +77,7 @@ A few things worth knowing:
 
 ### Once it's running
 
-Open *Settings › Discogs and Last.fm* and type your **Discogs username**, then hit
+Open *Settings › Discogs and scrobbling* and type your **Discogs username**, then hit
 **Update now** to pull in your collection and wantlist. If your collection is private on
 Discogs, you'll also need to paste a **personal access token** (you can make one on
 discogs.com under *Settings › Developers*).
@@ -361,7 +361,7 @@ opens, and you check the tags before anything is saved.
 - **Several editions of one album** add up to one total, the same on Home, in Details and in
   the Playlist. A Last.fm total that every copy carries counts once.
 - **Last.fm counts** come from Enhanced Playback Statistics, a Last.fm count tag, or an
-  export of your scrobbles that you import (*Settings › Discogs and Last.fm › Last.fm play
+  export of your scrobbles that you import (*Settings › Discogs and scrobbling › Last.fm play
   counts*): CSV, JSON, or Georgia-ReBORN's `lastfm-import.json`. Since December 2026
   Last.fm only hands out play history to Last.fm Pro API keys, so without one the skin
   tells you that rather than showing a misleading 0.
@@ -418,7 +418,7 @@ take effect immediately.
 | **Playlist** | grouping, per-playlist grouping, start groups collapsed, covers in group headers, vinyl sides and discs, sort by release date, custom grouping |
 | **Library** | covers or list, cover size, Move library |
 | **Labels and artists** | your artists, labels and series, where logos come from, hi-res and lossless marks |
-| **Discogs and Last.fm** | Discogs username and token, foo_discogger and its tag setup, collection and wantlist (update now, once a day, which folders count as owned), the Discogs fields in your files, Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics, Foo Scrobbler (pause and resume) |
+| **Discogs and scrobbling** | two groups that open with a click. *Discogs*: username and token, collection and wantlist (update now, once a day, which folders count as owned), prices in Details, foo_discogger and its tag setup, the Discogs fields in your files. *Scrobbling*: Foo Scrobbler (pause and resume), Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics |
 | **Lyrics** | find lyrics online, forget the ones it found, lyrics text size |
 | **Window and start-up** | windowless mode, which screen to open on, the mini player (mode, size, stay on top), foobar2000 preferences |
 | **Play counts** | where play counts, last played and Last.fm counts are read from |
@@ -428,7 +428,9 @@ take effect immediately.
 
 [![Settings, Library](docs/screenshots/settings-library.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/settings-library.png)
 
-[![Settings, Discogs and Last.fm](docs/screenshots/settings-accounts.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/settings-accounts.png)
+[![Settings, Discogs and scrobbling](docs/screenshots/settings-accounts.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/settings-accounts.png)
+
+[![Settings, Scrobbling](docs/screenshots/settings-scrobbling.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/settings-scrobbling.png)
 
 ---
 

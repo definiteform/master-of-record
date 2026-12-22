@@ -90,7 +90,7 @@ class DetailsScreen {
 		d.lfm = Math.max(LastfmCounts.best(d.lfm, d.artist || d.albumArtist, d.title), there.length);
 		d.here = here; d.there = there;
 		// Enhanced is there but has no Last.fm history: say why, rather than showing 0
-		d.lfmNote = Plays.enhanced() && !there.length && !d.lfm ? 'No Last.fm history yet. Enhanced Playback Statistics needs a Last.fm Pro API key for it since December 2026; import a Last.fm export in Settings, Discogs and Last.fm instead.' : '';
+		d.lfmNote = Plays.enhanced() && !there.length && !d.lfm ? 'No Last.fm history yet. Enhanced Playback Statistics needs a Last.fm Pro API key for it since December 2026; import a Last.fm export in Settings, Discogs and scrobbling instead.' : '';
 		// Playback Statistics writes N/A for a track never played
 		for (const k of ['first', 'last', 'added']) if (/^n\/a$/i.test(d[k] || '')) d[k] = '';
 		d.firstMs = Plays.ms(d.first); d.lastMs = Plays.ms(d.last); d.addedMs = Plays.ms(d.added);
@@ -699,7 +699,7 @@ class DetailsScreen {
 			} else { y += bh + gu(1.25); line(a, c.text); line(b); }
 		};
 		if (!d.rid) { badge('Not matched to Discogs', c.line, c.dim); line('Tag it with foo_discogger to see your collection and wantlist here.', c.faint); }
-		else if (!C.data) { badge('Collection not saved yet', c.line, c.dim); line('Settings, Discogs and Last.fm, Update now.', c.faint); }
+		else if (!C.data) { badge('Collection not saved yet', c.line, c.dim); line('Settings, Discogs and scrobbling, Update now.', c.faint); }
 		else if (own) {
 			badge('\u2713  In your collection' + (own.length > 1 ? `  \u00D7${own.length}` : ''), c.accent, c.onAccent, false, `Added ${C.date(own[0].added)}`, d.collFolder ? 'Folder: ' + d.collFolder : '');
 			if (own[0].rating) { y += gu(0.5); const lw = this.tw(gr, 'Your Discogs rating', f.small) + gu(1.5); this.T(gr, 'Your Discogs rating', f.small, c.faint, x, y, lw, px(22), DT_LINE); this.stars(gr, own[0].rating, x + lw, y, px(16), c.accent); y += gu(3); }
