@@ -34,12 +34,11 @@ const HOME_BLOCKS = {
 	history:    { name: 'Recently played',         details: ['Last 5', 'Last 10', 'Last 20'] },
 };
 const HOME_DEFAULT = [
-	{ id: 'actions', width: 0.5, detail: 0 }, { id: 'onday', width: 0.5, detail: 0 },
-	{ id: 'watch', width: 1, detail: 1 },
-	{ id: 'years', width: 0.5, detail: 0 }, { id: 'shelf', width: 0.5, detail: 0 },
-	{ id: 'media', width: 0.5, detail: 1 }, { id: 'history', width: 0.5, detail: 0 },
+	{ id: 'media', width: 0.5, detail: 1 }, { id: 'actions', width: 0.5, detail: 0 },
+	{ id: 'watch', width: 1, detail: 1 }, // nothing until you watch a price
+	{ id: 'years', width: 0.5, detail: 0 }, { id: 'onday', width: 0.5, detail: 0 },
+	{ id: 'history', width: 0.5, detail: 0 }, { id: 'shelf', width: 0.5, detail: 0 },
 	{ id: 'recent', width: 1, detail: 1 }, { id: 'most', width: 1, detail: 1 },
-	{ id: 'collection', width: 1, detail: 1 },
 ];
 const HOME_WIDTHS = [1, 2 / 3, 1 / 2, 1 / 3];
 const HOME_WIDTH_NAMES = ['Full', '2/3', '1/2', '1/3'];
@@ -146,11 +145,17 @@ class HomeScreen {
 		return idx < this.handles.Count ? this.handles[idx] : null;
 	}
 
+	// what Jump back in lists: your choice; Most played before anything has been played: recently added
+	jumpShow() {
+		const id = Settings.get('home.jumpShow'), d = this.data || {};
+		return JUMP_SHOWS.find(o => o.id === (id === 'most' && !(d.most || []).length && (d.added || []).length ? 'added' : id)) || JUMP_SHOWS[0];
+	}
+
 	async loadCovers() {
 		if (!this.data || !this.handles) return;
 		const jobs = [];
 		// the extra Jump back in lists only when chosen (they load when you pick one)
-		const extra = ['added', 'unplayed', 'rediscover', 'random'], chosen = Settings.get('home.jumpShow');
+		const extra = ['added', 'unplayed', 'rediscover', 'random'], chosen = this.jumpShow().id;
 		for (const s of HOME_SECTIONS) if (!extra.includes(s) || s === chosen) (this.data[s] || []).forEach((a, i) => jobs.push([a.key, this.handleFor(s, i)]));
 		// covers already shown (from the disk thumbnails at start) are kept; the rest are
 		// read and shrunk in the background (ui/draw.js, Covers), so scrolling stays smooth
@@ -353,7 +358,7 @@ class HomeScreen {
 
 	paintRecent(gr, x, y, w, detail = 1) {
 		const c = Theme.c, f = Theme.f;
-		const show = JUMP_SHOWS.find(o => o.id === Settings.get('home.jumpShow')) || JUMP_SHOWS[0];
+		const show = this.jumpShow();
 		const primary = this.data[show.id] || [];
 		const idOf = a => a.gid || a.key; // copies of one album share a gid (workers/home-stats.js)
 		const seen = new Set(primary.map(idOf)), list = primary.map((a, i) => ({ a, section: show.id, i }));
@@ -730,7 +735,7 @@ class HomeScreen {
 		else if (h.kind === 'edit' || h.kind === 'add' || h.kind === 'reset' || h.kind === 'done') this.editOp(h);
 		else if (h.kind === 'customise') { this.editing = !this.editing; this.app.repaintRect(this.rect); }
 		else if (h.kind === 'jumpShow') {
-			const m = new SkinMenu(), cur = Settings.get('home.jumpShow') || 'recent';
+			const m = new SkinMenu(), cur = this.jumpShow().id;
 			JUMP_SHOWS.forEach((o, i) => m.AppendMenuItem(o.id === cur ? 0x8 : 0, i + 1, o.name));
 			m.Track(h.r.x, h.r.y + h.r.h, id => { if (id > 0) { Settings.set('home.jumpShow', JUMP_SHOWS[id - 1].id); this.loadCovers(); this.app.repaintRect(this.rect); } });
 		}

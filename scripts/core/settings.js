@@ -38,7 +38,7 @@ const SETTING_DEFS = {
 	'grouping.covers':    { def: true,  group: 'Essentials', label: 'Show covers in group headers' },
 	'account.discogs':  { def: '', group: 'Accounts', label: 'Discogs username', hidden: true },
 	'account.lastfm':   { def: '', group: 'Accounts', label: 'Last.fm username', hidden: true },
-	'home.jumpShow': { def: 'recent', group: 'Essentials', label: 'Home: what Jump back in lists', hidden: true },
+	'home.jumpShow': { def: 'most', group: 'Essentials', label: 'Home: what Jump back in lists', hidden: true },
 	'home.writeups': { def: true, group: 'Essentials', label: 'Home: albums released on this day, with a few lines from Wikipedia', hidden: true },
 	'home.layout': { def: null, group: 'Essentials', label: 'Home: blocks, their order, width and detail', hidden: true },
 	'discogs.collectionDaily': { def: true, group: 'Accounts', label: 'Update your Discogs collection and wantlist once a day', hidden: true },

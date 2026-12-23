@@ -126,27 +126,27 @@ Home is a page of blocks that you pick, order and size yourself. Hit **Customise
 them up, down, left or right, make each one full, 2/3, 1/2 or 1/3 width and choose how much
 detail it shows. The blocks are:
 
-- **Jump back in**: a row of albums to pick from. By default it's what you played recently
-  (topped up with your favourites if that's only a few), but the picker on its heading
-  switches it to recently added, most played, on this day, never played, rediscover
-  (albums you played a lot but not in the last year) or random picks. Click a cover for
-  choices (play, play next, add to the playlist, open in a new playlist, Details, the
-  artist, Discogs, tag), or hit its round button to just play it.
-- **Most played**: your top 5, 10 or 20, with plays in foobar2000 and on Last.fm.
-- **On this day**: albums of yours that came out on today's date, big anniversaries first, each
-  with a few lines about it, and what you were listening to on this date in earlier years.
-- **Plays by year**, or **the last 12 months**: in foobar2000 and only on Last.fm, stacked.
-- **Recently played**: your latest plays, track by track.
 - **By medium**: how much of your library came from vinyl, CD, cassette, reel-to-reel,
   shellac, SACD, DVD/Blu-ray or plain files, each with its own picture.
-- **Your Discogs shelf**: your formats and countries. Click a format, or *No Discogs data*,
-  to see just those albums in the Library.
-- **Your Discogs collection**: the newest 5, 10 or 20 additions to your collection and
-  wantlist, marked when you've got the files.
-- **Price watch**: pick records from your wantlist and the most you'd pay for each. The skin checks
-  the cheapest copy on Discogs a few times a day and shows the ones under your price.
 - **Start something**: a random album, the library, add files, unplayed vinyl, never played,
   left to rip.
+- **Price watch**: pick records from your wantlist and the most you'd pay for each. The skin checks
+  the cheapest copy on Discogs a few times a day and shows the ones under your price.
+- **Plays by year**, or **the last 12 months**: in foobar2000 and only on Last.fm, stacked.
+- **On this day**: albums of yours that came out on today's date, big anniversaries first, each
+  with a few lines about it, and what you were listening to on this date in earlier years.
+- **Recently played**: your latest plays, track by track.
+- **Your Discogs shelf**: your formats and countries. Click a format, or *No Discogs data*,
+  to see just those albums in the Library.
+- **Jump back in**: a row of albums to pick from. It starts with your most played, and the
+  picker on its heading switches it to recently played, recently added, on this day, never
+  played, rediscover (albums you played a lot but not in the last year) or random picks. Click
+  a cover for choices (play, play next, add to the playlist, open in a new playlist, Details,
+  the artist, Discogs, tag), or hit its round button to just play it.
+- **Most played**: your top 5, 10 or 20, with plays in foobar2000 and on Last.fm.
+- **Your Discogs collection**: the newest 5, 10 or 20 additions to your collection and
+  wantlist, marked when you've got the files. Add it
+  under *Customise*.
 
 There's a search bar at the top, too. On Home you can just start typing.
 

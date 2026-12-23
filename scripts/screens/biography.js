@@ -69,7 +69,7 @@ class BiographyScreen {
 				name = /^various( artists)?$/i.test(v[0]) ? v[1] : v[0];
 			}
 		}
-		if (!name || name === '?') { this.d = null; this.name = ''; this.app.repaintRect(this.rect); return; }
+		if (!name || name === '?') { const had = this.d || this.name; this.d = null; this.name = ''; if (had) this.app.repaintRect(this.rect); return; } // (painting asks too)
 		if (!force && name === this.name && this.d) return;
 		this.name = name; this.scroll = 0; this.profileOpen = false;
 		this.load(name, h);
