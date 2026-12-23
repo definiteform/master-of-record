@@ -11,6 +11,9 @@
 // come from memory, then the disk thumbnail cache, then the music files.
 
 inc('workers/library-index.js');
+if (typeof ToRip === 'undefined') inc('core/torip.js');
+inc('core/ripcheck.js');
+inc('screens/libviews.js');
 
 const LIB_FACETS = [
 	{ id: 'artist',  name: 'Album artist', all: 'All artists', values: a => [a.artist || 'Unknown artist'] },
@@ -78,6 +81,7 @@ class LibraryScreen {
 		this.albums = []; this.shown = []; this.facetRows = []; this.textCount = 0; this.handles = null; this.idx = new Map();
 		this.loading = false; this.stale = true; this.tracks = 0;
 		this.text = ''; this.typing = false; this.skipChar = false;
+		this.mode = 'releases'; this.matching = null; this.views = new LibViews(this); // releases, rip (Left to rip), check (Rip check)
 		this.picked = new Set(); this.sel = ''; this.anchor = -1;
 		this.scroll = 0; this.fScroll = 0; this.contentH = 0; this.fContentH = 0;
 		this.hits = []; this.hot = ''; this.drag = null; this.geo = null;
@@ -120,7 +124,7 @@ class LibraryScreen {
 	}
 
 	// play counts changed while away: read again on opening, at most every ten minutes
-	onShow() { if ((this.stale || (this.playsStale && Date.now() - (this.lastRead || 0) > 600000)) && !this.loading && this.handles) this.refresh(); }
+	onShow() { this.views.opened(); if ((this.stale || (this.playsStale && Date.now() - (this.lastRead || 0) > 600000)) && !this.loading && this.handles) this.refresh(); }
 
 	// ------------------------------------------------------------ data
 	refresh() {
@@ -135,6 +139,7 @@ class LibraryScreen {
 			Db.setCache('library', { albums: res.albums, tracks: res.tracks });
 			this.setAlbums(res.albums, res.handles);
 			log(`Library: ${res.albums.length} albums from ${res.tracks} tracks in ${res.timing.totalMs} ms (one batch ${res.timing.evalMs} ms)`);
+			if (this.mode === 'check') this.views.opened();
 			this.app.repaintRect(this.rect);
 			if (this.stale) this.refreshSoon();
 		};
@@ -186,6 +191,26 @@ class LibraryScreen {
 		this.shown = shown;
 		this.textCount = textHit.length;
 		this.clamp();
+	}
+
+	setMode(mode) {
+		if (mode === this.mode) return;
+		this.mode = mode; this.matching = null; this.text = ''; this.typing = false; this.scroll = 0; this.fScroll = 0; this.geo = null; this.facetArea = null;
+		this.recompute(); this.views.opened();
+		this.app.repaintRect(this.rect);
+	}
+	// "Match to a rip in my library": the releases, for one click on the right one
+	startMatch(it) {
+		this.setMode('releases');
+		this.matching = it; this.picked.clear();
+		const has = s => s && this.albums.some(a => a.q.includes(s.toLowerCase()));
+		this.text = has(it.artist) ? it.artist : has(it.title) ? it.title : '';
+		this.changed();
+	}
+	endMatch(a) {
+		const it = this.matching;
+		if (a) { ToRip.match(it.rid, a.key); ToRip.mark('now', it.rid, false); }
+		this.setMode('rip');
 	}
 
 	changed(resetScroll = true) { if (resetScroll) this.scroll = 0; this.recompute(); this.app.repaintRect(this.rect); }
@@ -261,6 +286,16 @@ class LibraryScreen {
 		this.hits = []; this.visible = new Set();
 		gr.SetTextRenderingHint(5);
 		this.paintHeader(gr);
+		if (this.mode !== 'releases') {
+			const rip = this.mode === 'rip';
+			if (this.sideR) this.views.paintSide(gr);
+			this.views.paintSub(gr);
+			gr.PushClip(this.listR.x - gu(1), this.listR.y, this.listR.w + gu(2), this.listR.h);
+			if (rip) this.views.paintRip(gr); else this.views.paintCheck(gr);
+			gr.PopClip();
+			if (this.pending.size) Covers.keep('lib|', [...this.visible].map(k => 'lib|' + k));
+			return;
+		}
 		if (this.sideR) this.paintFacets(gr);
 		this.paintSub(gr);
 		gr.PushClip(this.listR.x - gu(1), this.listR.y, this.listR.w + gu(2), this.listR.h);
@@ -282,26 +317,45 @@ class LibraryScreen {
 		const x = r.x + gu(4);
 		txt(gr, 'Library', f.title, c.text, x, r.y + gu(2), gu(14), gu(4));
 		const withD = this.albums.filter(a => a.rid).length;
-		const summary = this.albums.length
-			? `${this.albums.length.toLocaleString()} releases  ·  ${(this.tracks || this.albums.reduce((s, a) => s + a.tracks, 0)).toLocaleString()} tracks  ·  ${withD.toLocaleString()} with Discogs data` + (this.loading ? '  ·  updating…' : '')
-			: '';
-		txt(gr, summary, f.small, c.dim, x, r.y + gu(6), r.w * 0.5, gu(2.5));
+		const facts = this.mode !== 'releases' ? [this.views.summary()] : !this.albums.length ? [] : [`${this.albums.length.toLocaleString()} releases`, `${(this.tracks || this.albums.reduce((s, a) => s + a.tracks, 0)).toLocaleString()} tracks`, `${withD.toLocaleString()} with Discogs data`, ...(this.loading ? ['updating…'] : [])];
 
 		// right side: filter box, sort, view
 		let rx = r.x + r.w - gu(3);
-		const vw = gu(4);
+		const vw = gu(4), releases = this.mode === 'releases', full = r.w > gu(150);
+		// the three lists; their numbers, and then the zoom buttons, go first when there is little room
+		const num = { releases: '', rip: ToRip.count(), check: RipCheck.count() }, tabs = LIB_TABS.map(([id, name]) => [id, name, full && num[id] ? num[id].toLocaleString() : '']);
+		const tws = tabs.map(([, name, n]) => textW(gr, name, f.small) + (n ? textW(gr, n, f.small) + gu(1) : 0) + gu(3)), tabW = tws.reduce((a, b) => a + b, px(4));
+		let tx = x + Math.max(gu(12), textW(gr, 'Library', f.title) + gu(2.5));
+		const ty = r.y + gu(2.1), th = gu(3.6); // beside the title; the line under it has the whole width to itself
+		roundRect(gr, tx, ty, tabW, th, px(9), c.raised);
+		tx += px(2);
+		tabs.forEach(([id, name, n], i) => {
+			const b = { x: tx, y: ty + px(2), w: tws[i], h: th - px(4) }, on = this.mode === id;
+			if (on || this.isHot('tab-' + id)) roundRect(gr, b.x, b.y, b.w, b.h, px(7), on ? c.accent : c.hover);
+			const nw = textW(gr, name, f.small);
+			txt(gr, name, f.small, on ? c.onAccent : c.text, b.x + gu(1.5), b.y, nw + px(2), b.h);
+			if (n) txt(gr, n, f.small, on ? c.onAccent : c.dim, b.x + gu(2.5) + nw, b.y, b.w - nw - gu(3), b.h);
+			this.hit('tab-' + id, b, { run: () => this.setMode(id) });
+			tx += tws[i];
+		});
+		const room = rx - tx;
+		if (releases) {
 		rx -= vw; this.button(gr, 'view-list', '', rx, y, vw, () => { Settings.set('library.view', 'list'); this.changed(false); }, { icon: '\uE8FD', on: !this.grid, tip: 'List' });
 		rx -= vw + gu(0.5); this.button(gr, 'view-grid', '', rx, y, vw, () => { Settings.set('library.view', 'grid'); this.changed(false); }, { icon: '\uE80A', on: this.grid, tip: 'Covers' });
-		if (this.grid) { // zoom: bigger or smaller covers, so more or fewer albums fit in a row
+		}
+		if ((releases ? this.grid : this.mode === 'rip') && room > gu(62)) { // zoom: bigger or smaller covers, so more or fewer albums fit in a row
 			const z = this.zoom, last = LIB_COVER.length - 1;
 			rx -= vw + gu(1.5); this.button(gr, 'zoom-in', '', rx, y, vw, () => this.setZoom(z + 1), { icon: '\uE710', on: false, tip: z < last ? 'Bigger covers  (Ctrl + plus, or Ctrl + wheel)' : 'Largest covers' });
 			rx -= vw + gu(0.5); this.button(gr, 'zoom-out', '', rx, y, vw, () => this.setZoom(z - 1), { icon: '\uE738', on: false, tip: z > 0 ? 'Smaller covers, more in a row  (Ctrl + minus, or Ctrl + wheel)' : 'Smallest covers' });
 		}
-		const sw = Math.min(gu(30), textW(gr, 'Sort: ' + this.sortDef.name, f.small) + gu(6));
-		rx -= sw + gu(1); const sx = rx; this.button(gr, 'sort', 'Sort: ' + this.sortDef.name + '  \u25BE', rx, y, sw, () => this.sortMenu(sx, y + gu(4)), { tip: 'How releases are ordered' });
-		const fw = Math.max(gu(20), Math.min(gu(36), rx - gu(2) - (x + gu(30))));
+		const sw = !releases || room < gu(36) ? 0 : Math.min(gu(30), room - gu(28), textW(gr, 'Sort: ' + this.sortDef.name, f.small) + gu(6));
+		if (sw) { rx -= sw + gu(1); const sx = rx; this.button(gr, 'sort', 'Sort: ' + this.sortDef.name + '  \u25BE', rx, y, sw, () => this.sortMenu(sx, y + gu(4)), { tip: 'How releases are ordered' }); }
+		const fw = Math.max(gu(10), Math.min(gu(36), rx - gu(3) - tx));
 		rx -= fw + gu(1);
 		const fr = { x: rx, y, w: fw, h: gu(4) };
+		// the line under the title, up to the filter box: what does not fit is left out, last one first
+		while (facts.length > 1 && x + textW(gr, facts.join('  ·  '), f.small) > fr.x - gu(2)) facts.pop();
+		txt(gr, facts.join('  ·  '), f.small, c.dim, x, r.y + gu(6), fr.x - gu(2) - x, gu(2.5));
 		roundRect(gr, fr.x, fr.y, fr.w, fr.h, px(8), this.typing ? c.hover : this.isHot('filter') ? c.hover : c.raised);
 		txt(gr, ICON.search, f.icon, c.dim, fr.x + gu(1), fr.y, gu(2.5), fr.h);
 		const show = this.text || (this.typing ? '' : 'Filter releases   F');
@@ -348,7 +402,8 @@ class LibraryScreen {
 	paintSub(gr) {
 		const c = Theme.c, f = Theme.f, r = this.subR, list = this.shown;
 		const picked = [...this.picked];
-		const title = !picked.length ? (this.text ? 'Matching releases' : 'All releases')
+		const match = this.matching;
+		const title = match ? `Which of these is ${match.title}?` : !picked.length ? (this.text ? 'Matching releases' : 'All releases')
 			: picked.slice(0, 3).join(', ') + (picked.length > 3 ? ` and ${picked.length - 3} more` : '');
 		const years = list.map(a => a.year).filter(y => /^\d{4}$/.test(y)).sort();
 		const span = years.length ? (years[0] === years[years.length - 1] ? years[0] : `${years[0]}–${years[years.length - 1]}`) : '';
@@ -362,7 +417,8 @@ class LibraryScreen {
 			const w = textW(gr, label, f.small) + gu(icon ? 6.5 : 3);
 			rx -= w; this.button(gr, id, label, rx, r.y + gu(1.5), w, run, { tip, icon }); rx -= gu(1);
 		};
-		if (list.length) {
+		if (match) add('nomatch', 'Cancel', () => this.endMatch(null), '');
+		else if (list.length) {
 			const one = picked.length === 1 ? picked[0] : '', fc = this.facet;
 			if (one && fc.id === 'label') { const a = list.find(x => x.labels[0] === one && x.labelId); if (a) add('dlabel', 'Label on Discogs \u2197', () => Actions.openDiscogs('label', a.labelId), 'Open this label on discogs.com'); }
 			if (one && fc.id === 'artist') { const a = list.find(x => x.artistId); if (a) add('dartist', 'Artist on Discogs \u2197', () => Actions.openDiscogs('artist', a.artistId), 'Open this artist on discogs.com'); }
@@ -370,7 +426,7 @@ class LibraryScreen {
 			add('playall', 'Play', () => this.playList(list), 'Play all of these, in this order', ICON.play);
 		}
 		txt(gr, title, f.bodyBold, c.text, r.x, r.y + gu(1), rx - r.x - gu(1), gu(3));
-		txt(gr, meta, f.small, c.dim, r.x, r.y + gu(3.8), rx - r.x - gu(1), gu(2.5));
+		txt(gr, match ? `Click your rip of ${match.artist}, ${match.title}${match.catno ? ' (' + match.catno + ')' : ''}. Esc cancels` : meta, f.small, c.dim, r.x, r.y + gu(3.8), rx - r.x - gu(1), gu(2.5));
 	}
 
 	paintGrid(gr) {
@@ -536,6 +592,7 @@ class LibraryScreen {
 	}
 
 	browse(facetId, value) {
+		this.setMode('releases');
 		Settings.set('library.browse', facetId);
 		this.picked.clear(); for (const v of [].concat(value || [])) this.picked.add(v);
 		this.fScroll = 0;
@@ -658,12 +715,14 @@ class LibraryScreen {
 		if (this.drag) { this.drag = null; this.app.repaintRect(this.rect); return; }
 		const k = this.hitAt(x, y);
 		if (this.typing && (!k || k.id !== 'filter')) { this.typing = false; this.app.repaintRect(this.headR); }
+		if (this.matching && k && k.album) { this.endMatch(k.album); return; }
 		if (k && k.run) k.run();
 	}
-	dblclk(x, y) { const k = this.hitAt(x, y); if (k && k.album) this.playList([k.album]); }
+	dblclk(x, y) { const k = this.hitAt(x, y); if (this.matching) return; if (k && k.open) { k.open(); return; } if (k && k.album) this.playList([k.album]); }
 	rup(x, y) {
 		const k = this.hitAt(x, y);
 		if (k && k.album) { this.select(k.album, k.index); this.albumMenu(k.album, x, y); return true; }
+		if (k && k.menu) { k.menu(x, y); return true; }
 		if (k && k.facet) { this.facetMenu(k.facet, x, y); return true; }
 		return false;
 	}
@@ -674,7 +733,7 @@ class LibraryScreen {
 			const area = this.facetArea;
 			Glide.by(this, 'fScroll', -step * gu(3.5) * 3, v => Math.max(0, Math.min(this.fContentH - area.h, v)), () => this.app.repaintRect(this.sideR || area));
 			return;
-		} else if (utils.IsKeyPressed(0x11) && this.grid) { // Ctrl + wheel: zoom
+		} else if (utils.IsKeyPressed(0x11) && (this.mode === 'rip' || (this.mode === 'releases' && this.grid))) { // Ctrl + wheel: zoom
 			this.setZoom(this.zoom + (step > 0 ? 1 : -1));
 		} else {
 			Glide.by(this, 'scroll', -step * (this.geo ? Math.min(this.geo.rh, gu(12)) * 2 : gu(10)), v => this.clampValue(v), () => this.repaintList());
@@ -695,7 +754,7 @@ class LibraryScreen {
 
 	clamp() {
 		if (!this.listR) return;
-		const viewH = this.listR.h - (this.grid ? 0 : gu(4));
+		const viewH = this.listR.h - (this.grid || this.mode !== 'releases' ? 0 : gu(4));
 		this.scroll = Math.max(0, Math.min(this.scroll, this.contentH - viewH));
 	}
 
@@ -712,7 +771,7 @@ class LibraryScreen {
 		if (this.typing) {
 			if (ctrl || utils.IsKeyPressed(0x12)) return false;
 			if (vkey === 0x1B) { this.typing = false; this.text = ''; this.changed(); }
-			else if (vkey === 0x0D || vkey === 0x28) { this.typing = false; if (this.shown.length && !this.sel) this.select(this.shown[0], 0); this.app.repaintRect(this.rect); }
+			else if (vkey === 0x0D || vkey === 0x28) { this.typing = false; if (this.mode === 'releases' && this.shown.length && !this.sel) this.select(this.shown[0], 0); this.app.repaintRect(this.rect); }
 			else if (vkey === 0x08) { this.text = this.text.slice(0, -1); this.changed(); }
 			return true;
 		}
@@ -721,6 +780,14 @@ class LibraryScreen {
 		if (ctrl && this.grid && (vkey === 0xBB || vkey === 0x6B)) { this.setZoom(this.zoom + 1); return true; }
 		if (ctrl && this.grid && (vkey === 0xBD || vkey === 0x6D)) { this.setZoom(this.zoom - 1); return true; }
 		if (ctrl || utils.IsKeyPressed(0x12)) return false;
+		if (this.matching && vkey === 0x1B) { this.endMatch(null); return true; }
+		if (this.mode !== 'releases') { // the other two lists scroll
+			if (vkey === 0x1B) { if (this.text) { this.text = ''; this.changed(); return true; } return false; }
+			const page = this.listR.h - gu(6), step = { 0x26: -gu(9.5), 0x28: gu(9.5), 0x21: -page, 0x22: page, 0x24: -1e9, 0x23: 1e9 }[vkey];
+			if (!step) return false;
+			this.scroll = this.clampValue(this.scroll + step); this.repaintList();
+			return true;
+		}
 		const list = this.shown;
 		if (vkey === 0x1B) {
 			if (this.text) { this.text = ''; this.changed(); return true; }
@@ -752,6 +819,7 @@ class LibraryScreen {
 	// handles: the changed tracks; tags: whether any album-level tag changed (else only plays)
 	libraryChanged(handles, tags = true) {
 		if (!this.handles) { if (!this.loading && fb.IsLibraryInitialised && fb.IsLibraryInitialised()) this.refresh(); return; }
+		if (tags) RipCheck.stale = true;
 		if (!tags) { this.playsStale = true; return; } // only play counts: no full read while you browse
 		if (this.app.screenId === 'library') this.refreshSoon(); else this.stale = true;
 	}

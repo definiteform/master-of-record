@@ -8,9 +8,9 @@
 
 inc('workers/home-stats.js');
 
-const HOME_LIMITS = { recent: 24, most: 20, onday: 20, history: 20 };
+const HOME_LIMITS = { recent: 24, most: 20, onday: 20, history: 20, born: 60 };
 const HOME_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const HOME_SECTIONS = ['recent', 'most', 'onday', 'history', 'added', 'unplayed', 'rediscover', 'random']; // the order of their handles from the worker
+const HOME_SECTIONS = ['recent', 'most', 'onday', 'history', 'added', 'unplayed', 'rediscover', 'random', 'born']; // the order of their handles from the worker
 // What Jump back in can list (chosen from its heading)
 const JUMP_SHOWS = [
 	{ id: 'recent', name: 'Recently played', empty: 'Albums you play will appear here.' },
@@ -28,12 +28,14 @@ const HOME_BLOCKS = {
 	shelf:      { name: 'Your Discogs shelf',      details: ['Formats', 'Formats and countries'] },
 	media:      { name: 'By medium',               details: ['Small', 'Normal', 'Large'] },
 	collection: { name: 'Your Discogs collection', details: ['Newest 5', 'Newest 10', 'Newest 20'] },
-	onday:      { name: 'On this day',             details: ['5 albums', '10 albums', '20 albums'] },
+	watch:      { name: 'Price watch',             details: ['Under your price', 'Up to 6', 'All of them'] },
+	onday:      { name: 'On this day',             details: ['2 released, 5 played', '4 released, 10 played', '8 released, 20 played'] },
 	years:      { name: 'Plays by year',           details: ['Every year', 'Last 12 months'] },
 	history:    { name: 'Recently played',         details: ['Last 5', 'Last 10', 'Last 20'] },
 };
 const HOME_DEFAULT = [
 	{ id: 'actions', width: 0.5, detail: 0 }, { id: 'onday', width: 0.5, detail: 0 },
+	{ id: 'watch', width: 1, detail: 1 },
 	{ id: 'years', width: 0.5, detail: 0 }, { id: 'shelf', width: 0.5, detail: 0 },
 	{ id: 'media', width: 0.5, detail: 1 }, { id: 'history', width: 0.5, detail: 0 },
 	{ id: 'recent', width: 1, detail: 1 }, { id: 'most', width: 1, detail: 1 },
@@ -47,6 +49,7 @@ const HOME_ACTIONS = [
 	{ id: 'add',      icon: ICON.add,     label: 'Add files' },
 	{ id: 'unvinyl',  icon: ICON.disc,    label: 'Unplayed vinyl' },
 	{ id: 'never',    icon: ICON.filter,  label: 'Never played' },
+	{ id: 'torip',    icon: ICON.disc,    label: 'Left to rip' }, // when there is a Discogs collection to compare
 ];
 const SAVED_FILTERS = {
 	unvinyl: { name: 'Unplayed vinyl', query: 'discogs_format HAS vinyl AND (play_count MISSING OR play_count IS 0)' },
@@ -86,6 +89,7 @@ class HomeScreen {
 		this.covers = new ImageCache(16); this.hot = null; this.hits = [];
 		Covers.listeners.add(keys => { let any = false; for (const k of keys) if (this.covers.get(k) !== undefined) { this.covers.drop(k); any = true; } if (any) this.loadCovers(); });
 		this.refreshSoon = debounce(() => this.refresh(), 2500);
+		WriteUps.onChange = () => { if (this.app.screenId === 'home' && this.rect) this.app.repaintRect(this.rect); };
 		this.loadDiskCovers();
 		// the first read happens as soon as the library is ready, not after a pause
 		this.waitTimer = window.SetInterval(() => {
@@ -264,6 +268,7 @@ class HomeScreen {
 			case 'shelf': return d ? this.paintShelf(gr, x, y, w, det) : empty('Reading your library…');
 			case 'media': return d && d.media ? this.paintMedia(gr, x, y, w, det) : empty('Reading your library…');
 			case 'collection': return DiscogsCollection.data ? this.paintCollection(gr, x, y, w, det) : empty('Shows once your Discogs collection is saved: Settings, Discogs and scrobbling, Update now.');
+			case 'watch': return this.paintWatch(gr, x, y, w, det) || empty('Shows once you watch a price: right-click a record on your wantlist here, or type Price watch in the search.');
 			case 'onday': return d && d.onday ? this.paintOnDay(gr, x, y, w, det) : empty('Reading your library…');
 			case 'years': return d && d.listening ? this.paintYears(gr, x, y, w, det) : empty('Reading your library…');
 			case 'history': return d && d.history ? this.paintHistory(gr, x, y, w, det) : empty('Reading your library…');
@@ -423,25 +428,63 @@ class HomeScreen {
 		return s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : s < 864000 ? `${Math.round(s / 86400)} days ago` : Plays.stamp(t);
 	}
 
-	// albums played on this date in earlier years
+	// On this day: albums that came out on this date, with a few lines about each, then the albums
+	// you played on it in earlier years
 	paintOnDay(gr, x, y, w, detail = 0) {
-		const c = Theme.c, f = Theme.f, list = this.data.onday.slice(0, [5, 10, 20][detail] || 5), day = new Date();
-		y = this.heading(gr, 'On this day', x, y, w, `${day.getDate()} ${HOME_MONTHS[day.getMonth()]}, in earlier years`);
-		if (!list.length) return this.data.listening && (this.data.listening.playsHere || this.data.listening.playsLfm)
-			? (txt(gr, 'Nothing was played on this date in earlier years.', f.small, c.dim, x, y, w, gu(3)), y + gu(6)) : this.noHistory(gr, x, y, w);
-		const rh = gu(6);
-		list.forEach((a, i) => {
-			const ry = y + i * rh, hot = this.isHot('onday', i);
-			if (hot) roundRect(gr, x - gu(1), ry, w + gu(2), rh - px(4), px(8), c.hover);
-			const cs = rh - gu(1.5), numW = gu(18);
-			drawCover(gr, this.covers.get(a.key) || null, x, ry + px(4), cs);
-			const tx = x + cs + gu(2), tw = w - cs - gu(2);
-			this.lines(gr, hot, { x: tx, y: ry, w: tw - numW, h: rh - px(4) }, [[a.album, f.body, c.text, tx, ry + px(3), tw - numW, gu(2.8)], [Names.strip(a.artist), f.small, c.dim, tx, ry + gu(2.5), tw - numW, gu(2.2)]]);
+		const c = Theme.c, f = Theme.f, day = new Date(), L = this.data.listening, was = L && L.day, fresh = !was || (was.d === day.getDate() && was.m === day.getMonth());
+		y = this.heading(gr, 'On this day', x, y, w, `${day.getDate()} ${HOME_MONTHS[day.getMonth()]}`);
+		if (!fresh) { if (!this.loading) this.refreshSoon(); txt(gr, 'A new day: reading your library\u2026', f.small, c.dim, x, y, w, gu(3)); return y + gu(6); }
+		const played = this.data.onday.slice(0, [5, 10, 20][detail] || 5), born = this.data.born || [], history = L && (L.playsHere || L.playsLfm);
+		if (born.length) y = this.paintBorn(gr, x, y, w, born, [2, 4, 8][detail] || 2) + gu(1);
+		if (!played.length) {
+			if (born.length) return y + gu(1);
+			return history ? (txt(gr, 'Nothing came out or was played on this date in earlier years.', f.small, c.dim, x, y, w, gu(3)), y + gu(6)) : this.noHistory(gr, x, y, w);
+		}
+		txt(gr, 'You played', f.small, c.faint, x, y, w, gu(2.5)); y += gu(3);
+		played.forEach((a, i) => {
 			const yrs = a.years.map(yr => { const n = day.getFullYear() - yr; return n === 1 ? 'a year ago' : `${n} years ago`; });
-			this.lines(gr, hot, null, [[yrs.slice(0, 2).join(', ') + (yrs.length > 2 ? '…' : ''), f.small, c.dim, tx + tw - numW, ry, numW, rh - px(4), DT.right | DT_LINE]]);
-			this.hits.push({ kind: 'album', section: 'onday', i, r: { x, y: ry, w, h: rh } });
+			this.dayRow(gr, 'onday', i, a, x, y + i * gu(6), w, yrs.slice(0, 2).join(', ') + (yrs.length > 2 ? '\u2026' : ''));
 		});
-		return y + list.length * rh + gu(3);
+		return y + played.length * gu(6) + gu(3);
+	}
+	// one line of the block: small cover, title, artist, and how long ago
+	dayRow(gr, section, i, a, x, ry, w, right) {
+		const c = Theme.c, f = Theme.f, rh = gu(6), hot = this.isHot(section, i), cs = rh - gu(1.5), numW = Math.min(gu(18), Math.floor(w * 0.4)), tx = x + cs + gu(2), tw = w - cs - gu(2);
+		if (hot) roundRect(gr, x - gu(1), ry, w + gu(2), rh - px(4), px(8), c.hover);
+		drawCover(gr, this.covers.get(a.key) || null, x, ry + px(4), cs);
+		this.lines(gr, hot, { x: tx, y: ry, w: tw - numW, h: rh - px(4) }, [[a.album, f.body, c.text, tx, ry + px(3), tw - numW, gu(2.8)], [Names.strip(a.artist), f.small, c.dim, tx, ry + gu(2.5), tw - numW, gu(2.2)]]);
+		this.lines(gr, hot, null, [[right, f.small, c.dim, tx + tw - numW, ry, numW, rh - px(4), DT.right | DT_LINE]]);
+		this.hits.push({ kind: 'album', section, i, r: { x, y: ry, w, h: rh } });
+	}
+	paintBorn(gr, x, y, w, born, most) {
+		const c = Theme.c, f = Theme.f, all = this.data.bornAll || born.length, big = born.slice(0, most), years = n => (n === 1 ? 'a year ago' : `${n} years ago`);
+		txt(gr, 'Released', f.small, c.faint, x, y, w, gu(2.5)); y += gu(3);
+		WriteUps.want(big);
+		big.forEach((a, i) => {
+			const cs = w < gu(40) ? gu(6) : gu(9), tx = x + cs + gu(2), tw = w - cs - gu(2), v = WriteUps.on() ? WriteUps.peek(a) : null, wiki = !!(v && v.text);
+			const T = textBlock(gr, wiki ? v.text : WriteUps.own(a) || WriteUps.plays(a) + '.', f.small, tw), n = Math.min(T.lines.length, w > gu(80) ? 4 : 5);
+			const h = Math.max(cs, gu(5.2) + n * T.lineH + gu(2.8)) + gu(1), hot = this.isHot('born', i);
+			if (hot) roundRect(gr, x - gu(1), y - px(4), w + gu(2), h, px(8), c.hover);
+			drawCover(gr, this.covers.get(a.key) || null, x, y, cs);
+			txt(gr, a.album || '(no title)', f.body, c.text, tx, y - px(2), tw, gu(2.8));
+			txt(gr, [Names.strip(a.artist), a.out.slice(0, 4), years(a.ago)].filter(Boolean).join('  \u00B7  '), f.small, a.ago % 25 === 0 || a.ago % 10 === 0 ? c.accent : c.dim, tx, y + gu(2.4), tw, gu(2.3));
+			drawTextBlock(gr, T, f.small, c.dim, tx, y + gu(5.1), tw, n);
+			const by = y + gu(5.2) + n * T.lineH, plays = WriteUps.plays(a);
+			txt(gr, wiki ? plays + (a.reissue ? `  \u00B7  your pressing, the album is from ${a.reissue}` : '') : WriteUps.own(a) ? plays : '', f.small, c.faint, tx, by, tw - gu(12), gu(2.3));
+			if (wiki && v.url) { // before the album's own place: the link wins
+				const lw = textW(gr, 'Wikipedia \u2197', f.small), r = { x: tx + tw - lw - px(4), y: by, w: lw + px(4), h: gu(2.3) }, on = this.hot && this.hot.kind === 'wiki' && this.hot.i === i;
+				txt(gr, 'Wikipedia \u2197', f.small, on ? c.accent : c.dim, r.x, r.y, r.w, r.h); this.hits.push({ kind: 'wiki', i, url: v.url, r });
+			}
+			this.hits.push({ kind: 'album', section: 'born', i, r: { x, y: y - px(4), w, h } });
+			y += h + gu(0.5);
+		});
+		const rest = born.slice(most);
+		if (!rest.length) return y;
+		if (this.bornOpen) rest.forEach((a, i) => { this.dayRow(gr, 'born', most + i, a, x, y, w, `${a.out.slice(0, 4)}  \u00B7  ${years(a.ago)}`); y += gu(6); });
+		const s = this.bornOpen ? 'Show fewer' : `And ${(all - most).toLocaleString()} more`, r = { x, y, w: textW(gr, s, f.small) + gu(1), h: gu(2.8) }, on = this.hot && this.hot.kind === 'bornMore';
+		txt(gr, s + (this.bornOpen && all > born.length ? `  \u00B7  the first ${born.length} of ${all.toLocaleString()}` : ''), f.small, on ? c.text : c.accent, x, y, w, r.h);
+		this.hits.push({ kind: 'bornMore', r });
+		return y + gu(3.5);
 	}
 
 	// plays per year (or per month for the last twelve), here and on Last.fm
@@ -495,6 +538,7 @@ class HomeScreen {
 		const h = gu(4.5);
 		HOME_ACTIONS.forEach(a => {
 			let label = a.label;
+			if (a.id === 'torip') { if (!DiscogsCollection.data || !DiscogsCollection.data.collection.length) return; const n = Db.getCache('rip.count'); if (n && n.n) label += '  ' + n.n.toLocaleString(); }
 			if (a.id === 'unvinyl' && this.data) label += '  ' + this.data.totals.unplayedVinyl.toLocaleString();
 			const bw = textW(gr, label, f.body) + gu(7);
 			if (cx + bw > x + w) { cx = x; y += h + gu(1); }
@@ -529,14 +573,15 @@ class HomeScreen {
 		const c = Theme.c, f = Theme.f, d = this.data;
 		y = this.heading(gr, 'Your Discogs shelf', x, y, w, `${d.totals.withDiscogs.toLocaleString()} of ${d.totals.albums.toLocaleString()} matched to Discogs`);
 		const entries = Object.entries(d.formats).sort((a, b) => b[1] - a[1]);
-		const max = Math.max(...entries.map(e => e[1]), 1), lw = gu(12), nw = gu(6), bw = Math.max(gu(6), Math.min(px(520), w - lw - nw - gu(1)));
+		const max = Math.max(...entries.map(e => e[1]), 1), lw = Math.min(Math.floor(w * 0.4), Math.max(gu(8), ...entries.map(e => textW(gr, e[0], f.small))) + gu(1.5));
+		const nw = Math.max(gu(3), ...entries.map(e => textW(gr, e[1].toLocaleString(), f.small))) + px(2), bw = Math.max(gu(4), w - lw - nw - gu(1.5)); // the bars take all the room there is
 		entries.forEach(([k, n], i) => {
-			const ry = y + i * gu(3), r = { x: x - gu(1), y: ry, w: lw + bw + nw + gu(3), h: gu(3) }, hot = this.hot && this.hot.kind === 'shelf' && this.hot.id === k;
+			const ry = y + i * gu(3), r = { x: x - gu(1), y: ry, w: w + gu(2), h: gu(3) }, hot = this.hot && this.hot.kind === 'shelf' && this.hot.id === k;
 			if (hot) roundRect(gr, r.x, r.y, r.w, r.h, px(6), c.hover);
 			this.hits.push({ kind: 'shelf', id: k, n, r });
-			txt(gr, k, f.small, hot ? c.text : c.dim, x, ry, lw, gu(3));
+			txt(gr, k, f.small, hot ? c.text : c.dim, x, ry, lw - gu(1), gu(3));
 			roundRect(gr, x + lw, ry + gu(1), Math.max(px(3), Math.round(bw * n / max)), px(8), px(4), /^No /.test(k) ? c.line : c.accent);
-			txt(gr, n.toLocaleString(), f.small, c.dim, x + lw + bw + gu(1), ry, nw, gu(3));
+			txt(gr, n.toLocaleString(), f.small, c.dim, x + lw + bw + gu(1.5), ry, nw, gu(3), DT.right | DT_LINE);
 		});
 		y += entries.length * gu(3) + gu(2);
 		const top = Object.entries(d.countries).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => `${k} ${n.toLocaleString()}`).join('   ·   ');
@@ -545,6 +590,57 @@ class HomeScreen {
 	}
 
 	// your Discogs collection and wantlist: the newest of each, marked when the files are here
+	// the wanted records you set a top price for: the cheapest copy now, and how far off it is
+	paintWatch(gr, x, y, w, detail = 1) {
+		const c = Theme.c, f = Theme.f, all = PriceWatch.sorted();
+		if (!all.length) return null;
+		const under = all.filter(o => o.s === 'under').length, list = detail === 0 ? all.filter(o => o.s === 'under') : detail === 1 ? all.slice(0, 6) : all, at = PriceWatch.at();
+		const can = PriceWatch.can(), note = [`${all.length} watched`, !can ? 'prices are off or need the access token' : at ? 'checked ' + DiscogsCollection.ago(new Date(at).toISOString()) : 'asking Discogs\u2026'].join('  \u00B7  ');
+		const bw = textW(gr, 'Edit', f.small) + gu(2.5), id = { kind: 'watchEdit', r: { x: x + w - bw, y, w: bw, h: gu(3) } }, hot = this.sameHit(this.hot, id);
+		this.heading(gr, 'Price watch', x, y, w - bw - gu(1), note);
+		if (hot) roundRect(gr, id.r.x, id.r.y, id.r.w, id.r.h, px(8), c.hover);
+		txt(gr, 'Edit', f.small, c.accent, id.r.x, id.r.y, id.r.w, id.r.h, DT.center | DT_LINE);
+		this.hits.push(id);
+		y += gu(4);
+		if (!list.length) { txt(gr, 'Nothing under your price right now.', f.small, c.dim, x, y, w, gu(3)); return y + gu(5); }
+		const gap = gu(1.5), cols = w > gu(120) ? 2 : 1, cw = Math.floor((w - gap * (cols - 1)) / cols), rh = gu(8.5), wide = cw > gu(62);
+		list.forEach((o, i) => {
+			const { w: e, s, p } = o, X = x + (i % cols) * (cw + gap), Y = y + Math.floor(i / cols) * (rh + gu(1)), hit = { kind: 'watch', i: e.id, r: { x: X, y: Y, w: cw, h: rh } }, on = s === 'under', hot = this.sameHit(this.hot, hit);
+			roundRect(gr, X, Y, cw, rh, px(9), on ? (hot ? mix(c.accentSoft, c.text, 0.06) : c.accentSoft) : hot ? c.hover : c.raised);
+			this.watchCover(gr, e, X + gu(1), Y + gu(1), rh - gu(2));
+			// from the right: your price, the scale (when there is room), the price now; the names get the rest
+			const top = 'under ' + DiscogsMarket.money(e.max, e.cur || (p && p.currency)).replace(/\.00$/, ''), right = X + cw - gu(1.5), rw = Math.max(textW(gr, 'See the copies \u2197', f.small), textW(gr, top, f.body)) + px(4);
+			txt(gr, top, f.body, c.text, right - rw, Y + gu(1.5), rw, gu(2.8), DT.right | DT_LINE);
+			txt(gr, on ? 'See the copies \u2197' : 'your top price', f.small, on ? c.accent : c.faint, right - rw, Y + gu(4.4), rw, gu(2.4), DT.right | DT_LINE);
+			let end = right - rw - gu(2);
+			if (wide) {
+				const sw = gu(20), sx = end - sw, my = Y + Math.floor(rh / 2), at = sx + Math.floor(sw / 2);
+				roundRect(gr, sx, my - px(2), sw, px(4), px(2), on ? mix(c.accentSoft, c.text, 0.12) : c.line);
+				if (s === 'under' || s === 'over') { const k = Math.max(0.03, Math.min(0.97, p.price / e.max / 2)), d = px(11); roundRect(gr, sx + Math.round(sw * k) - Math.floor(d / 2), my - Math.floor(d / 2), d, d, d / 2, on ? c.accent : c.dim); }
+				gr.FillSolidRect(at - 1, my - gu(1), Math.max(2, px(2)), gu(2), c.text);
+				end = sx - gu(2);
+			}
+			const pw = gu(14), tx = X + rh, n = p ? p.n : 0;
+			txt(gr, n && p.price ? DiscogsMarket.money(p.price, p.currency) : '\u2014', f.title, on ? c.accent : c.text, end - pw, Y + gu(1.1), pw, gu(3.4));
+			txt(gr, s === 'other' ? 'in another currency' : n ? `${n.toLocaleString()} ${n === 1 ? 'copy' : 'copies'}` : p ? 'none for sale' : 'not asked yet', f.small, c.dim, end - pw, Y + gu(4.4), pw, gu(2.4));
+			txt(gr, e.title || '?', f.bodyBold, c.text, tx, Y + gu(1.5), end - pw - gu(1) - tx, gu(2.8));
+			txt(gr, [e.artist, e.catno].filter(Boolean).join('  \u00B7  '), f.small, c.dim, tx, Y + gu(4.4), end - pw - gu(1) - tx, gu(2.4));
+			this.hits.push(hit);
+		});
+		y += Math.ceil(list.length / cols) * (rh + gu(1));
+		const more = all.length - list.length;
+		if (more > 0) { txt(gr, `${more} more`, f.small, c.faint, x, y, w, gu(2.5)); y += gu(3); }
+		if (this.app.screenId === 'home' && under && !this.seenAsk && PriceWatch.fresh()) { this.seenAsk = true; window.SetTimeout(() => { this.seenAsk = false; if (this.app.screenId === 'home') PriceWatch.markSeen(); }, 1500); }
+		return y + gu(2);
+	}
+	watchCover(gr, e, x, y, s) {
+		const k = 'watch:' + e.id, v = this.covers.get(k);
+		if (v) { gr.DrawImage(v, x, y, s, s, 0, 0, v.Width, v.Height); return; }
+		roundRect(gr, x, y, s, s, px(4), Theme.c.line);
+		if (v !== undefined) return;
+		this.covers.set(k, null);
+		DiscogsCollection.thumb(e).then(img => { if (img) { this.covers.set(k, makeThumb(img, s)); this.app.repaintRect(this.rect); } }, () => { /* no picture */ });
+	}
 	paintCollection(gr, x, y, w, detail = 1) {
 		const c = Theme.c, f = Theme.f, C = DiscogsCollection, cd = C.data;
 		y = this.heading(gr, 'Your Discogs collection', x, y, w,
@@ -597,6 +693,9 @@ class HomeScreen {
 		else if (h && h.kind === 'customise') this.app.tooltip('Choose what Home shows, in what order, how wide and how much detail');
 		else if (h && h.kind === 'shelf') this.app.tooltip(`Show ${h.n === 1 ? 'it' : `these ${h.n.toLocaleString()}`} in the Library`);
 		else if (h && h.kind === 'jumpShow') this.app.tooltip('Choose what this block lists');
+		else if (h && h.kind === 'watch') this.app.tooltip('See the copies for sale on discogs.com  \u00B7  right-click for more');
+		else if (h && h.kind === 'wiki') this.app.tooltip('Read the article on Wikipedia');
+		else if (h && h.kind === 'watchEdit') this.app.tooltip('Choose the records to watch and what you would pay');
 		else if (h && h.kind === 'disc') this.app.tooltip(h.here ? 'Click to play it' : 'Not in your library. Click to open it on discogs.com');
 		else this.app.tooltip('');
 	}
@@ -635,6 +734,10 @@ class HomeScreen {
 			JUMP_SHOWS.forEach((o, i) => m.AppendMenuItem(o.id === cur ? 0x8 : 0, i + 1, o.name));
 			m.Track(h.r.x, h.r.y + h.r.h, id => { if (id > 0) { Settings.set('home.jumpShow', JUMP_SHOWS[id - 1].id); this.loadCovers(); this.app.repaintRect(this.rect); } });
 		}
+		else if (h.kind === 'wiki') { try { utils.Run(h.url); } catch (e) { log('could not open the article:', e.message); } }
+		else if (h.kind === 'bornMore') { this.bornOpen = !this.bornOpen; this.loadCovers(); this.app.repaintRect(this.rect); }
+		else if (h.kind === 'watch') PriceWatch.see(h.i);
+		else if (h.kind === 'watchEdit') this.app.openPanel('watch');
 		else if (h.kind === 'disc') { if (h.here) Actions.playAlbum({ rid: h.e.id }); else Actions.openDiscogs('release', h.e.id); }
 		else this.action(h.id);
 	}
@@ -652,6 +755,16 @@ class HomeScreen {
 
 	rup(x, y) {
 		const h = this.hitAt(x, y);
+		if (h && (h.kind === 'watch' || (h.kind === 'disc' && h.list === 'want'))) {
+			const m = new SkinMenu(), rid = h.kind === 'watch' ? h.i : String(h.e.id), w = PriceWatch.get(rid);
+			m.AppendMenuItem(0, 1, w ? 'Change your top price\u2026' : 'Watch the price\u2026');
+			if (w) m.AppendMenuItem(0, 2, 'Stop watching');
+			m.AppendMenuSeparator();
+			m.AppendMenuItem(0, 3, 'Copies for sale \u2197');
+			m.AppendMenuItem(0, 4, 'Release on Discogs \u2197');
+			m.Track(x, y, id => { if (id === 1) this.app.openPanel('watch', rid); else if (id === 2) PriceWatch.set(rid, 0); else if (id === 3) PriceWatch.see(rid); else if (id === 4) Actions.openDiscogs('release', rid); });
+			return true;
+		}
 		if (!h || h.kind !== 'album') {
 			const m = new SkinMenu();
 			m.AppendMenuItem(0, 1, this.editing ? 'Done customising' : 'Customise Home…');
@@ -696,6 +809,7 @@ class HomeScreen {
 
 	action(id) {
 		if (id === 'library') { this.app.show('library'); return; }
+		if (id === 'torip') { this.app.show('library'); this.app.screens.library.setMode('rip'); return; }
 		if (id === 'add') { fb.AddFiles(); return; }
 		if (id === 'random') {
 			const lib = fb.GetLibraryItems();

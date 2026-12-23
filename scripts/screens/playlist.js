@@ -70,6 +70,8 @@ class PlaylistScreen {
 			case 'group': return Settings.get('grouping.covers') ? gu(fav ? 10 : 8) : gu(fav ? 6 : 5);
 			case 'album': return gu(4);
 			case 'section': return gu(3) + px(4);
+			case 'who': return gu(6);
+			case 'year': return gu(4.5);
 			default: return gu(4);
 		}
 	}
@@ -84,7 +86,14 @@ class PlaylistScreen {
 		if (this.pl >= 0) {
 			this.items = plman.GetPlaylistItems(this.pl);
 			this.tracks = fb.TitleFormat(PL_FIELDS(this.group)).EvalWithMetadbs(this.items).map(s => s.split('\u0001'));
-			if (this.untangleCopies()) return; // the playlist was reordered; it loads again
+			this.chron = this.group.chron ? Chron.read(this.items, this.group.chron) : null;
+			if (this.chron && !this.chron.sorted && !this.ordering && Chron.sort(this.pl, this.chron)) {
+				// now in release order: read it again (tracks just added are where they belong)
+				if (this.newAt && this.newAt.pl === this.pl) { const at = this.chron.order.indexOf(this.newAt.i); if (at >= 0) this.newAt.i = at; }
+				this.ordering = true; try { this.load(); } finally { this.ordering = false; }
+				return;
+			}
+			if (!this.chron && this.untangleCopies()) return; // the playlist was reordered; it loads again
 			// names without Discogs' (2); groups of the same label or artist merge,
 			// different ones that share a name stay apart (see core/names.js)
 			const gid = this.group.id, memo = new Map();
@@ -93,7 +102,8 @@ class PlaylistScreen {
 			// the same release in more than one folder: its headers name the folder
 			const folders = new Map(), relKey = t => (t[9] && t[9] !== '?' ? t[9] : t[3] + '\u0002' + t[4]);
 			for (const t of this.tracks) { const k = relKey(t); if (!folders.has(k)) folders.set(k, new Set()); folders.get(k).add(t[26]); }
-			for (const t of this.tracks) {
+			const chron = this.chron, whoName = LovedLabels.normArtist;
+			this.tracks.forEach((t, ti) => {
 				// counts: the larger of Playback Statistics and Enhanced's list of plays (core/plays.js)
 				if (t[24]) t[6] = String(Math.max(parseInt(t[6], 10) || 0, Plays.count(t[24])));
 				if (t[25]) t[7] = String(Math.max(parseInt(t[7], 10) || 0, Plays.count(t[25])));
@@ -103,16 +113,24 @@ class PlaylistScreen {
 				t[2] = once('a' + t[2], () => Names.strip(t[2]));
 				t[22] = once('A' + t[3] + '|' + aid, () => Names.show('artist', t[3], aid));
 				t[3] = once('a' + t[3], () => Names.strip(t[3]));
-				t[15] = once('d' + t[15], () => Names.strip(t[15]));
+				t[15] = once('d' + t[15], () => Names.strip(t[15]).replace(/^[\s\u00B7]+|[\s\u00B7]+$/g, '')); // (no dot in front when a part is missing)
 				if (folders.get(relKey(t)).size > 1 && t[27]) t[15] = (t[15] ? t[15] + '  \u00B7  ' : '') + 'folder: ' + t[27];
 				if (gid === 'label' || gid === 'labelcat') {
 					const ls = once('L' + t[17] + '|' + t[20], () => Names.showLabels(t[17].split('\u0003').join(', '), t[20]));
 					t[14] = gid === 'label' ? (ls || 'No label') : ls + (t[16] ? '  \u00B7  ' + t[16] : '');
 					t[13] = gid === 'label' ? ls : ls + '|' + t[16];
 				} else if (gid === 'artist') { t[13] = t[22]; t[14] = t[22]; }
-			}
+				// under an artist's name, a release says who made it only when that is not the artist alone
+				if (chron && chron.mode === 'artist' && whoName(t[3]) !== whoName(chron.info[ti].raw)) t[15] = [t[22], t[15]].filter(Boolean).join('  \u00B7  ');
+			});
 			this.info = this.items.Count + (this.items.Count === 1 ? ' track' : ' tracks') + '  ·  ' + utils.FormatDuration(this.items.CalcTotalDuration());
-		}
+			if (chron) {
+				const all = { from: '', to: '' };
+				for (const s of chron.sum.values()) { if (s.from && (!all.from || s.from < all.from)) all.from = s.from; if (s.to > all.to) all.to = s.to; }
+				if (all.from) this.info += '  ·  ' + Chron.span(all);
+				if (!chron.sorted) this.info += '  ·  this playlist sets its own order';
+			}
+		} else this.chron = null;
 		const grouped = !!this.group.key, sections = Settings.get('grouping.sections');
 		// first pass: group runs, albums per group, discs per album
 		const albumsInGroup = [], maxDisc = {}, albumQ = {}, albumLoved = {}, albumFav = {}, albumOff = {}, albumColl = {}, albumHome = {}, albumMedia = {};
@@ -135,6 +153,8 @@ class PlaylistScreen {
 			const ks = [...set], loved = albumLoved[ks[0]], fav = albumFav[ks[0]];
 			return { fav: fav && ks.every(k => albumFav[k] === fav) ? fav : null, loved: loved && ks.every(k => albumLoved[k] === loved) ? loved : null, q: ks.map(k => albumQ[k]).reduce((a, b) => (a === null ? b : mergeQuality(a, b)), null) || '', off: ks.every(k => albumOff[k]), home: ks.every(k => albumHome[k]), media: ks.every(k => albumMedia[k] === albumMedia[ks[0]]) ? albumMedia[ks[0]] : '', coll: ks.every(k => albumColl[k] === 'own') ? 'own' : ks.every(k => albumColl[k] === 'want') ? 'want' : '' };
 		});
+		// in release order the artist (or label) has a line of its own: not on every release too
+		if (this.chron) for (const m of groupMark) { m.mine = this.chron.mode === 'artist' ? m.fav : m.loved; if (this.chron.mode === 'artist') m.fav = null; else m.loved = null; }
 		this.pass = { albumsInGroup, maxDisc, albumQ, albumLoved, albumFav, albumOff, albumColl, albumHome, albumMedia, groupMark, grouped, sections };
 		this.buildRows();
 		this.updatePlaying();
@@ -146,7 +166,7 @@ class PlaylistScreen {
 		}
 		this.clampScroll();
 		this.pickSidebarTrack();
-		log(`playlist "${name}": ${this.tracks.length} tracks, grouping ${this.group.id}, ${this.rows.length} rows in ${Date.now() - t0} ms`);
+		log(`playlist: ${this.tracks.length} tracks, grouping ${this.group.id}, ${this.rows.length} rows in ${Date.now() - t0} ms`);
 	}
 
 	foldSet() {
@@ -163,14 +183,23 @@ class PlaylistScreen {
 		let gi = -1, lastKey = null, folded = false, head = null;
 		let lastAlbum = null, lastSection = null;
 		this.maxPlays = 1;
+		const chron = this.chron, open = { who: null, year: null }; // the headings above the groups, in release order
+		const heading = (kind, row) => { if (kind === 'who') open.year = null; open[kind] = row; this.rows.push(row); };
 		this.tracks.forEach((t, i) => {
 			if (grouped && (t[13] !== lastKey || gi < 0)) {
 				gi++; lastKey = t[13]; lastAlbum = null; lastSection = null;
 				folded = this.isFolded(t[13]);
+				if (chron) {
+					const e = chron.info[i], yk = e.comp ? 'comp' : e.year;
+					if (!open.who || open.who.key !== e.who) heading('who', { t: 'who', i, last: i, key: e.who, name: e.name, sum: chron.sum.get(e.who), mine: groupMark[gi].mine, albums: 0, hide: false });
+					if (!open.year || open.year.key !== yk) heading('year', { t: 'year', i, last: i, key: yk, label: e.comp ? 'Compilations' : e.year || 'No date', albums: 0 });
+					open.who.albums++; open.year.albums++;
+				}
 				head = { t: 'group', i, last: i, g: gi, key: t[13], folded, albums: albumsInGroup[gi].size, fav: groupMark[gi].fav, loved: groupMark[gi].loved, q: groupMark[gi].q, off: groupMark[gi].off, coll: groupMark[gi].coll, home: groupMark[gi].home, media: groupMark[gi].media };
 				this.rows.push(head);
 			} else if (!grouped && gi < 0) gi = 0;
 			if (head) head.last = i;
+			if (chron) open.who.last = open.year.last = i;
 			if (folded) { this.maxPlays = Math.max(this.maxPlays, parseInt(t[6], 10) || 0); return; }
 			const ak = albumKey(t);
 			if (ak !== lastAlbum) {
@@ -187,6 +216,8 @@ class PlaylistScreen {
 			this.rows.push({ t: 'track', i, fav: !(grouped && albumFav[ak]) && !!LovedLabels.artist(t[29], t[2] === t[3] ? t[21] : '') });
 			this.maxPlays = Math.max(this.maxPlays, parseInt(t[6], 10) || 0);
 		});
+		// a playlist of one artist needs no line saying so, unless it is one you love
+		if (chron) { const who = this.rows.filter(r => r.t === 'who'); if (who.length === 1 && !who[0].mine) this.rows.shift(); }
 		// row positions
 		let y = 0;
 		for (const r of this.rows) { r.y = y; r.h = this.rowHeight(r.t, r.fav); y += r.h; }
@@ -274,7 +305,7 @@ class PlaylistScreen {
 		const c = Theme.c, f = Theme.f, hr = this.headR, lr = this.listR;
 		const name = this.pl >= 0 ? plman.GetPlaylistName(this.pl) : 'No playlist';
 		// "Group by" button on the right of the header
-		const gl = 'Group by: ' + this.group.name.replace(/ \(.*\)$/, '');
+		const gl = 'Group by: ' + this.group.name;
 		const gw = textW(gr, gl, f.small) + gu(4);
 		this.groupBtn = { x: hr.x + hr.w - gw, y: hr.y + px(4), w: gw, h: gu(3) + px(4) };
 		roundRect(gr, this.groupBtn.x, this.groupBtn.y, gw, this.groupBtn.h, px(14), this.hover === -2 ? c.hover : c.raised);
@@ -293,7 +324,12 @@ class PlaylistScreen {
 			if (y >= lr.y + lr.h) break;
 			if (row.t === 'group') this.paintGroup(gr, row, lr.x, y, lr.w, row.h, k === this.hover);
 			else if (row.t === 'album') this.paintAlbum(gr, row, lr.x, y, lr.w, row.h, k === this.hover);
-			else if (row.t === 'section') {
+			else if (row.t === 'who') this.paintWho(gr, row, lr.x, y, lr.w, row.h, k === this.hover);
+			else if (row.t === 'year') {
+				const lw = textW(gr, row.label, f.bodyBold) + gu(2), hot = k === this.hover;
+				txt(gr, row.label, f.bodyBold, hot ? c.text : c.accent, lr.x + gu(1), y + px(6), lw, row.h - px(6));
+				gr.FillSolidRect(lr.x + gu(1) + lw, y + px(6) + Math.floor((row.h - px(6)) / 2), lr.w - lw - gu(2), 1, hot ? c.faint : c.line);
+			} else if (row.t === 'section') {
 				txt(gr, row.label.toUpperCase(), f.small, c.accent, lr.x + gu(1), y + px(4), gu(10), row.h - px(4));
 				gr.FillSolidRect(lr.x + gu(9), y + px(4) + Math.floor((row.h - px(4)) / 2), lr.w - gu(10), 1, c.line);
 			} else this.paintTrack(gr, row, lr.x, y, lr.w, row.h, k === this.hover, cols);
@@ -304,6 +340,20 @@ class PlaylistScreen {
 		}
 		gr.PopClip();
 		this.sb.paint(gr, { x: lr.x, y: lr.y, w: lr.w + px(14), h: lr.h }, this.scroll, this.totalH);
+	}
+
+	// the artist or label a run of releases is by, in release order
+	paintWho(gr, row, x, y, w, h, hot) {
+		const c = Theme.c, f = Theme.f, s = row.sum;
+		if (hot) roundRect(gr, x, y + px(4), w, h - px(6), px(8), c.hover);
+		let right = x + w - gu(1);
+		const about = [`${s.n} ${s.n === 1 ? 'release' : 'releases'}`, Chron.span(s)].filter(Boolean).join('  \u00B7  '), aw = textW(gr, about, f.small) + gu(1);
+		txt(gr, about, f.small, c.dim, right - aw, y + px(6), aw, h - px(6), DT.right | DT_LINE);
+		right -= aw + gu(2);
+		if (this.chron.mode === 'label' && row.mine && LovedLabels.logo(LovedLabels.logoOf(row.mine))) right -= LovedLabels.draw(gr, row.mine, right - gu(16), y + gu(1.5), gu(16), h - gu(2), c.text, 'right') + gu(2);
+		const heart = this.chron.mode === 'artist' && row.mine, nw = Math.min(right - x - gu(1) - (heart ? gu(4) : 0), textW(gr, row.name, f.title) + px(2));
+		txt(gr, row.name, f.title, c.text, x + gu(1), y + px(6), nw, h - px(6));
+		if (heart) drawHeart(gr, f.title, x + gu(2) + nw, y + px(6), h - px(6), c.accent);
 	}
 
 	columns(w) {
@@ -434,12 +484,19 @@ class PlaylistScreen {
 			const cs = h - gu(2);
 			drawCover(gr, this.groupCover(row), tx, y + gu(1), cs);
 			tx += cs + gu(2);
-			const two = [[t[14] || '—', f.bodyBold, c.text, tx, y + gu(2) - px(2), right - tx, gu(3)], [detail, f.small, c.dim, tx, y + gu(5) - px(4), right - tx, gu(2) + px(2)]];
-			if (txt === TXT) for (const l of two) TXT(gr, ...l); else txtBlockOn(gr, c.bg, { x: tx, y: y + gu(2) - px(2), w: right - tx, h: gu(5) }, two);
+			const note = this.chron ? this.chron.info[row.i].note : '', nw = note ? textW(gr, note, f.small) + gu(2) : 0;
+			const room = right - tx - (nw ? nw + gu(1) : 0), tl = t[14] || '—';
+			if (nw && room > gu(10)) {
+				const at = tx + Math.min(room, textW(gr, tl, f.bodyBold)) + gu(1);
+				roundRect(gr, at, y + gu(2), nw, gu(2.5), px(4), c.raised);
+				TXT(gr, note, f.small, c.accent, at, y + gu(2), nw, gu(2.5), DT.center | DT_LINE);
+			}
+			const two = [[tl, f.bodyBold, c.text, tx, y + gu(2) - px(2), nw && room > gu(10) ? room : right - tx, gu(3)], [detail, f.small, c.dim, tx, y + gu(5) - px(4), right - tx, gu(2) + px(2)]];
+			if (txt === TXT) for (const l of two) TXT(gr, ...l); else if (nw) for (const l of two) txt(gr, ...l); else txtBlockOn(gr, c.bg, { x: tx, y: y + gu(2) - px(2), w: right - tx, h: gu(5) }, two);
 		} else {
 			const tw = Math.min(textW(gr, t[14] || '—', f.bodyBold) + gu(2), Math.floor((right - tx) * 0.6));
 			txt(gr, t[14] || '—', f.bodyBold, c.text, tx, y + gu(1), tw, h - gu(1));
-			txt(gr, detail, f.small, c.dim, tx + tw, y + gu(1) + px(1), right - tx - tw, h - gu(1));
+			txt(gr, [this.chron ? this.chron.info[row.i].note : '', detail].filter(Boolean).join('  \u00B7  '), f.small, c.dim, tx + tw, y + gu(1) + px(1), right - tx - tw, h - gu(1));
 		}
 		gr.FillSolidRect(x, y + h - 1, w, 1, c.line);
 	}
@@ -731,7 +788,7 @@ class PlaylistScreen {
 			const t = this.tracks[this.rows[h].i];
 			tip = Plays.text(parseInt(t[6], 10) || 0, parseInt(t[7], 10) || 0);
 		} else if (h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5)) tip = this.rows[h].folded ? 'Expand this group' : 'Collapse this group';
-		else if (h >= 0 && (this.rows[h].t === 'group' || this.rows[h].t === 'album')) tip = 'Click to select, double-click to play';
+		else if (h >= 0 && this.isHead(this.rows[h])) tip = 'Click to select, double-click to play';
 		const hf = h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5) ? this.rows[h].i : -1;
 		if (hf !== this.hotFold) { this.hotFold = hf; this.repaintHover(h); }
 		this.app.tooltip(tip);
@@ -748,9 +805,11 @@ class PlaylistScreen {
 		return l;
 	}
 
+	isHead(row) { return row.t === 'group' || row.t === 'album' || row.t === 'who' || row.t === 'year'; }
+
 	rangeUnder(ri) {
 		const hr = this.rows[ri];
-		if (hr.t === 'group') { const idx = []; for (let i = hr.i; i <= hr.last; i++) idx.push(i); return idx; }
+		if (hr.last !== undefined) { const idx = []; for (let i = hr.i; i <= hr.last; i++) idx.push(i); return idx; }
 		const level = { group: 0, album: 1 }[this.rows[ri].t], idx = [];
 		for (let k = ri + 1; k < this.rows.length; k++) {
 			const r = this.rows[k];
@@ -784,7 +843,7 @@ class PlaylistScreen {
 		}
 		const row = this.rows[ri];
 		if (row.t === 'group' && x < this.listR.x + gu(4.5)) { this.fold(row.key, !row.folded, ri); return; }
-		if (row.t === 'group' || row.t === 'album') {
+		if (this.isHead(row)) {
 			const idx = this.rangeUnder(ri);
 			// clicking a header whose tracks are already selected clears them again
 			const all = idx.length > 0 && idx.every(i => plman.IsPlaylistItemSelected(this.pl, i));
@@ -924,7 +983,7 @@ class PlaylistScreen {
 		if (ri < 0) return;
 		const row = this.rows[ri];
 		if (row.t === 'track') { this.selectOnly(row.i); plman.ExecutePlaylistDefaultAction(this.pl, row.i); }
-		else if (row.t === 'group' || row.t === 'album') { const idx = this.rangeUnder(ri); if (idx.length) plman.ExecutePlaylistDefaultAction(this.pl, idx[0]); }
+		else if (this.isHead(row)) { const idx = this.rangeUnder(ri); if (idx.length) plman.ExecutePlaylistDefaultAction(this.pl, idx[0]); }
 	}
 
 	// right-click on the sidebar or a header: love (or stop loving) its artist and labels
@@ -932,6 +991,7 @@ class PlaylistScreen {
 		const m = new SkinMenu(), acts = [], act = run => { acts.push(run); return acts.length; };
 		// on a header: fold this group, or all of them
 		let gri = ri;
+		if (ri >= 0 && (this.rows[ri].t === 'who' || this.rows[ri].t === 'year')) gri = this.rows.findIndex((r, k) => k > ri && r.t === 'group');
 		while (gri >= 0 && this.rows[gri].t !== 'group') gri--;
 		if (gri >= 0) {
 			const g = this.rows[gri];
@@ -942,7 +1002,7 @@ class PlaylistScreen {
 		}
 		if (ri >= 0) {
 			// play or remove everything under this header
-			const idx = this.rangeUnder(ri), row = this.rows[ri], n = row.t === 'group' ? row.albums : 1;
+			const idx = this.rangeUnder(ri), row = this.rows[ri], n = row.albums || 1;
 			const what = n > 1 ? `these ${n} albums` : 'this album';
 			m.AppendMenuItem(idx.length ? 0 : 1, act(() => plman.ExecutePlaylistDefaultAction(this.pl, idx[0])), 'Play ' + what);
 			const rm = this.canRemove();
@@ -950,7 +1010,7 @@ class PlaylistScreen {
 			m.AppendMenuSeparator();
 		}
 		if (ri >= 0 && Discogger.installed()) {
-			const row = this.rows[ri], n = row.t === 'group' ? row.albums : 1;
+			const row = this.rows[ri], n = row.albums || 1;
 			m.AppendMenuItem(0, act(() => Discogger.tag(this.handlesUnder(ri))), row.off ? (n > 1 ? `Find these ${n} albums on Discogs and tag them…` : 'Find it on Discogs and tag it…') : (n > 1 ? `Tag these ${n} albums with Discogs…` : 'Tag with Discogs…'));
 			m.AppendMenuSeparator();
 		}
@@ -985,7 +1045,7 @@ class PlaylistScreen {
 			return this.labelMenu(x, y, raw === '?' ? d.rawLabel : raw, d.series, -1, d.artistsRaw, d.aid);
 		}
 		const ri = this.rowAt(x, y);
-		if (ri >= 0 && (this.rows[ri].t === 'group' || this.rows[ri].t === 'album')) { const t = this.tracks[this.rows[ri].i]; return this.labelMenu(x, y, t[17], t[18], ri, t[28], t[21]); }
+		if (ri >= 0 && this.isHead(this.rows[ri])) { const t = this.tracks[this.rows[ri].i]; return this.labelMenu(x, y, t[17], t[18], ri, t[28], t[21]); }
 		if (ri < 0 || this.rows[ri].t !== 'track') return false;
 		if (!plman.IsPlaylistItemSelected(this.pl, this.rows[ri].i)) this.selectOnly(this.rows[ri].i);
 		const i = this.rows[ri].i, h = this.items[i], d = (h && fb.TitleFormat('%album artist%\u0001%discogs_release_id%\u0001%discogs_master_id%').EvalWithMetadb(h).split('\u0001')) || [];

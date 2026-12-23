@@ -7,7 +7,7 @@
 // saves the same files (foo_discogger-cache\) is still read: the newer copy wins.
 // Then "is this release in my collection / on my wantlist" is answered from memory.
 
-const DISCOGS_API = 'https://api.discogs.com/';
+const DISCOGS_API = 'https://api.discogs.com/'; // (asked without following redirects: the access token goes nowhere else)
 const DISCOGS_UA = 'MasterOfRecord/' + MOR.version + ' (foobar2000 skin; reads a public Discogs collection)';
 
 const DiscogsCollection = {
@@ -149,7 +149,7 @@ const DiscogsCollection = {
 			const wait = this.lastCall + (tok ? 1100 : 2500) - Date.now();
 			if (wait > 0) await new Promise(r => setTimeout(r, wait));
 			this.lastCall = Date.now();
-			const r = await http.RequestAsync(DISCOGS_API + path, { Headers: headers, Timeout: 30000 }).Result;
+			const r = await http.RequestAsync(DISCOGS_API + path, { Headers: headers, Timeout: 30000, FollowRedirects: false }).Result;
 			if (r.Status === 200) return JSON.parse(r.Body);
 			if (r.Status === 429) { await new Promise(res => setTimeout(res, 61000)); continue; }
 			if (r.Status === 404) throw new Error('Discogs has no user by that name. Check the username in Settings.');
@@ -204,6 +204,9 @@ const DiscogsCollection = {
 			for (const d of Array.isArray(f.descriptions) ? f.descriptions : []) fmt += ', ' + d;
 		}
 		if (fmt) out.format = fmt;
+		// how many records or discs: "5" for a box of five LPs (the box itself is not one)
+		const qty = (Array.isArray(bi.formats) ? bi.formats : []).filter(f => !/^(box set|all media)$/i.test(f.name || '')).slice(0, 1).reduce((n, f) => n + (parseInt(f.qty, 10) || 0), 0);
+		if (qty > 1 && qty < 1000) out.qty = qty;
 		return out;
 	},
 
@@ -266,6 +269,19 @@ const DiscogsCollection = {
 		return [...mine.slice(0, m), ...want.slice(0, n - m)];
 	},
 
+	// Discogs' small picture of a record in the collection or wantlist, kept on disk; null when there is none
+	async thumb(e) {
+		const dir = this.DIR + 'covers\\', file = dir + parseInt(e.id, 10) + '.jpg';
+		if (!utils.IsFile(file)) {
+			if (!Settings.get('discogs.prices') || !/^https:\/\/i\.discogs\.com\//.test(e.thumb || '')) return null;
+			for (const p of [this.DIR, dir]) if (!utils.IsDirectory(p)) utils.CreateFolder(p);
+			await http.DownloadAsync(e.thumb, file, { Headers: { 'User-Agent': DISCOGS_UA }, Timeout: 20000, FollowRedirects: true }).Result;
+		}
+		const img = await gdi.LoadImageAsyncV2(0, file);
+		if (!img && utils.IsFile(file)) utils.RemovePath(file); // not a picture: asked for again another time
+		return img;
+	},
+
 	folderName(id) { return (this.data && this.data.folders.get(id)) || ''; },
 
 	// Discogs release ids that have files in your library
@@ -308,9 +324,14 @@ const DiscogsMarket = {
 		this.items = new Map();
 		try {
 			const j = utils.IsFile(this.FILE) ? JSON.parse(utils.ReadTextFile(this.FILE, 65001)) : null;
-			for (const [k, v] of Object.entries((j && j.items) || {})) if (Array.isArray(v) && Date.now() - v[0] < this.DAY) this.items.set(k, v);
+			for (const [k, v] of Object.entries((j && j.items) || {})) if (Array.isArray(v) && this.keep(k, v)) this.items.set(k, v);
 		} catch (e) { log('Discogs prices file unreadable:', e.message); }
 	},
+	// a day; the last answer for a record you watch stays until the next one
+	keep(k, v) { return Date.now() - v[0] < this.DAY || !!PriceWatch.get(k); },
+	last(rid) { this.load(); const v = this.items.get(String(rid)); return v ? { at: v[0], n: v[1], price: v[2], currency: v[3] } : null; },
+	// the currency Discogs answers you in, once it has
+	currency() { this.load(); for (const v of this.items.values()) if (v[3]) return v[3]; return ''; },
 	// { n, price, currency } as last answered, 'wait' while asking, or null (off, no token, no answer)
 	peek(rid) {
 		if (!rid || !Settings.get('discogs.prices')) return null;
@@ -329,23 +350,29 @@ const DiscogsMarket = {
 		this.timer = setTimeout(() => { this.timer = 0; this.fetch(rid); }, 700);
 	},
 	async fetch(rid) {
-		const t0 = Date.now(), C = DiscogsCollection;
+		const t0 = Date.now();
 		try {
-			const wait = C.lastCall + 1100 - Date.now();
-			if (wait > 0) await new Promise(r => setTimeout(r, wait));
-			if (this.waiting !== rid) return;
-			C.lastCall = Date.now();
-			const r = await http.RequestAsync(DISCOGS_API + 'marketplace/stats/' + rid, { Headers: { 'User-Agent': DISCOGS_UA, Authorization: 'Discogs token=' + C.token() }, Timeout: 15000 }).Result;
-			if (r.Status !== 200 && r.Status !== 404) throw new Error('Discogs answered ' + r.Status);
-			this.items.set(rid, this.read(r.Status === 200 ? JSON.parse(r.Body) : {}));
+			if (!await this.query(rid, () => this.waiting === rid)) return;
 			if (!this.told) { this.told = true; log(`Discogs prices: first answer in ${Date.now() - t0} ms`); }
-			this.save();
-		} catch (e) {
-			this.notBefore = Date.now() + 10 * 60 * 1000; // a pause, rather than asking again for every track
-			log('Discogs prices failed, trying again in 10 minutes:', (e && e.message) || String(e));
-		}
+		} catch (e) { this.failed(e); }
 		if (this.waiting === rid) this.waiting = '';
 		for (const fn of this.listeners) try { fn(rid); } catch (e) { log('prices listener:', e.message); }
+	},
+	// asks now, in turn with the skin's other questions; false when no longer wanted
+	async query(rid, wanted) {
+		const C = DiscogsCollection;
+		for (let wait; (wait = C.lastCall + 1100 - Date.now()) > 0;) await new Promise(r => setTimeout(r, wait));
+		if (wanted && !wanted()) return false;
+		C.lastCall = Date.now();
+		const r = await http.RequestAsync(DISCOGS_API + 'marketplace/stats/' + rid, { Headers: { 'User-Agent': DISCOGS_UA, Authorization: 'Discogs token=' + C.token() }, Timeout: 15000, FollowRedirects: false }).Result;
+		if (r.Status !== 200 && r.Status !== 404) throw new Error('Discogs answered ' + r.Status);
+		this.items.set(rid, this.read(r.Status === 200 ? JSON.parse(r.Body) : {}));
+		this.save();
+		return true;
+	},
+	failed(e) {
+		this.notBefore = Date.now() + 10 * 60 * 1000; // a pause, rather than asking again for every track
+		log('Discogs prices failed, trying again in 10 minutes:', (e && e.message) || String(e));
 	},
 	read(j) {
 		const p = j.lowest_price, n = parseInt(j.num_for_sale, 10) || 0;
@@ -357,14 +384,15 @@ const DiscogsMarket = {
 			this.saveTimer = 0;
 			try {
 				if (!utils.IsDirectory(DiscogsCollection.DIR)) utils.CreateFolder(DiscogsCollection.DIR);
-				utils.WriteTextFile(this.FILE, JSON.stringify({ version: 1, items: Object.fromEntries([...this.items].filter(([, v]) => Date.now() - v[0] < this.DAY)) }), false, 65001);
+				utils.WriteTextFile(this.FILE, JSON.stringify({ version: 1, items: Object.fromEntries([...this.items].filter(([k, v]) => this.keep(k, v))) }), false, 65001);
 			} catch (e) { log('Discogs prices not saved:', e.message); }
 		}, 3000);
 	},
 	SIGNS: { USD: '$', GBP: '\u00A3', EUR: '\u20AC', JPY: '\u00A5', CAD: 'CA$', AUD: 'A$', NZD: 'NZ$', MXN: 'MX$', BRL: 'R$', CHF: 'CHF ', SEK: 'SEK ', DKK: 'DKK ', ZAR: 'ZAR ' },
+	sign(cur = this.currency()) { return this.SIGNS[cur] || (cur ? cur + ' ' : ''); },
 	money(v, cur) {
 		const [whole, part] = v.toFixed(cur === 'JPY' ? 0 : 2).split('.');
-		return (this.SIGNS[cur] || (cur ? cur + ' ' : '')) + Number(whole).toLocaleString() + (part ? '.' + part : '');
+		return this.sign(cur || '') + Number(whole).toLocaleString() + (part ? '.' + part : '');
 	},
 };
 
@@ -408,7 +436,7 @@ const DiscogsPressing = {
 			for (let wait; (wait = C.lastCall + 1100 - Date.now()) > 0;) await new Promise(r => setTimeout(r, wait)); // the prices may have asked meanwhile
 			if (this.waiting !== rid) return;
 			C.lastCall = Date.now();
-			const r = await http.RequestAsync(DISCOGS_API + 'releases/' + rid, { Headers: { 'User-Agent': DISCOGS_UA, Authorization: 'Discogs token=' + C.token() }, Timeout: 15000 }).Result;
+			const r = await http.RequestAsync(DISCOGS_API + 'releases/' + rid, { Headers: { 'User-Agent': DISCOGS_UA, Authorization: 'Discogs token=' + C.token() }, Timeout: 15000, FollowRedirects: false }).Result;
 			if (r.Status !== 200 && r.Status !== 404) throw new Error('Discogs answered ' + r.Status);
 			this.items.set(rid, this.read(r.Status === 200 ? JSON.parse(r.Body) : {}));
 			if (!this.told) { this.told = true; log(`Discogs pressings: first answer in ${Date.now() - t0} ms`); }

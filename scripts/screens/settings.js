@@ -180,8 +180,14 @@ class SettingsScreen {
 			(x, y) => this.seg(gr, 'acc', x, y, [[false, 'Theme'], [true, 'From the cover']], Settings.get('accentFromCover'), v => { Settings.set('accentFromCover', v); Theme.build(); }));
 		if (Theme.hasInter()) this.row(gr, 'Font', 'Inter ships with the skin and stays clear at small sizes.',
 			(x, y) => this.seg(gr, 'font', x, y, [['inter', 'Inter'], ['segoe', 'Segoe UI']], Settings.get('font'), v => { Settings.set('font', v); Theme.fonts(); this.app.layout(); }));
-		this.row(gr, 'Reduce motion', 'Keeps everything still: the record, reel or cassette in the playing bar does not turn, animated covers show their first frame, and lyrics jump to the sung line instead of gliding.',
-			(x, y) => this.toggle(gr, 'reduce', x, y, !!Settings.get('motion.reduce'), v => { Settings.set('motion.reduce', v); this.app.np.motion(); this.app.repaint(); }));
+		this.row(gr, 'Player bar', 'A waveform of the track that is playing, or of the whole side of the record when the playlist holds it. Right-click the bar to change it there. In a narrow window it is always the plain line.',
+			(x, y) => this.seg(gr, 'npbar', x, y, [['track', 'Waveform'], ['side', 'Whole side'], ['line', 'Plain line']], Settings.get('player.bar'), v => this.app.np.setBar(v)));
+		const move = Settings.get('motion.reduce') ? 'still' : Settings.get('motion.level');
+		this.row(gr, 'Movement', { fluid: 'In the player bar and the now playing view the line on the waveform glides, records turn smoothly and the meters follow at once.', balanced: 'Fewer steps a second for the line, the record and the meters: easier on an older computer.',
+			light: 'The line moves once a second, records stay still and the meters take slower steps: the least work for the computer.', still: 'As Light without meters, and animated covers show their first frame and lyrics jump to the sung line instead of gliding.' }[move] || '',
+			(x, y) => this.seg(gr, 'move', x, y, [['fluid', 'Fluid'], ['balanced', 'Balanced'], ['light', 'Light'], ['still', 'Still']], move, v => {
+				this.app.np.setMove(v);
+			}));
 		if (!Settings.get('motion.reduce')) this.row(gr, 'Animated covers', 'When a release has a moving cover (an animated GIF, WebP or PNG named cover, folder or front next to the music), play it in the Playlist and Details. Off shows its first frame.',
 			(x, y) => this.toggle(gr, 'animate', x, y, Settings.get('covers.animate') !== false, v => Settings.set('covers.animate', v)));
 		this.row(gr, 'Text size', 'For the whole skin.',
@@ -190,13 +196,13 @@ class SettingsScreen {
 
 	sec_playlist(gr) {
 		this.heading(gr, 'Playlist', 'How tracks are grouped and what the group headers show.');
-		const g = GROUPINGS.find(x => x.id === Settings.get('grouping.default')) || GROUPINGS[0];
+		const g = Grouping.get(Settings.get('grouping.default'));
 		this.row(gr, 'Grouping', 'For playlists you have not chosen a grouping for. Change one playlist\'s grouping with Group by in the Playlist.',
 			(x, y) => (this.button(gr, 'group', g.name + '  \u25BE', x, y, () => {
 				const m = new SkinMenu();
-				GROUPINGS.forEach((it, i) => m.AppendMenuItem(it.id === g.id ? 0x8 : 0, i + 1, it.name));
+				Grouping.choices(m, g.id);
 				const b = this.hits.find(h => h.id === 'group').r;
-				m.Track(b.x, b.y + b.h, id => { if (id > 0) { Settings.set('grouping.default', GROUPINGS[id - 1].id); this.playlistChanged(); this.app.repaint(); } });
+				m.Track(b.x, b.y + b.h, id => { if (id > 0) { Settings.set('grouping.default', id === 9 ? 'custom' : GROUPINGS[id - 10].id); this.playlistChanged(); this.app.repaint(); } });
 			}), gu(3.5)));
 		this.row(gr, 'Remember grouping for each playlist', 'Each playlist keeps the grouping you last chose for it.',
 			(x, y) => this.toggle(gr, 'perPl', x, y, Settings.get('grouping.perPlaylist'), v => { Settings.set('grouping.perPlaylist', v); this.playlistChanged(); }));
@@ -208,6 +214,11 @@ class SettingsScreen {
 			(x, y) => this.toggle(gr, 'sections', x, y, Settings.get('grouping.sections'), v => { Settings.set('grouping.sections', v); this.playlistChanged(); }));
 		this.row(gr, 'Sort by release date', 'When grouping by artist, label, year and the like, albums come in the order they were released (DISCOGS_RELEASED_RAW).',
 			(x, y) => this.toggle(gr, 'autosort', x, y, Settings.get('grouping.autoSort'), v => { Settings.set('grouping.autoSort', v); this.playlistChanged(); }));
+		const flip = Settings.get('flip.mode');
+		this.row(gr, 'At the end of a side', { off: 'The next side starts at once, as on a CD.', pause: 'The music pauses for ten seconds before the next side.', wait: 'The music stops until you press play, as on a turntable.' }[flip] + ' For records and tapes with sides in their tags, played in order.',
+			(x, y) => this.seg(gr, 'flip', x, y, FLIP_MODES, flip, v => { Flip.set(v); this.app.repaint(); }));
+		if (flip !== 'off') this.row(gr, 'Between records too', 'In a set of two or more, side B also stops before side C.',
+			(x, y) => this.toggle(gr, 'flipdiscs', x, y, Settings.get('flip.discs'), v => { Settings.set('flip.discs', v); Flip.check(); }));
 		this.row(gr, 'Custom grouping', 'Title formatting for the Custom choice in Group by.',
 			(x, y) => this.field(gr, 'grouping.custom', x, y, 'Group tracks by this title formatting, for example %album artist%|%album% or %discogs_label%:'));
 	}
@@ -487,6 +498,8 @@ class SettingsScreen {
 			(x, y) => this.toggle(gr, 'frameless', x, y, Settings.get('window.frameless'), v => { Settings.set('window.frameless', v); Frame.apply(); this.app.layout(); }));
 		this.row(gr, 'Open on', 'The screen shown when foobar2000 starts.',
 			(x, y) => this.seg(gr, 'start', x, y, [['home', 'Home'], ['playlist', 'Playlist'], ['library', 'Library']], Settings.get('startScreen'), v => Settings.set('startScreen', v)));
+		this.row(gr, 'On this day', 'Home shows albums of yours that came out on today\'s date. For the few on screen, the title and artist are looked up on Wikipedia for a short write-up. Off: the lines come from your tags.',
+			(x, y) => this.toggle(gr, 'writeups', x, y, Settings.get('home.writeups') !== false, v => { Settings.set('home.writeups', v); this.app.repaint(); }));
 		this.row(gr, 'Mini player', 'Shrinks the window to a small player. Also the button beside minimise, or Ctrl+M. Esc brings the full window back.',
 			(x, y) => (this.button(gr, 'mini', 'Open it', x, y, () => this.app.toggleMini()), gu(3.5)));
 		this.row(gr, 'Mini player shape', 'You can also click its cover to change it.',

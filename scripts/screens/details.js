@@ -76,6 +76,7 @@ class DetailsScreen {
 	}
 
 	load() {
+		this.priceText = undefined;
 		const t0 = Date.now(), h = this.h;
 		this.loadId = (this.loadId || 0) + 1;
 		const pc = Settings.get('stats.playCount'), lc = Settings.get('stats.lastfmCount');
@@ -282,14 +283,9 @@ class DetailsScreen {
 		// notes: the first lines, with "Show all" when longer
 		if (d.notesText) {
 			y = this.heading(gr, 'Notes', b.x, y, b.w);
-			const nk = `${this.loadId}|${b.w}|${f.body.Size}`;
-			if (this.notesKey !== nk) { this.notesKey = nk; this.notesFull = gr.MeasureString(d.notesText, f.body, 0, 0, b.w, 100000, 0).Height; this.notesLineH = gr.MeasureString('Ag', f.body, 0, 0, b.w, 1000, 0).Height; }
-			const full = this.notesFull, lineH = this.notesLineH;
-			const maxH = Math.ceil(lineH * 6);
-			const h = this.notesOpen ? Math.ceil(full) : Math.min(Math.ceil(full), maxH);
-			txtOn(gr, c.bg, d.notesText, f.body, c.text, b.x, y, b.w, h + 2, { gdip: this.notesOpen ? 0 : 0x8000 });
-			y += h + gu(1);
-			if (full > maxH + 1) {
+			const text = textBlock(gr, d.notesText, f.body, b.w), most = 6; // line by line: GDI+ would draw it in a heavier cut
+			y += drawTextBlock(gr, text, f.body, c.text, b.x, y, b.w, this.notesOpen ? undefined : most) + gu(1);
+			if (text.lines.length > most) {
 				this.button(gr, this.notesOpen ? 'Show less' : 'Show all notes', b.x, y, gu(18), () => { this.notesOpen = !this.notesOpen; this.app.repaintRect(this.rect); });
 				y += gu(5);
 			}
@@ -621,13 +617,20 @@ class DetailsScreen {
 		if (!p) return this.d.rid && Settings.get('discogs.pressing') && !DiscogsCollection.token() ? { say: 'Runouts, barcode and pressing plant need a Discogs access token: Settings, Discogs and scrobbling.' } : null;
 		const first = p.variants[0] || [], main = this.mainSteps(p);
 		const hidden = p.count > Math.min(4, first.length) || p.steps.length > main.length || main.some(m => m[1].length > 1 || m[1][0].length > 32) || p.barcode.length > 1 || p.codes.length || p.rights.length;
-		if (!p.count && !hidden) return null;
+		if (!p.count && !hidden) return this.canMatch() ? { p, hidden: false, sets: [] } : null;
 		if (this.pressAll) {
 			const big = p.count > 12;
 			return { p, hidden, big, sets: big ? [p.variants[Math.min(this.pressVar || 0, p.variants.length - 1)]] : p.variants };
 		}
 		const mine = first.length > 4 ? this.discPlaying(first) : [], lines = (mine.length ? mine : first).slice(0, 4);
 		return { p, hidden, sets: lines.length ? [lines] : [], note: p.count > lines.length ? (mine.length ? 'this disc, ' : '') + `${lines.length} of ${p.count}` : '' };
+	}
+	// matching needs a record or disc, and the access token
+	canMatch() { return !!(this.d && this.d.rid && Pressings.kind(this.d.format) && Settings.get('discogs.pressing') && DiscogsCollection.token()); }
+	whichPressing() {
+		const d = this.d;
+		if (!d) return;
+		this.app.openPanel('pressing', { rid: String(d.rid || ''), mid: String(d.mid || ''), title: d.album, artist: Names.strip(d.albumArtist || d.artist || ''), format: d.format, country: d.country, items: this.relItems || this.h });
 	}
 	// the markings of the disc this track is on: by disc number, else by vinyl side (C goes with D)
 	discPlaying(lines) {
@@ -652,6 +655,14 @@ class DetailsScreen {
 			lw = this.tw(gr, label, f.small) + gu(1);
 			this.T(gr, label, f.small, c.accent, x + w - lw, y, lw, gu(2.3), DT.right | DT_LINE);
 			this.hit({ x: x + w - lw, y, w: lw, h: gu(2.5) }, () => { this.pressAll = !this.pressAll; if (!this.pressAll) this.scroll = 0; turn(); }, all ? '' : 'Every runout variant, studio, code and rights holder');
+		}
+		if (this.canMatch()) { // beside Runouts: find your copy among all the pressings
+			const label = 'Which pressing do I have?', bw = this.tw(gr, label, f.small) + gu(2), bx = x + w - lw - (lw ? gu(1) : 0) - bw;
+			if (bx > x + gu(20)) {
+				if (!this.dry) { gr.DrawRoundRect(bx, y - px(2), bw, gu(2.75), px(6), px(6), 1, this.hits.length === this.hot ? c.accent : c.line); txt(gr, label, f.small, c.dim, bx, y - px(2), bw, gu(2.75), DT.center | DT_LINE); }
+				this.hit({ x: bx, y: y - px(2), w: bw, h: gu(2.75) }, () => this.whichPressing(), 'Type what is etched or printed on your copy and see which pressing it matches');
+				lw += bw + gu(1);
+			}
 		}
 		if (!run.sets.length) { this.T(gr, 'No runouts on Discogs', f.small, c.faint, x, y, w - lw, gu(2.3)); return y + gu(3); }
 		this.T(gr, this.copied ? 'Copied' : 'Runouts' + (run.note ? `  \u00B7  ${run.note}` : run.big ? `  \u00B7  ${p.count}` : ''), f.small, this.copied ? c.accent : c.faint, x, y, w - lw, gu(2.3));
@@ -858,6 +869,7 @@ class DetailsScreen {
 		} else badge('Not in your collection', c.line, c.dim);
 		if (d.collOther) { y += gu(0.75); this.T(gr, 'Other pressings you own', f.small, c.faint, x, y, w, gu(2.3)); y += gu(2.4); line(d.collOther, c.text); }
 		y = this.priceStrip(gr, x, y, w);
+		if (want && !own) y = this.watchLine(gr, x, y, w, want);
 		y = this.shelfRow(gr, x, y, w);
 		return y + gu(0.5);
 	}
@@ -867,6 +879,32 @@ class DetailsScreen {
 		if (!(days >= 14)) return '';
 		const [n, unit] = days < 60 ? [Math.floor(days / 7), 'week'] : days < 730 ? [Math.floor(days / 30.44), 'month'] : [Math.floor(days / 365.25), 'year'];
 		return `Waiting ${n} ${unit}${n === 1 ? '' : 's'}`;
+	}
+	// a record on your wantlist: the most you would pay for it (core/pricewatch.js)
+	watchLine(gr, x, y, w, want) {
+		if (!PriceWatch.can()) return y;
+		const c = Theme.c, f = Theme.f, rid = String(this.d.rid), W = PriceWatch.get(rid), on = this.priceText !== undefined && this.priceRid === rid, h = gu(4);
+		const s = on ? this.priceText : W ? DiscogsMarket.money(W.max, '').replace(/[^\d.]/g, '').replace(/\.00$/, '') : '', sign = DiscogsMarket.sign((W && W.cur) || undefined), label = 'Tell me when a copy is under', fw = gu(11);
+		const lw = this.tw(gr, label, f.body) + gu(1.25), below = lw + fw > w, bx = below ? x : x + lw, top = y;
+		this.T(gr, label, f.body, c.text, x, y, w, h, DT_LINE);
+		if (below) y += h;
+		if (!this.dry) {
+			roundRect(gr, bx, y, fw, h, px(8), on ? c.accent : c.line);
+			roundRect(gr, bx + 1, y + 1, fw - 2, h - 2, px(7), this.hits.length === this.hot && !on ? c.hover : c.bg);
+			txt(gr, sign + s, f.body, s || on ? c.text : c.faint, bx + gu(1.25), y, fw - gu(2), h, DT_LINE);
+			if (on) gr.FillSolidRect(bx + gu(1.25) + textW(gr, sign + s, f.body) + px(1), y + gu(0.9), Math.max(1, px(2)), h - gu(1.8), c.accent);
+		}
+		this.hit({ x: bx, y, w: fw, h }, () => { this.filtering = false; this.priceRid = rid; this.priceText = s; this.priceWant = want; this.app.repaintRect(this.rect); }, 'The most you would pay. Enter keeps it; empty stops watching');
+		const n = PriceWatch.list().length, note = on ? 'Enter to keep it' : W ? 'Watching' : n >= PriceWatch.MAX ? `${n} watched already` : '';
+		if (note && bx + fw + gu(1.5) + this.tw(gr, note, f.small) < x + w) this.T(gr, note, f.small, W && !on ? c.accent : c.faint, bx + fw + gu(1.5), y, gu(18), h, DT_LINE);
+		return y + h + gu(1);
+	}
+	keepPrice(yes) {
+		if (this.priceText === undefined) return;
+		const s = this.priceText; this.priceText = undefined;
+		if (yes) { const v = parseFloat(s) || 0, W = PriceWatch.get(this.priceRid); if ((W ? W.max : 0) !== v) PriceWatch.set(this.priceRid, v, this.priceWant); }
+		if (this.cardH) this.cardH.clear();
+		this.app.repaintRect(this.rect);
 	}
 	// copies for sale on Discogs and the cheapest one; a click shows them on discogs.com
 	priceStrip(gr, x, y, w) {
@@ -933,17 +971,7 @@ class DetailsScreen {
 		}, 20);
 		return null;
 	}
-	async shelfThumb(e) {
-		const dir = DiscogsCollection.DIR + 'covers\\', file = dir + parseInt(e.id, 10) + '.jpg';
-		if (!utils.IsFile(file)) {
-			if (!Settings.get('discogs.prices') || !/^https:\/\/i\.discogs\.com\//.test(e.thumb || '')) return null;
-			for (const p of [DiscogsCollection.DIR, dir]) if (!utils.IsDirectory(p)) utils.CreateFolder(p);
-			await http.DownloadAsync(e.thumb, file, { Headers: { 'User-Agent': DISCOGS_UA }, Timeout: 20000, FollowRedirects: true }).Result;
-		}
-		const img = await gdi.LoadImageAsyncV2(0, file);
-		if (!img && utils.IsFile(file)) utils.RemovePath(file); // not a picture: asked for again another time
-		return img;
-	}
+	shelfThumb(e) { return DiscogsCollection.thumb(e); }
 	pricesArrived(rid) {
 		if (!this.d || String(this.d.rid) !== String(rid)) return;
 		if (this.cardH) this.cardH.clear();
@@ -1031,7 +1059,9 @@ class DetailsScreen {
 	leave() { if (this.hot !== -1) { this.hot = -1; this.app.repaintRect(this.rect); } }
 	up(x, y) {
 		if (this.sb.up()) { this.app.repaintRect(this.rect); return; }
-		const i = this.hitAt(x, y); if (i >= 0) this.hits[i].run();
+		const i = this.hitAt(x, y), run = i >= 0 && this.hits[i].run;
+		this.keepPrice(true); // a click anywhere else keeps the price you typed
+		if (run) run();
 	}
 	// clamp to the page height from the last paint, so scrolling past the end
 	// never draws a frame that is too far down (that made the page bounce)
@@ -1043,6 +1073,11 @@ class DetailsScreen {
 	// filtering, typed keys go to the filter, not to screen shortcuts.
 	key(vkey) {
 		if (utils.IsKeyPressed(0x11) || utils.IsKeyPressed(0x12)) return false;
+		if (this.priceText !== undefined) {
+			if (vkey === 0x0D || vkey === 0x1B) this.keepPrice(vkey === 0x0D);
+			else if (vkey === 0x08) { this.priceText = this.priceText.slice(0, -1); this.app.repaintRect(this.rect); }
+			return true;
+		}
 		if (!this.filtering) {
 			if (vkey === 0x46) { this.filtering = true; this.skipChar = true; this.app.repaintRect(this.rect); return true; }
 			if (vkey === 0x1B && this.filter) { this.filter = ''; this.app.repaintRect(this.rect); return true; }
@@ -1056,6 +1091,11 @@ class DetailsScreen {
 	}
 	char(code) {
 		if (this.skipChar) { this.skipChar = false; return; }
+		if (this.priceText !== undefined) {
+			const s = (this.priceText + String.fromCharCode(code)).replace(',', '.');
+			if (/^\d{1,6}(?:\.\d{0,2})?$/.test(s)) { this.priceText = s; this.app.repaintRect(this.rect); }
+			return;
+		}
 		if (!this.filtering || code < 32) return;
 		this.filter = (this.filter + String.fromCharCode(code)).toLowerCase().slice(0, 60);
 		this.app.repaintRect(this.rect);

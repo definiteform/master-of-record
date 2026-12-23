@@ -21,17 +21,23 @@ inc('core/names.js');
 inc('core/motion.js');
 inc('core/actions.js');
 inc('core/collection.js');
+inc('core/pricewatch.js');
+inc('core/pressings.js');
 inc('core/lastfm.js');
 inc('core/plays.js');
 inc('core/move.js');
 inc('core/grouping.js');
+inc('core/chron.js');
 inc('core/labels.js');
 inc('core/onlinelyrics.js');
+inc('core/waveform.js');
+inc('core/writeups.js');
 inc('ui/draw.js');
 inc('ui/media.js');
 inc('ui/menu.js');
 inc('ui/nav.js');
 inc('ui/nowplaying.js');
+inc('core/flip.js');
 inc('ui/titlebar.js');
 inc('core/backup.js');
 // your own additions, if you made any: a script in the data folder, which updates leave alone
@@ -118,7 +124,7 @@ const Paint = {
 	},
 	// a menu or panel drawn over the screens: animations pause underneath it
 	overlay() {
-		return !!(App.small || MenuHost.active || (App.palette && App.palette.open) || (App.gallery && App.gallery.open) || (App.labelsPanel && App.labelsPanel.open));
+		return !!(App.small || MenuHost.active || (App.palette && App.palette.open) || (App.gallery && App.gallery.open) || (App.labelsPanel && App.labelsPanel.open) || (App.panel && App.panel.open));
 	},
 	paint(gr) {
 		const w = App.w, h = App.h, area = this.area;
@@ -151,10 +157,14 @@ const App = {
 		this.tip = window.CreateTooltip(Theme.f.small.Name, px(TYPE.small + 1));
 		this.tip.SetMaxWidth(px(420));
 		this.np.refresh();
+		Flip.check();
+		Waveforms.onChange = () => { if (!App.small) App.repaintRect(App.np.waveR); };
 		this.show(Settings.get('startScreen') || 'home', true);
 		// your Discogs collection and wantlist: screens re-read their marks when it changes
 		DiscogsCollection.onChange(() => { const p = this.screens.playlist; if (p) p.changed(); const d = this.screens.details; if (d) d.metadbChanged(); this.repaint(); });
 		DiscogsCollection.start();
+		PriceWatch.start();
+		PriceWatch.listeners.push(() => { if (this.nav) this.repaintRect(this.nav.rect); if (this.screenId === 'home' || this.screenId === 'details') this.repaintRect(this.screen.rect); if (this.panel && this.panel.open) this.repaint(); });
 		DiscogsMarket.listeners.push(rid => { const d = this.screens.details; if (d) d.pricesArrived(rid); });
 		DiscogsPressing.listeners.push(rid => { const d = this.screens.details; if (d) d.pricesArrived(rid); });
 		this.readyMs = Date.now() - t0;
@@ -174,11 +184,25 @@ const App = {
 	// the mini player (ui/mini.js), loaded the first time it is used
 	get small() { return !!(this.mini && this.mini.on); },
 	toggleMini() {
+		if (this.big) { this.stage.hide(); this.backToNow = true; } // leaving the mini player opens it again
 		if (!this.mini) { inc('ui/mini.js'); this.mini = new MiniPlayer(this); }
 		if (this.mini.on) this.mini.leaveMini(); else this.mini.enter();
 	},
 
+	// the now playing view (ui/stage.js): everything beside the rail, loaded the first time it is used
+	get big() { return !!(this.stage && this.stage.open); },
+	// what the rail marks: the screen, or the now playing view while it is open
+	get place() { return this.big ? 'now' : this.screenId; },
+	nowPlaying() {
+		if (this.small || this.big) return;
+		if (!this.stage) { const t0 = Date.now(); inc('ui/wattmeter.js'); inc('ui/stage.js'); this.stage = new Stage(this); log(`now playing view loaded in ${Date.now() - t0} ms`); }
+		this.stage.show();
+	},
+	// the player bar, and the now playing view when it is open
+	bars(fn) { fn(this.np); if (this.big) fn(this.stage); },
+
 	show(id, initial) {
+		if (this.big) this.stage.hide();
 		if (!SCREEN_FACTORIES[id]) id = 'home';
 		if (!this.screens[id]) {
 			const t0 = Date.now();
@@ -193,9 +217,10 @@ const App = {
 
 	layout() {
 		if (this.small) { this.mini.layout(this.w, this.h); return; }
+		if (this.stage) { this.stage.place(); if (this.big) this.stage.meters = null; }
 		const navW = gu(10), npH = gu(10), tH = this.title.visible() ? gu(4) : 0;
 		this.title.layout(0, 0, this.w, Math.max(1, tH));
-		this.nav.layout(0, tH, navW, this.h - npH - tH);
+		this.rail();
 		this.np.layout(0, this.h - npH, this.w, npH);
 		// console style: the screens sit between the bars along the top and bottom (ui/nav.js)
 		const bars = Theme.c.style === 'console', edge = bars ? px(12) : 0, top = tH + edge, end = this.h - npH - edge;
@@ -203,9 +228,14 @@ const App = {
 		for (const id in this.screens) this.screens[id].layout(this.contentR.x, this.contentR.y, this.contentR.w, this.contentR.h);
 	},
 
+	// the rail: its buttons always in the same places; beside the now playing view, which has no
+	// player bar under it, it runs on to the bottom of the window
+	rail() { const tH = this.title.visible() ? gu(4) : 0, npH = gu(10); this.nav.layout(0, tH, gu(10), this.h - npH - tH, this.big ? npH : 0); },
+
 	paint(gr) {
 		if (this.small) { this.mini.paint(gr); return; }
 		const c = Theme.c;
+		if (this.big) { if (!this.stage.paint(gr)) { this.nav.paint(gr); if (PriceWatch.fresh()) this.nav.dot(gr); } } else {
 		gr.FillSolidRect(0, 0, this.w, this.h, c.bg);
 		if (this.screen && this.contentR.w > 0) {
 			const r = this.contentR;
@@ -213,11 +243,14 @@ const App = {
 			this.screen.paint(gr);
 		}
 		this.nav.paint(gr);
+		if (PriceWatch.fresh()) this.nav.dot(gr);
 		this.np.paint(gr);
+		}
 		if (this.title.visible()) this.title.paint(gr);
 		if (this.palette && this.palette.open) this.palette.paint(gr);
 		if (this.gallery && this.gallery.open) this.gallery.paint(gr);
 		if (this.labelsPanel && this.labelsPanel.open) this.labelsPanel.paint(gr);
+		if (this.panel && this.panel.open) this.panel.paint(gr);
 		if (MenuHost.active) MenuHost.paint(gr);
 	},
 
@@ -227,7 +260,15 @@ const App = {
 		this.tooltip('');
 		this.palette.show(anchor);
 	},
-	get modal() { return MenuHost.active ? MenuHost : this.palette && this.palette.open ? this.palette : this.gallery && this.gallery.open ? this.gallery : this.labelsPanel && this.labelsPanel.open ? this.labelsPanel : null; },
+	get modal() { return MenuHost.active ? MenuHost : this.palette && this.palette.open ? this.palette : this.gallery && this.gallery.open ? this.gallery : this.labelsPanel && this.labelsPanel.open ? this.labelsPanel : this.panel && this.panel.open ? this.panel : null; },
+	// a panel over the screens ('watch', 'pressing'), loaded the first time it is opened
+	openPanel(name, arg) {
+		if (!this.panels) { inc('ui/panel.js'); this.panels = {}; }
+		if (!this.panels[name]) { inc('ui/' + name + 'panel.js'); this.panels[name] = new (PANELS[name])(this); }
+		if (this.panel && this.panel.open) this.panel.hide();
+		this.tooltip('');
+		this.panel = this.panels[name]; this.panel.show(arg);
+	},
 
 	// theme gallery, loaded the first time it is opened
 	themes() {
@@ -244,7 +285,7 @@ const App = {
 	},
 
 	repaint() { window.Repaint(); },
-	repaintRect(r) { if (this.small) { if (r === this.np.rect) window.Repaint(); return; } if (r) window.RepaintRect(r.x, r.y, r.w, r.h); },
+	repaintRect(r) { if (this.big) { if (!r) return; if (r === this.np.rect) r = this.stage.rect; else if (r === this.np.waveR) r = this.stage.waveR; } if (this.small) { if (r === this.np.rect) window.Repaint(); return; } if (r) window.RepaintRect(r.x, r.y, r.w, r.h); },
 	// redraw a hover area with a margin for highlights drawn a little outside it,
 	// kept inside the screen's own rectangle
 	repaintAround(r, inside) {
@@ -264,6 +305,7 @@ const App = {
 	partAt(x, y) {
 		if (this.small) return this.mini;
 		if (this.title.visible() && inRect(x, y, this.title.rect)) return this.title;
+		if (this.big) return inRect(x, y, this.nav.rect) ? this.nav : this.stage;
 		if (inRect(x, y, this.np.rect)) return this.np;
 		if (inRect(x, y, this.nav.rect)) return this.nav;
 		if (inRect(x, y, this.contentR)) return this.screen;
@@ -356,7 +398,7 @@ function on_mouse_move(x, y) {
 function on_mouse_leave() { if (App.modal && App.modal.leave) App.modal.leave(); if (App.over && App.over.leave) App.over.leave(); App.over = null; App.tooltip(''); }
 function on_mouse_lbtn_down(x, y) {
 	App.skipUp = false;
-	if (App.modal) return;
+	if (App.modal) { if (App.modal === App.panel) App.modal.down(x, y); return; }
 	const p = App.partAt(x, y);
 	if (p && p.down && p.down(x, y)) App.capture = p;
 }
@@ -405,15 +447,17 @@ function on_key_down(vkey) {
 	if (App.small) { App.skipChar = true; App.mini.key(vkey); return; }
 	if (App.modal) { App.modal.key(vkey); return; }
 	if (vkey === 0x4B && utils.IsKeyPressed(0x11)) { App.search(); return; } // Ctrl+K
-	if (App.screen && typeof App.screen.key === 'function' && App.screen.key(vkey)) return;
+	if (vkey === 0x4A && utils.IsKeyPressed(0x11)) { App.skipChar = true; App.nowPlaying(); return; } // Ctrl+J
+	if (App.big) { if (App.stage.key(vkey)) { App.skipChar = true; return; } }
+	else if (App.screen && typeof App.screen.key === 'function' && App.screen.key(vkey)) return;
 	if (vkey === 0xBF && !utils.IsKeyPressed(0x11)) { App.search(); return; } // '/'
 	const ch = String.fromCharCode(vkey);
 	const it = NAV_ITEMS.find(n => n.key === ch);
-	if (it && !utils.IsKeyPressed(0x11) && !utils.IsKeyPressed(0x12)) { App.show(it.id); App.skipChar = true; } // the same key's character is not typed into the new screen
-	else if (vkey === 0x20) fb.PlayOrPause();
+	if (it && !utils.IsKeyPressed(0x11) && !utils.IsKeyPressed(0x12)) { if (it.run) it.run(); else App.show(it.id); App.skipChar = true; } // the same key's character is not typed into the new screen
+	else if (vkey === 0x20) Flip.toggle();
 }
 
-function on_char(code) { if (App.small) return; if (App.skipChar) { App.skipChar = false; return; } if (App.modal) App.modal.char(code); else if (App.screen && typeof App.screen.char === 'function') App.screen.char(code); }
+function on_char(code) { if (App.small) return; if (App.skipChar) { App.skipChar = false; return; } if (App.modal) App.modal.char(code); else if (!App.big && App.screen && typeof App.screen.char === 'function') App.screen.char(code); }
 
 // The track you played is selected too. When it ends, the selection goes with the music
 // to the next track. Anything else you have selected stays as it is.
@@ -435,26 +479,26 @@ const PlayedSelection = {
 };
 try { PlayedSelection.last = PlayedSelection.now(); } catch (e) { /* nothing playing */ }
 
-function on_playback_new_track() { PlayedSelection.follow(); App.np.refresh(); miniChanged(); if (App.screens.playlist) App.screens.playlist.nowPlayingChanged(); if (App.screens.details) App.screens.details.nowPlayingChanged(); if (App.screens.biography) App.screens.biography.nowPlayingChanged(); if (App.screens.lyrics) App.screens.lyrics.nowPlayingChanged(); App.repaint(); }
-function on_playback_stop(reason) { App.np.motion(); if (reason !== 2) { App.np.refresh(); miniChanged(); App.repaint(); } }
-function on_playback_pause() { App.np.motion(); App.repaint(); }
+function on_playback_new_track() { PlayedSelection.follow(); Flip.started(); App.bars(b => { b.refresh(); b.started(); }); miniChanged(); if (App.screens.playlist) App.screens.playlist.nowPlayingChanged(); if (App.screens.details) App.screens.details.nowPlayingChanged(); if (App.screens.biography) App.screens.biography.nowPlayingChanged(); if (App.screens.lyrics) App.screens.lyrics.nowPlayingChanged(); App.repaint(); }
+function on_playback_stop(reason) { Flip.stopped(reason); App.bars(b => b.motion()); if (reason !== 2) { App.bars(b => b.refresh()); miniChanged(); App.repaint(); } }
+function on_playback_pause() { App.bars(b => b.motion()); App.repaint(); }
 function on_playback_starting() { App.repaintRect(App.np.rect); }
-function on_playback_time() { App.repaintRect(App.np.rect); }
-function on_playback_seek() { App.repaintRect(App.np.rect); if (App.screens.lyrics) App.screens.lyrics.seeked(); }
-function on_playback_dynamic_info_track() { App.np.refresh(); miniChanged(); App.repaintRect(App.np.rect); }
-function on_playback_order_changed() { miniChanged(); App.repaintRect(App.np.rect); }
-function on_playback_queue_changed() { miniChanged(); }
+function on_playback_time() { if (App.big) App.stage.second(); else App.repaintRect(App.np.rect); }
+function on_playback_seek() { App.bars(b => b.arrived()); App.repaintRect(App.np.rect); if (App.screens.lyrics) App.screens.lyrics.seeked(); }
+function on_playback_dynamic_info_track() { App.bars(b => b.refresh()); miniChanged(); App.repaintRect(App.np.rect); }
+function on_playback_order_changed() { if (App.big) App.stage.refresh(); Flip.check(); miniChanged(); App.repaintRect(App.np.rect); }
+function on_playback_queue_changed() { if (App.big) App.stage.refresh(); Flip.check(); miniChanged(); }
 function on_always_on_top_changed() { if (App.small) App.repaint(); }
 function on_volume_change() { App.repaintRect(App.np.rect); }
 
 // what the mini player shows: the track, and the one after it
 function miniChanged() { if (App.small) { App.mini.refresh(); App.repaint(); } }
-function plChanged() { miniChanged(); if (App.screens.playlist) App.screens.playlist.changed(); }
+function plChanged() { Flip.checkSoon(); miniChanged(); if (App.screens.playlist) App.screens.playlist.changed(); }
 function on_playlist_switch() { plChanged(); }
 function on_playlists_changed() { plChanged(); }
-function on_playlist_items_added() { plChanged(); }
-function on_playlist_items_removed() { plChanged(); }
-function on_playlist_items_reordered() { plChanged(); }
+function on_playlist_items_added() { plChanged(); App.bars(b => b.playlistChanged()); }
+function on_playlist_items_removed() { plChanged(); App.bars(b => b.playlistChanged()); }
+function on_playlist_items_reordered() { plChanged(); App.bars(b => b.playlistChanged()); }
 function on_playlist_items_selection_change() { if (App.screenId === 'playlist') App.repaint(); }
 function on_item_focus_change() { if (App.screens.playlist) App.screens.playlist.focusChanged(); if (App.screens.details) App.screens.details.focusChanged(); if (App.screens.biography) App.screens.biography.focusChanged(); if (App.screens.lyrics) App.screens.lyrics.focusChanged(); }
 
@@ -480,6 +524,6 @@ function on_item_played() { libChanged(); }
 const tagsChanged = debounce(() => { const p = App.screens.playlist; if (p) p.changed(); }, 400);
 function on_metadb_changed(list, fromhook) { if (fromhook) libChanged(); else tagsChanged(); miniChanged(); if (App.screens.details) App.screens.details.metadbChanged(); }
 
-function on_script_unload() { if (App.small) App.mini.unload(); logFlush(); Db.close(); }
+function on_script_unload() { Flip.disarm(); if (App.small) App.mini.unload(); logFlush(); Db.close(); }
 
 App.init();

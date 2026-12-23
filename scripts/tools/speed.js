@@ -90,6 +90,8 @@ const SpeedCheck = {
 				await this.pause();
 				this.add('Playlist: 10,000 tracks, read and group', this.time(() => P.load(), 3), 400, `${big.Count} tracks`);
 				const p = await this.paintTime('playlist'); if (p) this.add('Playlist: 10,000 tracks, draw', p, 33);
+				await this.pause();
+				this.add('Release order: 10,000 tracks, work out the order', this.time(() => Chron.read(big, 'artist'), 3), 150);
 			} finally {
 				// remove it by name, checked, in case playlists moved while the check ran
 				const at = plman.FindPlaylist(name);
@@ -130,11 +132,28 @@ const SpeedCheck = {
 					utils.WriteTextFile(dir + 'mor-collection-status.json', JSON.stringify({ ok: true, at: now, n: i }), false, 65001);
 					C.load();
 				}, 3), 150, `${C.data ? C.data.owned.size : 0} releases`);
+				await this.pause();
+				if (L && L.albums && L.albums.length) { this.add('Left to rip: 10,000 releases against the library', this.time(() => { ToRip.forget(); ToRip.read(L.albums); }, 3), 150, `${L.albums.length} albums in the library`); ToRip.forget(); }
 				this.add('Discogs collection: look up one release', this.time(() => { for (let i = 0; i < 10000; i++) C.owned(100000 + i); }, 5), 10, '10,000 lookups');
 			} finally {
 				Object.assign(C, saved);
 				try { utils.RemovePath(dir); } catch (e) {}
 			}
+		}
+
+		await this.pause();
+		// Which pressing: 1,000 made-up pressings against what you typed
+		{
+			const all = Array.from({ length: 1000 }, (_, i) => [[0, 'A', 0, `SMR 114 A-${i}U ORLAKE and a line etched by hand`, ''], [0, 'B', 0, `SMR 114 B-${i % 9}U ORLAKE`, ''], [-1, '', 0, '7 31456 01142 5', 'b']]);
+			this.add('Which pressing: 1,000 pressings put in order', this.time(i => { const t = { a: 'SMR 114 A-' + i, b: 'SMR114 B' }; all.map(l => Pressings.match(Pressings.forKind(l, 'record'), t, ['A', 'B']).score).sort((a, b) => b - a); }), 100);
+		}
+		// the now playing view, as it is (nothing is started or stopped)
+		if (!App.big) {
+			App.nowPlaying(); await this.pause(400);
+			const t = [];
+			for (let i = 0; i < this.RUNS && App.big; i++) { const n = Paint.count || 0; App.stage.only = null; window.Repaint(true); for (let k = 0; k < 50 && (Paint.count || 0) === n; k++) await this.pause(10); t.push(Paint.lastMs); await this.pause(30); }
+			if (App.stage && App.stage.open) App.stage.hide();
+			if (t.length) { const s = t.slice().sort((a, b) => a - b); this.add('Now playing view: draw', { first: t[0], median: s[Math.floor(s.length / 2)], max: s[s.length - 1] }, 33, fb.IsPlaying ? '' : 'nothing playing'); }
 		}
 
 		App.show(was || 'home');

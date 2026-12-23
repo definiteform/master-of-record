@@ -20,6 +20,7 @@ function homeStatsJob(fields, limits, dbPath) {
 		'$if2(%artist%,%album artist%)', '%title%',
 		'[%played_times_js%]', '[%lastfm_played_times_js%]', // every play here and on Last.fm (Enhanced Playback Statistics)
 		'$directory_path(%path%)',
+		'[%original release date%]', '[%originaldate%]', '[%discogs_released_raw%]', // 24-26: when it came out
 	].join('$char(1)');
 	// play times to milliseconds (see core/plays.js; repeated here because the worker stands alone)
 	const FIRST = Date.UTC(1990, 0, 1), LAST = Date.now() + 86400000; // outside this, a broken value, not a play
@@ -28,7 +29,7 @@ function homeStatsJob(fields, limits, dbPath) {
 	// listening history: plays per year and per month, On this day, the latest plays.
 	// Year, month and "this date in an earlier year" come from boundaries worked out once,
 	// not a Date for every play (three times faster on millions of plays).
-	const now = new Date(), today = { m: now.getMonth(), d: now.getDate(), y: now.getFullYear() };
+	const now = new Date(fields.day || Date.now()), today = { m: now.getMonth(), d: now.getDate(), y: now.getFullYear() };
 	const yStart = [], dayOf = [];
 	for (let y = 1990; y <= today.y + 1; y++) { yStart.push(new Date(y, 0, 1).getTime()); const s = new Date(y, today.m, today.d).getTime(); dayOf.push([s, s + 86400000]); }
 	const mStart = [];
@@ -46,6 +47,18 @@ function homeStatsJob(fields, limits, dbPath) {
 			if (c && typeof c === 'object') lfmCounts = c;
 		}
 	} catch (e) { lfmCounts = null; }
+	// albums that came out on this date: a full date only. The first of January outside Discogs is
+	// mostly a year written as a date, so it does not count. In a year without a 29 February,
+	// albums of that day show on the 28th.
+	const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], two = n => String(n).padStart(2, '0');
+	const fullDate = (s, discogs) => {
+		let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s), d = null;
+		if (m) d = [m[1], m[2], m[3]];
+		else if ((m = /^(\d{1,2}) ([a-z]{3})[a-z]* (\d{4})$/i.exec(s))) { const k = MON.indexOf(m[2].toLowerCase()); if (k >= 0) d = [m[3], two(k + 1), two(+m[1])]; }
+		if (!d || +d[0] < 1877 || +d[1] < 1 || +d[1] > 12 || +d[2] < 1 || +d[2] > 31 || (!discogs && d[1] === '01' && d[2] === '01')) return '';
+		return d.join('-');
+	};
+	const leap = new Date(today.y, 1, 29).getMonth() === 1, isToday = d => { const md = d.slice(5); return md === two(today.m + 1) + '-' + two(today.d) || (!leap && today.m === 1 && today.d === 28 && md === '02-29'); };
 	const lfmOf = (tag, artist, title) => {
 		const n = parseInt(tag, 10) || 0;
 		if (!lfmCounts) return n;
@@ -147,8 +160,14 @@ function homeStatsJob(fields, limits, dbPath) {
 		if (!a) {
 			a = { key, artist: p[0], album: p[1], date: p[2], plays: 0, lfm: 0, last: '', tracks: 0, first: i,
 				format: p[6], country: p[7], label: p[8], catno: p[9], rid: p[10], mid: p[11],
-				genre: p[12], style: p[13], rating: p[14], votes: p[15], released: p[16], added: p[18] };
+				genre: p[12], style: p[13], rating: p[14], votes: p[15], released: p[16], added: p[18], out: [] };
 			albums.set(key, a);
+		}
+		for (const [v, dg] of [[p[26], 1], [p[16], 1], [p[24], 0], [p[25], 0], [p[2], 0]]) {
+			if (!v) continue;
+			const y = (/\d{4}/.exec(v) || [''])[0], d = fullDate(v, dg);
+			if (y && (!a.first4 || y < a.first4)) a.first4 = y; // the earliest year any of its tags gives
+			if (d && !a.out.includes(d)) a.out.push(d);
 		}
 		const here = timesOf(p[21]), there = timesOf(p[22]);
 		const plays = Math.max(parseInt(p[3], 10) || 0, here.length);
@@ -251,6 +270,7 @@ function homeStatsJob(fields, limits, dbPath) {
 		const db = utils.OpenDatabase(dbPath);
 		if (db) {
 			try {
+				db.Exec('PRAGMA busy_timeout = 5000');
 				db.Begin();
 				const st = db.Prepare(`INSERT INTO discogs_release(release_id, master_id, artist, title, year, released, label, catno, country, format, genre, style, rating, votes, tracks, source, updated)
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'tags', ?)
@@ -277,6 +297,19 @@ function homeStatsJob(fields, limits, dbPath) {
 	keepLatest();
 	const ondayList = [...onday.values()].sort((x, y) => y.n - x.n).slice(0, limits.onday || 20)
 		.map(o => Object.assign(one(o.g, 'plays'), { years: [...o.years].sort((x, y) => y - x), dayPlays: o.n }));
+	// each album once, with the date it first came out if that is today, else the date of a copy you have
+	const born = [];
+	for (const g of groups.values()) {
+		const cs = g.copies.map(k => albums.get(k)), year = cs.reduce((m, a) => (a.first4 && (!m || a.first4 < m) ? a.first4 : m), '');
+		let best = null;
+		for (const a of cs) for (const d of a.out) if (isToday(d) && +d.slice(0, 4) < today.y && (!best || d < best.d || (d === best.d && a.tracks > best.a.tracks))) best = { a, d };
+		if (!best) continue;
+		const n = today.y - +best.d.slice(0, 4), re = year && year < best.d.slice(0, 4) ? year : '';
+		born.push(Object.assign({}, best.a, { gid: g.id, plays: g.plays, lfm: g.lfm, last: g.last, added: g.added, out: best.d, ago: n, reissue: re, rank: (re ? 0 : 4) + (n % 25 === 0 ? 2 : n % 10 === 0 ? 1 : 0) }));
+	}
+	born.sort((x, y) => y.rank - x.rank || y.plays - x.plays || (x.out < y.out ? -1 : x.out > y.out ? 1 : 0) || (x.key < y.key ? -1 : 1));
+	const bornAll = born.length;
+	born.splice(limits.born || 60);
 	const history = latest.map(l => Object.assign({}, albums.get(l.key), { gid: groupOf.get(l.key).id, t: l.t, src: l.src, track: l.title, trackArtist: l.artist, i: l.i }));
 	const yearList = Object.keys(years).map(Number).sort((x, y) => x - y).map(y => ({ y, here: years[y].here, lfm: years[y].lfm }));
 	const monthList = [];
@@ -287,14 +320,15 @@ function homeStatsJob(fields, limits, dbPath) {
 	for (const a of most) handles.Add(lib[a.first]);
 	for (const a of ondayList) handles.Add(lib[a.first]);
 	for (const a of history) handles.Add(lib[a.i]);
-	for (const list of [added, unplayed, rediscover, random]) for (const a of list) handles.Add(lib[a.first]);
+	for (const list of [added, unplayed, rediscover, random, born]) for (const a of list) handles.Add(lib[a.first]);
 	const strip = a => ({ key: a.key, gid: a.gid, artist: a.artist, album: a.album, date: a.date, plays: a.plays, lfm: a.lfm, last: a.last,
 		tracks: a.tracks, rid: a.rid, format: a.format, country: a.country, label: a.label, catno: a.catno,
 		years: a.years, dayPlays: a.dayPlays, t: a.t, src: a.src, track: a.track, trackArtist: a.trackArtist, added: a.added });
+	const birth = a => Object.assign(strip(a), { out: a.out, ago: a.ago, reissue: a.reissue, genre: a.genre, style: a.style });
 
 	return {
 		recent: recent.map(strip), most: most.map(strip), onday: ondayList.map(strip), history: history.map(strip),
-		added: added.map(strip), unplayed: unplayed.map(strip), rediscover: rediscover.map(strip), random: random.map(strip), handles,
+		added: added.map(strip), unplayed: unplayed.map(strip), rediscover: rediscover.map(strip), random: random.map(strip), born: born.map(birth), bornAll, handles,
 		editions,
 		listening: { years: yearList, months: monthList, playsHere, playsLfm, firstPlay, day: today },
 		totals: { tracks, albums: all.length, playedTracks, seconds, withDiscogs, unplayedVinyl },

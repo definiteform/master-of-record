@@ -5,6 +5,7 @@
 
 const DB_PATH = MOR.dataDir + 'master-of-record.db';
 const DB_SCHEMA = `
+PRAGMA busy_timeout = 2500;
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);

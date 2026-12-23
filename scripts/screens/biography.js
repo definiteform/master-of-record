@@ -155,7 +155,7 @@ class BiographyScreen {
 		}
 		this.d = d;
 		this.loadImage();
-		log(`biography: ${name} — ${releases.length} releases, ${d.appears.length} appearances, ${d.credited.length} credits, ${tracks.length} tracks in ${Date.now() - t0} ms`);
+		log(`biography: ${releases.length} releases, ${d.appears.length} appearances, ${d.credited.length} credits, ${tracks.length} tracks in ${Date.now() - t0} ms`);
 	}
 
 	// artist art from the files if there is any, else a mosaic of their covers

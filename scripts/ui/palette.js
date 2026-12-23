@@ -18,13 +18,14 @@ class Palette {
 	buildStatic() {
 		const t0 = Date.now(), out = [];
 		const add = (kind, title, detail, run, keys = '') => out.push({ kind, title, detail, run, hay: (title + ' ' + detail + ' ' + keys).toLowerCase() });
-		NAV_ITEMS.forEach(n => add('command', 'Go to ' + n.label, 'Key ' + n.key, () => this.app.show(n.id), 'screen open show'));
-		add('command', 'Play or pause', 'Space', () => fb.PlayOrPause(), 'resume');
+		NAV_ITEMS.filter(n => !n.run).forEach(n => add('command', 'Go to ' + n.label, 'Key ' + n.key, () => this.app.show(n.id), 'screen open show'));
+		add('command', 'Play or pause', 'Space', () => Flip.toggle(), 'resume');
 		add('command', 'Next track', '', () => fb.Next(), 'skip');
 		add('command', 'Previous track', '', () => fb.Prev(), 'back');
-		add('command', 'Stop', '', () => fb.Stop());
+		add('command', 'Stop', '', () => Flip.stop());
 		add('command', 'Play a random album', 'Home', () => { this.app.show('home'); this.app.screens.home && this.app.screens.home.action('random'); }, 'shuffle');
 		add('command', 'Refresh Home', '', () => { this.app.show('home'); this.app.screens.home.refresh(); }, 'reload update');
+		add('command', 'Now playing view', 'Key N or Ctrl+J', () => this.app.nowPlaying(), 'full screen window big cover vu meter vinyl record spinning visualisation');
 		add('command', 'Mini player', 'Ctrl+M', () => this.app.toggleMini(), 'small compact miniature window bar card sleeve shrink');
 		add('command', 'foobar2000 preferences', '', () => fb.ShowPreferences(), 'options settings');
 		add('command', 'Settings', 'Every skin setting', () => this.app.show('settings'), 'options preferences setup configure');
@@ -37,9 +38,12 @@ class Palette {
 			if (g.autoSort && Settings.get('grouping.autoSort')) Grouping.sortPlaylist(g);
 			if (this.app.screens.playlist) this.app.screens.playlist.changed();
 			this.app.show('playlist');
-		}, 'grouping groups'));
+		}, 'grouping groups ' + (g.find || '')));
 		[['artist', 'album artist'], ['label', 'label'], ['genre', 'genre'], ['style', 'style'], ['decade', 'decade'], ['year', 'year'], ['format', 'format'], ['country', 'country']]
 			.forEach(([id, name]) => add('command', 'Browse library by ' + name, 'Library', () => { this.app.show('library'); this.app.screens.library.browse(id); }, 'library browse discogs'));
+		[['rip', 'Left to rip', 'records own collection not ripped discogs todo'], ['check', 'Rip check', 'missing tracks lossy mp3 no cover quality files problems']].forEach(([id, name, keys]) => add('command', name, 'Library', () => { this.app.show('library'); this.app.screens.library.setMode(id); }, keys));
+		add('command', 'Price watch', 'Discogs', () => this.app.openPanel('watch'), 'wantlist prices cheapest copy for sale discogs market');
+		add('command', 'Which pressing do I have?', 'Discogs', () => { this.app.show('details'); this.app.screens.details.whichPressing(); }, 'runout matrix etched dead wax identify version discogs');
 		[['grid', 'covers'], ['list', 'a list']].forEach(([v, name]) => add('setting', 'Show the library as ' + name, 'Library', () => { Settings.set('library.view', v); this.app.show('library'); this.app.screens.library.changed(false); }, 'library view grid list'));
 		for (const k in SETTING_DEFS) {
 			const d = SETTING_DEFS[k];
@@ -47,7 +51,7 @@ class Palette {
 			add('setting', d.label, d.group, () => {
 				Settings.set(k, !Settings.get(k));
 				if (k === 'window.frameless') Frame.apply();
-				if (k === 'motion.reduce') this.app.np.motion();
+				if (k === 'motion.reduce') this.app.np.setMove(Settings.get(k) ? 'still' : Settings.get('motion.level'));
 				Theme.build(); this.app.layout();
 				if (this.app.screens.playlist) this.app.screens.playlist.changed();
 				this.app.repaint();
@@ -140,7 +144,7 @@ class Palette {
 				}
 			}
 		}
-		log(`library search "${this.query}": ${found ? found.Count : 0} matches in ${Date.now() - t0} ms`);
+		log(`library search: ${found ? found.Count : 0} matches in ${Date.now() - t0} ms`);
 		this.filter();
 		this.app.repaint();
 	}

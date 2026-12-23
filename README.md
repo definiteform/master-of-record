@@ -18,7 +18,7 @@ pretty good too.
 ## Contents
 
 - [Installing it](#installing-it)
-- [A tour of the screens](#a-tour-of-the-screens): Home · Playlist · Library · Details · Biography · Lyrics · Search
+- [A tour of the screens](#a-tour-of-the-screens): Home · Now playing · Playlist · Library · Details · Biography · Lyrics · Search
 - [Mini player: three modes](#mini-player-three-modes)
 - [Themes](#themes)
 - [Discogs: tags, collection and wantlist](#discogs-tags-collection-and-wantlist)
@@ -115,9 +115,10 @@ fonts, which load for foobar2000 only.
 
 ## A tour of the screens
 
-There's a rail down the left to switch screens (or press H, P, L, D, B or Y), and a
-now-playing bar along the bottom of every screen with the cover, title, controls, seekbar,
-volume, and a hi-res or lossless mark when it applies.
+There's a rail down the left to switch screens (or press H, N, P, D, L, B or Y), and a
+player bar along the bottom with the cover, title, controls, volume and the **waveform** of what's
+playing. When the playlist holds the whole side of a record, the bar can show the whole side.
+Right-click it to change that, or to go back to a plain line.
 
 ### Home
 
@@ -132,7 +133,8 @@ detail it shows. The blocks are:
   choices (play, play next, add to the playlist, open in a new playlist, Details, the
   artist, Discogs, tag), or hit its round button to just play it.
 - **Most played**: your top 5, 10 or 20, with plays in foobar2000 and on Last.fm.
-- **On this day**: what you were listening to on this date in earlier years.
+- **On this day**: albums of yours that came out on today's date, big anniversaries first, each
+  with a few lines about it, and what you were listening to on this date in earlier years.
 - **Plays by year**, or **the last 12 months**: in foobar2000 and only on Last.fm, stacked.
 - **Recently played**: your latest plays, track by track.
 - **By medium**: how much of your library came from vinyl, CD, cassette, reel-to-reel,
@@ -141,19 +143,35 @@ detail it shows. The blocks are:
   to see just those albums in the Library.
 - **Your Discogs collection**: the newest 5, 10 or 20 additions to your collection and
   wantlist, marked when you've got the files.
-- **Start something**: a random album, the library, add files, unplayed vinyl, never played.
+- **Price watch**: pick records from your wantlist and the most you'd pay for each. The skin checks
+  the cheapest copy on Discogs a few times a day and shows the ones under your price.
+- **Start something**: a random album, the library, add files, unplayed vinyl, never played,
+  left to rip.
 
 There's a search bar at the top, too. On Home you can just start typing.
+
+### Now playing
+
+A big view of what's on: the cover with its record beside it, turning while it plays, the
+label and catalogue number, what comes next, and the waveform of the whole side. The meters can
+be VU, peak, spectrum or off, and the VU meters come in your theme's colours or as blue glass
+with a watt scale. Press **N**, or **Ctrl+J**.
+
+If you like to play a side at a time, set *Settings › Playlist › At the end of a side* to pause or
+stop there, and the skin tells you when to turn the record over.
 
 ### Playlist
 
 [![Playlist](docs/screenshots/playlist.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/playlist.png)
 
-The playlist groups tracks however suits you. There are 14 ready-made groupings: by
-Discogs release, master, label, label and catalogue number, format or country; by album,
-album and disc, artist, or genre and style; by year or decade; or by folder or audio
-quality. You can also write your own with title formatting, and have each playlist
-remember its own grouping.
+The playlist groups tracks however suits you, from the **Group by** menu: by release, album,
+artist, label or year, with more under it (all pressings of a master together, label and
+number, genre, country, decade, format, quality, folder). You can also write your own with title
+formatting, and have each playlist remember its own grouping.
+
+**Release order** puts everything by an artist, or on a label, from the earliest release to the
+latest, with a heading for each year. Go by when a record first came out or by the date of your
+pressing, and keep compilations at the end if you like. Reissues follow the original.
 
 Vinyl sides and discs become section breaks (Side A, Side B…), and tracks show their vinyl
 position (A1, A2, B1…) whichever tag it's stored in. Each group header shows the cover, a
@@ -201,6 +219,13 @@ it matches artist, title, label, catalogue number, year, genre, style, country a
 Right-click a release to play it, add it, start a new playlist, look at it in Details,
 browse its artist, label or style, open it on Discogs or tag it with foo_discogger.
 
+Two more tabs help you look after the collection:
+
+- **Left to rip**: the records in your Discogs collection that aren't in your library yet, and
+  the ones you only have as another pressing.
+- **Rip check**: albums worth a second look, such as missing tracks, lossy files, mixed quality,
+  no cover, or files that aren't there any more. It only points things out and changes nothing.
+
 ### Details
 
 [![Details](docs/screenshots/details.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/details.png)
@@ -213,6 +238,8 @@ Everything about the track that's playing (or the one you've selected), laid out
   record was pressed: the runouts for each side (click one to copy it), who pressed it
   and cut the lacquer, and the barcode. **Show all** adds every runout variant, studio, code
   and rights holder. On a box set you see the disc that's playing first, and the rest a click away.
+  Not sure which pressing you own? **Which pressing do I have?** compares what's etched or
+  printed on your copy (record, CD or tape) with every version on Discogs.
 - **Your listening**: plays in foobar2000 and on Last.fm for the track and the album, your rating, a
   timeline from the day you added it to today with a tick for every play, and plays by
   week, month or year, whichever suits how far back they go. Plays that were counted
@@ -356,7 +383,7 @@ share a name, a short hint in the lists tells them apart ("Ines Calder · Japan"
 
 **Your collection and wantlist** (on Home, in Details and in the Library) come straight from
 Discogs using your username, once a day or whenever you press **Update now**. A private
-collection also needs a personal access token, and so do the prices and pressing details in Details. It stays on your computer, is only ever sent
+collection also needs a personal access token, and so do prices, Price watch and pressing details. It stays on your computer, is only ever sent
 to Discogs, and never ends up in the log or in settings backups. Folders with names like
 "sold" or "gone" don't count as owned, and you can pick which folders count yourself.
 
@@ -423,13 +450,13 @@ take effect immediately.
 
 | Section | What's in it |
 |---|---|
-| **Look** | theme, day and night, accent colour, font, reduce motion, animated covers, text size |
-| **Playlist** | grouping, per-playlist grouping, start groups collapsed, covers in group headers, vinyl sides and discs, sort by release date, custom grouping |
+| **Look** | theme, day and night, accent colour, font, player bar, movement, reduce motion, animated covers, text size |
+| **Playlist** | grouping, per-playlist grouping, start groups collapsed, covers in group headers, vinyl sides and discs, sort by release date, what happens at the end of a side, custom grouping |
 | **Library** | covers or list, cover size, Move library |
 | **Labels and artists** | your artists, labels and series, where logos come from, hi-res and lossless marks |
 | **Discogs and scrobbling** | two groups that open with a click. *Discogs*: username and token, collection and wantlist (update now, once a day, which folders count as owned), prices and pressing details in Details, foo_discogger and its tag setup, the Discogs fields in your files. *Scrobbling*: Foo Scrobbler (pause and resume), Last.fm username and play-count import, Playback Statistics, Enhanced Playback Statistics |
 | **Lyrics** | find lyrics online, forget the ones it found, lyrics text size |
-| **Window and start-up** | windowless mode, which screen to open on, the mini player (mode, size, stay on top), foobar2000 preferences |
+| **Window and start-up** | windowless mode, which screen to open on, write-ups in On this day, the mini player (mode, size, stay on top), foobar2000 preferences |
 | **Play counts** | where play counts, last played and Last.fm counts are read from |
 | **About** | version, the skin's data folder, **back up and restore your settings** (themes, Home, loved artists and labels with their logos, grouping and accounts, all in one file), rebuild cover pictures, the log, refresh Home |
 
@@ -474,9 +501,10 @@ Settings to see the new one.
 ## Privacy
 
 - The skin never sends your library or your plays anywhere. It fetches your Discogs
-  collection and wantlist, and prices, pressing details and small covers for Details (from Discogs), free label logos (from Wikipedia) and lyrics (from
-  LRCLIB, which is sent the title, artist, album and length of the track on the Lyrics
-  screen). foo_discogger does its own fetching, and Foo Scrobbler
+  collection and wantlist, prices, pressing details and small covers from Discogs, and free
+  label logos from Wikipedia. Two things look up what's on screen: Lyrics sends LRCLIB the
+  title, artist, album and length of the track, and On this day sends Wikipedia the title and
+  artist of the albums it shows. Both can be turned off in Settings. foo_discogger does its own fetching, and Foo Scrobbler
   sends what you play to the services you sign in to.
 - The skin never asks for a password. The optional Discogs token lives in its own file, is
   only sent to Discogs, and is never logged or backed up.

@@ -2,8 +2,8 @@
 // How the skin reads Discogs data, matched to foo_discogger's tag mapping:
 // - DISCOGS_RELEASED_RAW: the release date as Discogs gives it (YYYY-MM-DD,
 //   sometimes YYYY-00-00 or YYYY). The one to sort by.
-// - DISCOGS_RELEASED: human text ("29 Jun 2009") or just the year. Shown, never
-//   sorted; its last four characters are the year in both forms.
+// - DISCOGS_RELEASED: human text ("29 Jun 2009") or just the year. Its last four
+//   characters are the year in both forms. Files without the raw date sort by it.
 // - DATE: the master's (original) year when there is one, else the release year.
 // - Vinyl positions (A1, B2) are in TRACKNUMBER and VINYLTRACK; other taggers
 //   use DISCOGS_TRACK_POSITION. Whichever holds a side position is shown.
@@ -11,8 +11,11 @@
 
 const TAG = {};
 TAG.YEAR = '$if(%discogs_released_raw%,$left(%discogs_released_raw%,4),$if(%discogs_released%,$right(%discogs_released%,4),$left(%date%,4)))';
+// "29 Jun 2009" as 2009-06-29, "Jun 2009" as 2009-06, "2009" as it is
+const TAG_WRITTEN = "$puts(dl,$len(%discogs_released%))$puts(dm,$ifgreater($get(dl),7,$strstr(janfebmaraprmayjunjulaugsepoctnovdec,$lower($substr(%discogs_released%,$sub($get(dl),7),$sub($get(dl),5)))),0))"
+	+ "$right(%discogs_released%,4)$ifgreater($get(dm),0,-$num($div($add($get(dm),2),3),2)$ifgreater($get(dl),9,-$num($left(%discogs_released%,2),2),),)";
 // sortable full date; releases with no date at all go last
-TAG.DATE_SORT = '$if(%discogs_released_raw%,$left(%discogs_released_raw%,10),$if(%discogs_released%,$right(%discogs_released%,4),$if2($left($if3(%original release date%,%originaldate%,%date%,),10),9999)))';
+TAG.DATE_SORT = '$if(%discogs_released_raw%,$left(%discogs_released_raw%,10),$if(%discogs_released%,' + TAG_WRITTEN + ',$if2($left($if3(%original release date%,%originaldate%,%date%,),10),9999)))';
 TAG.RELEASED_SHOW = '$if2(%discogs_released%,%discogs_released_raw%)';
 // Whichever of these holds a side-and-number position (A1, B2, AA1) wins, so a plain number in
 // another tag never hides it; with no such position, the first one present, as before.

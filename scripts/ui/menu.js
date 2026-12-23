@@ -15,7 +15,7 @@ class SkinMenu {
 	constructor() { this.items = []; }
 	AppendMenuItem(flags, id, text) { this.items.push({ id, text: String(text), disabled: !!(flags & 3), checked: !!(flags & 8) }); }
 	AppendMenuSeparator() { if (this.items.length && !this.items[this.items.length - 1].sep) this.items.push({ sep: true }); }
-	AppendTo(parent, flags, text) { parent.items.push({ text: String(text), sub: this, disabled: !!(flags & 3) || !this.items.length }); }
+	AppendTo(parent, flags, text) { parent.items.push({ text: String(text), sub: this, disabled: !!(flags & 3) || !this.items.length, checked: !!(flags & 8) }); }
 	AppendNative(text, open) { this.items.push({ text: String(text), native: open }); }
 	CheckMenuItem(id, on) { const it = this.items.find(i => i.id === id); if (it) it.checked = !!on; }
 	Track(x, y, done) { MenuHost.show(this, x, y, done); }
@@ -39,16 +39,17 @@ const MenuHost = {
 
 	openPanel(menu, x, y, from) {
 		const f = Theme.f, gr = this.measureG(), rh = this.rowH(), sh = this.sepH(), pad = this.pad();
-		let lw = 0, hw = 0;
+		let lw = 0, hw = 0, end = gu(4);
 		for (const it of menu.items) {
 			if (it.sep) continue;
 			const [label, hint] = it.text.split('\t');
 			lw = Math.max(lw, textW(gr, label, f.body));
 			if (hint) hw = Math.max(hw, textW(gr, hint, f.small));
+			if (it.sub || it.native) end = gu(5.5); // room for the arrow
 		}
 		this.releaseG();
 		const W = App.w, H = App.h, margin = gu(1);
-		const w = Math.min(W - 2 * margin, Math.max(gu(22), gu(4) + lw + (hw ? hw + gu(4) : 0) + gu(4)));
+		const w = Math.min(W - 2 * margin, Math.max(gu(22), gu(4) + lw + (hw ? hw + gu(4) : 0) + end));
 		const full = menu.items.reduce((s, it) => s + (it.sep ? sh : rh), 0) + 2 * pad;
 		const h = Math.min(full, H - 2 * margin);
 		// place: below and right of the point; flip up / left when there is no room

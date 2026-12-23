@@ -1,12 +1,14 @@
 ﻿'use strict';
 // Left icon navigation bar. The active screen has an accent bar and a raised
-// background; each icon has a short label under it. Keys H P L D B Y also switch.
+// background; each icon has a short label under it. Keys H N P D L B Y also switch.
+// Now playing opens its own view beside the rail (ui/stage.js), without the player bar.
 
 const NAV_ITEMS = [
 	{ id: 'home',      label: 'Home',      icon: ICON.home,      key: 'H' },
+	{ id: 'now',       label: 'Now playing', icon: ICON.disc,    key: 'N', run: () => App.nowPlaying() },
 	{ id: 'playlist',  label: 'Playlist',  icon: ICON.playlist,  key: 'P' },
-	{ id: 'library',   label: 'Library',   icon: ICON.library,   key: 'L' },
 	{ id: 'details',   label: 'Details',   icon: ICON.details,   key: 'D' },
+	{ id: 'library',   label: 'Library',   icon: ICON.library,   key: 'L' },
 	{ id: 'biography', label: 'Biography', icon: ICON.biography, key: 'B' },
 	{ id: 'lyrics',    label: 'Lyrics',    icon: ICON.lyrics,    key: 'Y' },
 ];
@@ -14,17 +16,30 @@ const NAV_ITEMS = [
 class NavBar {
 	constructor(app) { this.app = app; this.rect = null; this.hover = -1; this.items = []; }
 
-	layout(x, y, w, h) {
-		this.rect = { x, y, w, h };
-		const ih = gu(7), style = Theme.c && Theme.c.style;
+	// tail: how far the rail runs on below its last button
+	layout(x, y, w, h, tail = 0) {
+		this.rect = { x, y, w, h: h + tail };
+		const style = Theme.c && Theme.c.style;
 		const edge = style === 'console' ? gu(6) : gu(1); // room for the console elbows
 		const top = style === 'signal' && Theme.hasMark() ? gu(9) : style === 'console' ? edge - px(3) : edge; // room for the theme's logo; console: both elbows equally high
+		// in a low window the buttons move closer together, and then the names go
+		const full = gu(7), ih = Math.max(px(24), Math.min(full, Math.floor((h - top - edge) / (NAV_ITEMS.length + 2))));
+		this.names = ih >= px(48); this.iconY = this.names ? px(10) - Math.floor((full - ih) / 2) : Math.floor((ih - px(26)) / 2);
 		this.markR = style === 'signal' && top !== edge ? { x: x + gu(1.5), y: y + gu(1.5), w: w - gu(3), h: gu(6.5) } : null;
 		this.items = NAV_ITEMS.map((it, i) => ({ ...it, r: { x, y: y + top + i * ih, w, h: ih } }));
 		this.items.push({ id: 'search', label: 'Search', icon: ICON.search, key: 'Ctrl+K', r: { x, y: y + h - ih * 2 - edge, w, h: ih } });
 		this.items.push({ id: 'settings', label: 'Settings', icon: ICON.settings, r: { x, y: y + h - ih - edge, w, h: ih } });
 	}
 
+	// the small font, or a size or two less for a name that would be cut off
+	fit(gr, s, w) {
+		const f = Theme.f.small;
+		if (textW(gr, s, f) <= w - px(4)) return f;
+		if (!this.less || this.less.of !== f) this.less = { of: f, fonts: [1, 2].map(n => gdi.Font(f.Name, f.Size - n, f.Style)) };
+		return this.less.fonts.find(q => textW(gr, s, q) <= w - px(4)) || this.less.fonts[1];
+	}
+	// something new on Home: a record you watch is for sale under your price
+	dot(gr) { const it = this.items[0], s = px(8); if (it && this.app.place !== 'home') { const x = it.r.x + Math.floor(it.r.w / 2) + px(11), y = it.r.y + this.iconY - px(1), c = Theme.c, sig = c.style === 'signal'; roundRect(gr, x, y, s, s, s / 2, sig ? rgb(255, 255, 255) : c.accent); } }
 	paint(gr) {
 		if (Theme.c.style === 'console') { this.paintConsole(gr); return; }
 		if (Theme.c.style === 'signal') { this.paintSignal(gr); return; }
@@ -32,8 +47,8 @@ class NavBar {
 		gr.FillSolidRect(r.x, r.y, r.w, r.h, c.side);
 		gr.FillSolidRect(r.x + r.w - 1, r.y, 1, r.h, c.line);
 		this.items.forEach((it, i) => {
-			const active = it.id === this.app.screenId;
-			const b = it.r, pad = gu(1);
+			const active = it.id === this.app.place;
+			const b = it.r, pad = px(6);
 			if (active || i === this.hover) roundRect(gr, b.x + pad, b.y + px(4), b.w - pad * 2, b.h - px(8), px(8), active ? c.raised : c.hover);
 			if (active && c.style === 'gate') {
 				// a chevron at the edge, pointing at the active screen
@@ -43,8 +58,8 @@ class NavBar {
 				gr.SetSmoothingMode(0);
 			} else if (active) roundRect(gr, b.x + px(2), b.y + gu(2), px(3), b.h - gu(4), px(2), c.accent);
 			const col = active ? c.text : c.dim;
-			txt(gr, it.icon, Theme.f.iconBig, active ? c.accent : col, b.x, b.y + px(10), b.w, px(26), DT.center | DT_LINE);
-			txt(gr, it.label, Theme.f.small, col, b.x, b.y + px(36), b.w, px(16), DT.center | DT_LINE);
+			txt(gr, it.icon, Theme.f.iconBig, active ? c.accent : col, b.x, b.y + this.iconY, b.w, px(26), DT.center | DT_LINE);
+			if (this.names) txt(gr, it.label, this.fit(gr, it.label, b.w - px(8)), col, b.x, b.y + this.iconY + px(26), b.w, px(16), DT.center | DT_LINE);
 		});
 	}
 
@@ -60,12 +75,12 @@ class NavBar {
 			gr.DrawImage(img, m.x + Math.floor((m.w - w) / 2), m.y + Math.floor((m.h - h) / 2), w, h, 0, 0, img.Width, img.Height);
 		}
 		this.items.forEach((it, i) => {
-			const active = it.id === this.app.screenId, b = it.r;
+			const active = it.id === this.app.place, b = it.r;
 			if (active) gr.FillSolidRect(b.x, b.y + px(2), b.w, b.h - px(4), c.bg);
 			else if (i === this.hover) gr.FillSolidRect(b.x, b.y + px(2), b.w, b.h - px(4), mix(c.band, white, 0.14));
 			const col = active ? (c.dark ? c.text : c.band) : white;
-			txt(gr, it.icon, f.iconBig, col, b.x, b.y + px(10), b.w, px(26), DT.center | DT_LINE);
-			txt(gr, it.label.toUpperCase(), f.small, col, b.x, b.y + px(36), b.w, px(16), DT.center | DT_LINE);
+			txt(gr, it.icon, f.iconBig, col, b.x, b.y + this.iconY, b.w, px(26), DT.center | DT_LINE);
+			if (this.names) txt(gr, it.label.toUpperCase(), this.fit(gr, it.label.toUpperCase(), b.w), col, b.x, b.y + this.iconY + px(26), b.w, px(16), DT.center | DT_LINE);
 		});
 	}
 
@@ -106,7 +121,7 @@ class NavBar {
 		elbow(top, Math.max(gu(3), firstItem - top - gap), false, bl[0]);
 		cap(top, c.accent2);
 		this.items.forEach((it, i) => {
-			const active = it.id === this.app.screenId, hov = i === this.hover;
+			const active = it.id === this.app.place, hov = i === this.hover;
 			const b = it.r, y = b.y + gap, h = b.h - gap;
 			let col = bl[(i + 1) % bl.length];
 			if (active) col = c.accent; else if (hov) col = mix(col, rgb(255, 255, 255), 0.25);
@@ -162,6 +177,7 @@ class NavBar {
 		const it = this.items[this.hit(x, y)];
 		if (!it) return;
 		if (it.id === 'search') this.app.search();
+		else if (it.run) it.run();
 		else this.app.show(it.id);
 	}
 }
