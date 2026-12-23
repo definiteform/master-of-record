@@ -14,7 +14,7 @@ const YEAR = TAG.YEAR;
 
 const GROUPINGS = [
 	{ id: 'release', name: 'Release', 
-		key: '$if2(%discogs_release_id%,%album artist%|%album%)|$directory_path(%path%)', // a second copy in another folder is its own group
+		key: '$if2(%discogs_release_id%,%album artist%|%album%)|$directory_path(%path%)', // a second copy in another folder is its own group (a folder for each disc is not: core/discs.js)
 		title: '%album%', detail: "[%album artist%][  ·  " + YEAR + "][  ·  %discogs_catalog%][  ·  %discogs_country%]", sortKey: '%album artist%' },
 	{ id: 'master', name: 'All pressings', find: 'discogs master',
 		key: '$if2(%discogs_master_release_id%,$if2(%discogs_release_id%,%album artist%|%album%))',
@@ -79,6 +79,8 @@ const Grouping = {
 		plman.UndoBackup(plman.ActivePlaylist);
 		if (g.chron) { Chron.sort(plman.ActivePlaylist, Chron.read(plman.GetPlaylistItems(plman.ActivePlaylist), g.chron)); return; }
 		plman.SortByFormat(plman.ActivePlaylist, this.sortPattern(g));
+		const discs = Discs.byFolder(g) || Chron.locked(plman.ActivePlaylist) ? null : Discs.order(plman.GetPlaylistItems(plman.ActivePlaylist));
+		if (discs) plman.ReorderPlaylistItems(plman.ActivePlaylist, discs);
 		log(`sorted playlist by ${g.id} in ${Date.now() - t0} ms`);
 	},
 	set(playlistName, id) {

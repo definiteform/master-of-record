@@ -27,7 +27,11 @@ const Actions = {
 		const idx = keys.map((k, i) => i).sort((a, b) => (keys[a] < keys[b] ? -1 : keys[a] > keys[b] ? 1 : a - b));
 		const out = fb.CreateHandleList();
 		for (const i of idx) out.Add(list[i]);
-		return out;
+		const discs = pattern === Grouping.ALBUM_ORDER ? Discs.order(out) : null; // discs in folders of their own: 2 before 10
+		if (!discs) return out;
+		const put = fb.CreateHandleList();
+		for (const i of discs) put.Add(out[i]);
+		return put;
 	},
 
 	q(v) { return '"' + String(v).replace(/"/g, '') + '"'; },

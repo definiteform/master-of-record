@@ -14,7 +14,8 @@
 // t[11] disc  t[12] seconds  t[13] group key  t[14] group title  t[15] group detail  t[16] cat. no.
 // t[17] labels  t[18] series  t[19] audio quality (see core/labels.js)
 // t[20] Discogs label IDs  t[21] Discogs artist ID  t[22] album artist as shown
-// t[26] folder path  t[27] folder name (two copies of one release are told apart by folder)
+// t[26] folder path  t[27] folder name (two copies of one release are told apart by folder;
+// a release with a folder for each disc goes by the first of them, see core/discs.js)
 // t[28] album artists, t[29] artists, several joined by \u0003 (for artists you love)
 // (Names: shown without Discogs' (2), with a hint when two share a name)
 const PL_FIELDS = g => [
@@ -86,22 +87,24 @@ class PlaylistScreen {
 		if (this.pl >= 0) {
 			this.items = plman.GetPlaylistItems(this.pl);
 			this.tracks = fb.TitleFormat(PL_FIELDS(this.group)).EvalWithMetadbs(this.items).map(s => s.split('\u0001'));
-			this.chron = this.group.chron ? Chron.read(this.items, this.group.chron) : null;
+			const discs = Discs.join(this.tracks.map(t => [Discs.rel(t[9], t[3], t[4]), t[26], t[11], t[0], t[1]]));
+			this.chron = this.group.chron ? Chron.read(this.items, this.group.chron, discs) : null;
 			if (this.chron && !this.chron.sorted && !this.ordering && Chron.sort(this.pl, this.chron)) {
 				// now in release order: read it again (tracks just added are where they belong)
 				if (this.newAt && this.newAt.pl === this.pl) { const at = this.chron.order.indexOf(this.newAt.i); if (at >= 0) this.newAt.i = at; }
 				this.ordering = true; try { this.load(); } finally { this.ordering = false; }
 				return;
 			}
-			if (!this.chron && this.untangleCopies()) return; // the playlist was reordered; it loads again
+			if (!this.chron && this.untangleCopies(discs)) return; // the playlist was reordered; it loads again
 			// names without Discogs' (2); groups of the same label or artist merge,
 			// different ones that share a name stay apart (see core/names.js)
 			const gid = this.group.id, memo = new Map();
 			const once = (k, f) => { let v = memo.get(k); if (v === undefined) memo.set(k, (v = f())); return v; };
 			const lfm = LastfmCounts.has(); // imported Last.fm counts (core/lastfm.js), matched on artist and title
-			// the same release in more than one folder: its headers name the folder
-			const folders = new Map(), relKey = t => (t[9] && t[9] !== '?' ? t[9] : t[3] + '\u0002' + t[4]);
-			for (const t of this.tracks) { const k = relKey(t); if (!folders.has(k)) folders.set(k, new Set()); folders.get(k).add(t[26]); }
+			const perFile = Discs.byFolder(this.group), joinedAlbums = new Map();
+			// "Album (Disc 1)" and "Album (Disc 2)" as album names in one release: both are "Album"
+			this.tracks.forEach((t, i) => { if (discs[i].joined && !perFile) { const k = discs[i].home; if (!joinedAlbums.has(k)) joinedAlbums.set(k, new Set()); joinedAlbums.get(k).add(t[4]); } });
+			for (const [k, set] of joinedAlbums) { const s = set.size > 1 ? [...set].map(a => Discs.name(a).text || a) : []; joinedAlbums.set(k, s.length && s.every(a => a === s[0]) ? s[0] : ''); }
 			const chron = this.chron, whoName = LovedLabels.normArtist;
 			this.tracks.forEach((t, ti) => {
 				// counts: the larger of Playback Statistics and Enhanced's list of plays (core/plays.js)
@@ -114,7 +117,17 @@ class PlaylistScreen {
 				t[22] = once('A' + t[3] + '|' + aid, () => Names.show('artist', t[3], aid));
 				t[3] = once('a' + t[3], () => Names.strip(t[3]));
 				t[15] = once('d' + t[15], () => Names.strip(t[15]).replace(/^[\s\u00B7]+|[\s\u00B7]+$/g, '')); // (no dot in front when a part is missing)
-				if (folders.get(relKey(t)).size > 1 && t[27]) t[15] = (t[15] ? t[15] + '  \u00B7  ' : '') + 'folder: ' + t[27];
+				if (t[16].includes(',') && t[15].includes(t[16])) t[15] = t[15].replace(t[16], () => splitLabels(t[16]).join(', ')); // two labels, one number: said once
+				const d = discs[ti];
+				if (perFile) { if (gid === 'albumdisc' && d.joined && !parseInt(t[11], 10)) t[14] += '  \u00B7  Disc ' + d.disc; }
+				else {
+					if (t[13].endsWith('|' + t[26])) t[13] = t[13].slice(0, -t[26].length) + d.home;
+					t[26] = d.home; t[27] = d.name; t[11] = String(d.disc);
+					const one = d.joined && joinedAlbums.get(d.home);
+					if (one) { if (gid === 'album') t[13] = t[13].replace(t[4], () => one); if (t[14] === t[4]) t[14] = one; t[4] = one; }
+				}
+				// the same release twice: its headers name the folder
+				if (d.copies > 1 && t[27]) t[15] = (t[15] ? t[15] + '  \u00B7  ' : '') + 'folder: ' + t[27];
 				if (gid === 'label' || gid === 'labelcat') {
 					const ls = once('L' + t[17] + '|' + t[20], () => Names.showLabels(t[17].split('\u0003').join(', '), t[20]));
 					t[14] = gid === 'label' ? (ls || 'No label') : ls + (t[16] ? '  \u00B7  ' + t[16] : '');
@@ -133,13 +146,15 @@ class PlaylistScreen {
 		} else this.chron = null;
 		const grouped = !!this.group.key, sections = Settings.get('grouping.sections');
 		// first pass: group runs, albums per group, discs per album
-		const albumsInGroup = [], maxDisc = {}, albumQ = {}, albumLoved = {}, albumFav = {}, albumOff = {}, albumColl = {}, albumHome = {}, albumMedia = {};
+		const albumsInGroup = [], maxDisc = {}, sideDisc = {}, manySides = {}, albumQ = {}, albumLoved = {}, albumFav = {}, albumOff = {}, albumColl = {}, albumHome = {}, albumMedia = {};
 		let gi = -1, lastKey = null;
 		for (const t of this.tracks) {
 			if (!grouped || t[13] !== lastKey || gi < 0) { gi++; albumsInGroup[gi] = new Set(); lastKey = t[13]; }
 			albumsInGroup[gi].add(albumKey(t));
 			const k = albumKey(t), q = audioQuality(t[19]);
-			maxDisc[k] = Math.max(maxDisc[k] || 1, parseInt(t[11], 10) || 1);
+			const dn = parseInt(t[11], 10) || 1, sd = Discs.SIDE.exec(t[10] || '');
+			maxDisc[k] = Math.max(maxDisc[k] || 1, dn);
+			if (sd) { const s = k + '|' + sd[1].toUpperCase(); if (!(s in sideDisc)) sideDisc[s] = dn; else if (sideDisc[s] !== dn) manySides[k] = true; } // every record has its own side A
 			albumQ[k] = k in albumQ ? mergeQuality(albumQ[k], q) : q;
 			if (!(k in albumLoved)) albumLoved[k] = LovedLabels.match(t[17], t[18]);
 			if (!(k in albumFav)) albumFav[k] = LovedLabels.artist(t[28], t[21]);
@@ -155,7 +170,7 @@ class PlaylistScreen {
 		});
 		// in release order the artist (or label) has a line of its own: not on every release too
 		if (this.chron) for (const m of groupMark) { m.mine = this.chron.mode === 'artist' ? m.fav : m.loved; if (this.chron.mode === 'artist') m.fav = null; else m.loved = null; }
-		this.pass = { albumsInGroup, maxDisc, albumQ, albumLoved, albumFav, albumOff, albumColl, albumHome, albumMedia, groupMark, grouped, sections };
+		this.pass = { albumsInGroup, maxDisc, manySides, albumQ, albumLoved, albumFav, albumOff, albumColl, albumHome, albumMedia, groupMark, grouped, sections };
 		this.buildRows();
 		this.updatePlaying();
 		this.dirty = false;
@@ -165,6 +180,7 @@ class PlaylistScreen {
 			if (add.pl === this.pl && add.i < this.tracks.length) { plman.SetPlaylistFocusItem(this.pl, add.i); this.ensureVisible(add.i); }
 		}
 		this.clampScroll();
+		this.sideKey = ''; // its track count can have changed
 		this.pickSidebarTrack();
 		log(`playlist: ${this.tracks.length} tracks, grouping ${this.group.id}, ${this.rows.length} rows in ${Date.now() - t0} ms`);
 	}
@@ -185,7 +201,7 @@ class PlaylistScreen {
 
 	// rows from the tracks; a folded group or heading shows only its own row
 	buildRows() {
-		const { albumsInGroup, maxDisc, albumQ, albumLoved, albumFav, albumOff, albumColl, albumHome, albumMedia, groupMark, grouped, sections } = this.pass;
+		const { albumsInGroup, maxDisc, manySides, albumQ, albumLoved, albumFav, albumOff, albumColl, albumHome, albumMedia, groupMark, grouped, sections } = this.pass;
 		this.rows = [];
 		let gi = -1, lastKey = null, folded = false, head = null, alb = null;
 		const shut = this.headFolds();
@@ -216,8 +232,8 @@ class PlaylistScreen {
 			}
 			if (alb) { alb.last = i; if (alb.folded) { this.maxPlays = Math.max(this.maxPlays, parseInt(t[6], 10) || 0); return; } }
 			if (sections && grouped) {
-				const m = /^([A-Z]{1,2})\d*$/i.exec(t[10] || '');
-				const sec = m ? 'Side ' + m[1].toUpperCase() : (maxDisc[ak] > 1 ? 'Disc ' + (parseInt(t[11], 10) || 1) : null);
+				const m = Discs.SIDE.exec(t[10] || '');
+				const sec = m ? (manySides[ak] ? 'Disc ' + (parseInt(t[11], 10) || 1) + '  \u00B7  ' : '') + 'Side ' + m[1].toUpperCase() : (maxDisc[ak] > 1 ? 'Disc ' + (parseInt(t[11], 10) || 1) : null);
 				if (sec && sec !== lastSection) this.rows.push({ t: 'section', label: sec });
 				if (sec) lastSection = sec;
 			}
@@ -922,26 +938,28 @@ class PlaylistScreen {
 	// Two copies of one release in different folders, interleaved track by track (A1, A1, A2,
 	// A2…): put each copy's tracks together, in order. Only such runs are touched; the rest of
 	// the playlist keeps its order. Returns true when it reordered.
-	untangleCopies() {
+	untangleCopies(discs) {
 		if (this.untangling || this.pl < 0 || !this.group.key || plman.IsAutoPlaylist(this.pl)) return false;
 		const locked = typeof plman.GetPlaylistLockedActions === 'function' ? plman.GetPlaylistLockedActions(this.pl) || [] : [];
 		if (locked.includes('ReorderItems')) return false;
-		const T = this.tracks, rel = t => (t[9] && t[9] !== '?' ? t[9] : t[3] + '\u0002' + t[4]), fix = [];
+		const T = this.tracks, rel = t => (t[9] && t[9] !== '?' ? t[9] : t[3] + '\u0002' + t[4]), byFolder = Discs.byFolder(this.group), home = i => (byFolder ? T[i][26] : discs[i].home), order = T.map((t, i) => i);
+		let fixed = 0;
 		for (let a = 0; a < T.length;) {
 			let b = a; while (b + 1 < T.length && rel(T[b + 1]) === rel(T[a])) b++;
 			const seen = new Set(); let tangled = false;
-			for (let i = a; i <= b; i++) { if (i > a && T[i][26] !== T[i - 1][26] && seen.has(T[i][26])) tangled = true; seen.add(T[i][26]); }
-			if (tangled) for (let i = a; i <= b; i++) fix.push(i);
+			for (let i = a; i <= b; i++) { if (i > a && home(i) !== home(i - 1) && seen.has(home(i))) tangled = true; seen.add(home(i)); }
+			if (tangled) {
+				const run = fb.CreateHandleList(); for (let i = a; i <= b; i++) run.Add(this.items[i]);
+				const put = Discs.order(run, byFolder);
+				if (put) { put.forEach((v, k) => { order[a + k] = a + v; }); fixed += put.length; }
+			}
 			a = b + 1;
 		}
-		if (!fix.length) return false;
+		if (!fixed) return false;
 		this.untangling = true;
 		try {
-			plman.ClearPlaylistSelection(this.pl);
-			plman.SetPlaylistSelection(this.pl, fix, true);
-			plman.SortByFormat(this.pl, '$directory_path(%path%) | $num($if2(%discnumber%,1),2) | ' + TAG.POS_SORT, true);
-			plman.ClearPlaylistSelection(this.pl);
-			log(`playlist: put ${fix.length} tracks of copies in different folders back together`);
+			plman.ReorderPlaylistItems(this.pl, order);
+			log(`playlist: put ${fixed} tracks of copies in different folders back together`);
 		} finally { this.untangling = false; }
 		this.dirty = true;
 		return true;

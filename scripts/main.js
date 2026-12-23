@@ -26,6 +26,7 @@ inc('core/pressings.js');
 inc('core/lastfm.js');
 inc('core/plays.js');
 inc('core/move.js');
+inc('core/discs.js');
 inc('core/grouping.js');
 inc('core/chron.js');
 inc('core/labels.js');

@@ -22,9 +22,11 @@ const Chron = {
 			'$directory_path(%path%)', '$num($if2(%discnumber%,1),4)', TAG.POS_SORT].join('$char(1)');
 	},
 	opts(mode) { return { mode, date: Settings.get(this.MODES[mode]), last: Settings.get('chron.compsLast') }; },
-	read(items, mode) {
+	// at: which folders are discs of one release (core/discs.js), when it has been worked out
+	read(items, mode, at) {
 		if (!this.TF) this.TF = fb.TitleFormat(this.fields());
-		return this.arrange(this.TF.EvalWithMetadbs(items).map(s => s.split('\u0001').map(v => (v === '?' ? '' : v))), this.opts(mode));
+		if (!at) at = Discs.read(items).at;
+		return this.arrange(this.TF.EvalWithMetadbs(items).map((s, i) => { const r = s.split('\u0001').map(v => (v === '?' ? '' : v)); r[12] = at[i].home; r[13] = String(at[i].disc).padStart(4, '0'); return r; }), this.opts(mode));
 	},
 
 	// a date that sorts: 1968-05-03; an unknown month or day is 99. '' when there is no year
