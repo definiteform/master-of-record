@@ -189,7 +189,9 @@ the playlist.
 If you've got two copies of the same release in different folders (say, a needle drop and
 a second copy), they stay apart: each gets its own header naming its folder, and if their
 tracks were mixed together in the playlist, the skin puts each copy back in order. A box set
-with a folder for each disc ("Disc 1 of 3", "Disc 2 of 3") is one release under one header.
+with a folder for each disc ("Disc 1 of 3", "Disc 2 of 3") is one release under one header, and
+so is a box of singles where every disc has its own title. Put a `folder.jpg` in the box's own
+folder and the header shows it; each disc keeps its own sleeve.
 
 **Drag folders or files in from Windows** and drop them where you want them: a line shows the
 spot, and the list scrolls if you hold near its top or bottom.

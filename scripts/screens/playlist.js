@@ -16,6 +16,7 @@
 // t[20] Discogs label IDs  t[21] Discogs artist ID  t[22] album artist as shown
 // t[26] folder path  t[27] folder name (two copies of one release are told apart by folder;
 // a release with a folder for each disc goes by the first of them, see core/discs.js)
+// t[30] 'Disc 6' in a box where every disc has a title of its own  t[31] the box's own folder, for its cover
 // t[28] album artists, t[29] artists, several joined by \u0003 (for artists you love)
 // (Names: shown without Discogs' (2), with a hint when two share a name)
 const PL_FIELDS = g => [
@@ -87,7 +88,7 @@ class PlaylistScreen {
 		if (this.pl >= 0) {
 			this.items = plman.GetPlaylistItems(this.pl);
 			this.tracks = fb.TitleFormat(PL_FIELDS(this.group)).EvalWithMetadbs(this.items).map(s => s.split('\u0001'));
-			const discs = Discs.join(this.tracks.map(t => [Discs.rel(t[9], t[3], t[4]), t[26], t[11], t[0], t[1]]));
+			const discs = Discs.join(this.tracks.map(t => [Discs.rel(t[9], t[3], t[4]), t[26], t[11], t[0], t[1], t[4]]));
 			this.chron = this.group.chron ? Chron.read(this.items, this.group.chron, discs) : null;
 			if (this.chron && !this.chron.sorted && !this.ordering && Chron.sort(this.pl, this.chron)) {
 				// now in release order: read it again (tracks just added are where they belong)
@@ -105,6 +106,19 @@ class PlaylistScreen {
 			// "Album (Disc 1)" and "Album (Disc 2)" as album names in one release: both are "Album"
 			this.tracks.forEach((t, i) => { if (discs[i].joined && !perFile) { const k = discs[i].home; if (!joinedAlbums.has(k)) joinedAlbums.set(k, new Set()); joinedAlbums.get(k).add(t[4]); } });
 			for (const [k, set] of joinedAlbums) { const s = set.size > 1 ? [...set].map(a => Discs.name(a).text || a) : []; joinedAlbums.set(k, s.length && s.every(a => a === s[0]) ? s[0] : ''); }
+			// a box where every disc has its own title (singles): the box needs one, and its numbers
+			const boxes = new Map();
+			if (!perFile) this.tracks.forEach((t, i) => {
+				const k = discs[i].home; if (!discs[i].joined || joinedAlbums.get(k) !== '') return;
+				let b = boxes.get(k); if (!b) boxes.set(k, b = { t, box: discs[i].box, albums: new Set(), cats: new Set() });
+				b.albums.add(t[4]); if (t[16] && t[16] !== '?') b.cats.add(t[16]);
+			});
+			for (const [k, b] of boxes) {
+				if (b.albums.size < 2) { boxes.delete(k); continue; }
+				const mine = DiscogsCollection.owned(b.t[9]) || DiscogsCollection.wanted(b.t[9]), e = Array.isArray(mine) ? mine[0] : mine;
+				b.title = (e && e.title) || Discs.boxTitle(b.box, b.t[3]) || `${b.t[4]} and ${b.albums.size - 1} more`;
+				b.cat = b.cats.size > 1 ? Discs.range([...b.cats]) : null;
+			}
 			const chron = this.chron, whoName = LovedLabels.normArtist;
 			this.tracks.forEach((t, ti) => {
 				// counts: the larger of Playback Statistics and Enhanced's list of plays (core/plays.js)
@@ -125,6 +139,12 @@ class PlaylistScreen {
 					t[26] = d.home; t[27] = d.name; t[11] = String(d.disc);
 					const one = d.joined && joinedAlbums.get(d.home);
 					if (one) { if (gid === 'album') t[13] = t[13].replace(t[4], () => one); if (t[14] === t[4]) t[14] = one; t[4] = one; }
+					const box = boxes.get(d.home), rel = gid === 'release' || !!chron;
+					if (d.around && whoName(d.box) !== whoName(t[3]) && (rel || (gid === 'album' && !box))) t[31] = d.around;
+					if (box) {
+						t[30] = 'Disc ' + d.disc;
+						if (rel) { t[14] = box.title; if (box.cat !== null && t[16]) t[15] = t[15].replace(splitLabels(t[16]).join(', '), () => box.cat).split(/\s*\u00B7\s*/).filter(Boolean).join('  \u00B7  '); }
+					}
 				}
 				// the same release twice: its headers name the folder
 				if (d.copies > 1 && t[27]) t[15] = (t[15] ? t[15] + '  \u00B7  ' : '') + 'folder: ' + t[27];
@@ -227,13 +247,13 @@ class PlaylistScreen {
 			if (folded || (chron && (open.who.folded || open.year.folded))) { this.maxPlays = Math.max(this.maxPlays, parseInt(t[6], 10) || 0); return; }
 			const ak = albumKey(t);
 			if (ak !== lastAlbum) {
-				if (grouped && albumsInGroup[gi] && albumsInGroup[gi].size > 1) { const fold = 'album|' + t[13] + '|' + ak; this.rows.push(alb = { t: 'album', i, last: i, fold, folded: shut.has(fold), fav: groupMark[gi].fav ? null : albumFav[ak], loved: albumLoved[ak], q: albumQ[ak], off: albumOff[ak], coll: albumColl[ak], home: albumHome[ak], media: albumMedia[ak] }); }
+				if (grouped && albumsInGroup[gi] && albumsInGroup[gi].size > 1) { const fold = 'album|' + t[13] + '|' + ak; const inBox = !!t[30] && (chron || this.group.id === 'release'); this.rows.push(alb = inBox ? { t: 'album', i, last: i, fold, folded: shut.has(fold), inBox } : { t: 'album', i, last: i, fold, folded: shut.has(fold), fav: groupMark[gi].fav ? null : albumFav[ak], loved: albumLoved[ak], q: albumQ[ak], off: albumOff[ak], coll: albumColl[ak], home: albumHome[ak], media: albumMedia[ak] }); }
 				lastAlbum = ak; lastSection = null;
 			}
 			if (alb) { alb.last = i; if (alb.folded) { this.maxPlays = Math.max(this.maxPlays, parseInt(t[6], 10) || 0); return; } }
 			if (sections && grouped) {
 				const m = Discs.SIDE.exec(t[10] || '');
-				const sec = m ? (manySides[ak] ? 'Disc ' + (parseInt(t[11], 10) || 1) + '  \u00B7  ' : '') + 'Side ' + m[1].toUpperCase() : (maxDisc[ak] > 1 ? 'Disc ' + (parseInt(t[11], 10) || 1) : null);
+				const sec = m ? (manySides[ak] ? 'Disc ' + (parseInt(t[11], 10) || 1) + '  \u00B7  ' : '') + 'Side ' + m[1].toUpperCase() : (maxDisc[ak] > 1 && !t[30] ? 'Disc ' + (parseInt(t[11], 10) || 1) : null);
 				if (sec && sec !== lastSection) this.rows.push({ t: 'section', label: sec });
 				if (sec) lastSection = sec;
 			}
@@ -302,12 +322,20 @@ class PlaylistScreen {
 		this.side = d;
 		if (this.covers.get(key) === undefined) {
 			this.covers.set(key, null);
-			utils.GetAlbumArtAsyncV2(window.ID, h, 0, false).then(res => {
-				const still = res && res.image ? makeThumb(res.image, gu(46)) : null, moving = Motion.find(h);
+			this.artOf(h, st[30] ? '' : st[31]).then(pic => {
+				const still = pic ? makeThumb(pic, gu(46)) : null, moving = Motion.find(h);
 				this.covers.set(key, moving ? Motion.get(moving, gu(46), still) : still);
 				this.app.repaintRect(this.rect);
 			}).catch(() => {});
 		}
+	}
+
+	// a track's cover, or for a box set the picture in the box's own folder when there is one
+	async artOf(h, box) {
+		const file = Discs.picture(box);
+		if (file) try { const pic = await gdi.LoadImageAsyncV2(0, file); if (pic) return pic; } catch (e) { /* the disc's own, then */ }
+		const res = await utils.GetAlbumArtAsyncV2(window.ID, h, 0, false);
+		return res && res.image;
 	}
 
 	groupCover(row) {
@@ -315,8 +343,8 @@ class PlaylistScreen {
 		const img = this.groupCovers.get(key);
 		if (img === undefined) {
 			this.groupCovers.set(key, null);
-			utils.GetAlbumArtAsyncV2(window.ID, this.items[row.i], 0, false).then(res => {
-				this.groupCovers.set(key, res && res.image ? makeThumb(res.image, row.fav ? gu(10) - px(6) : gu(6)) : null);
+			this.artOf(this.items[row.i], this.tracks[row.i][31]).then(pic => {
+				this.groupCovers.set(key, pic ? makeThumb(pic, row.fav ? gu(10) - px(6) : gu(6)) : null);
 				this.app.repaintRect(this.listR);
 			}).catch(() => {});
 		}
@@ -643,7 +671,7 @@ class PlaylistScreen {
 		if (row.fav) { this.paintAlbumBanner(gr, row, x, y, w, h, hot); return; }
 		const c = Theme.c, f = Theme.f, t = this.tracks[row.i];
 		if (hot) roundRect(gr, x, y, w, h, px(6), c.hover);
-		const a = t[4] || 'Unknown album', b = [this.inside(row), t[22], t[8], t[16]].filter(Boolean).join('  ·  ');
+		const a = t[4] || 'Unknown album', b = (row.inBox ? [t[30], this.inside(row), t[16]] : [this.inside(row), t[30], t[22], t[8], t[16]]).filter(Boolean).join('  ·  ');
 		if (row.loved) roundRect(gr, x + gu(1), y + px(9), px(3), h - px(14), px(2), c.accent);
 		if (row.home && c.band) gr.FillSolidRect(x, y + px(6), px(5), h - px(8), c.band); // the theme's label
 		const right = this.paintMarks(gr, row, x, y + px(4), w - gu(1), h - px(4), false);
@@ -1125,7 +1153,7 @@ class PlaylistScreen {
 		this.selectOnly(i); plman.SetPlaylistFocusItem(this.pl, i); this.span = null;
 		Glide.stop(this); this.ensureVisible(i); this.app.repaintRect(this.rect);
 	}
-	groupMenu() { Grouping.menu(this.app, this.groupBtn.x, this.groupBtn.y + this.groupBtn.h, plman.GetPlaylistName(this.pl), () => { this.groupCovers.clear(); this.changed(); }); }
+	groupMenu() { Grouping.menu(this.app, this.groupBtn.x, this.groupBtn.y + this.groupBtn.h, plman.GetPlaylistName(this.pl), () => { this.groupCovers.clear(); Discs.pics.clear(); this.changed(); }); }
 
 	dblclk(x, y) {
 		this.dbl = true;
@@ -1185,7 +1213,7 @@ class PlaylistScreen {
 		return true;
 	}
 
-	labelsChanged() { this.dirty = true; this.groupCovers.clear(); this.sideKey = ''; this.app.repaintRect(this.rect); }
+	labelsChanged() { this.dirty = true; this.groupCovers.clear(); Discs.pics.clear(); this.sideKey = ''; this.app.repaintRect(this.rect); }
 
 	rup(x, y) {
 		if (this.sideR && inRect(x, y, this.sideR) && this.side) {
