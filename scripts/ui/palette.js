@@ -26,6 +26,7 @@ class Palette {
 		add('command', 'Play a random album', 'Home', () => { this.app.show('home'); this.app.screens.home && this.app.screens.home.action('random'); }, 'shuffle');
 		add('command', 'Refresh Home', '', () => { this.app.show('home'); this.app.screens.home.refresh(); }, 'reload update');
 		add('command', 'Now playing view', 'Key N or Ctrl+J', () => this.app.nowPlaying(), 'full screen window big cover vu meter vinyl record spinning visualisation');
+		add('command', 'Refresh covers', 'F5', () => Refresh.now(), 'reload artwork picture changed folder.jpg update');
 		add('command', 'Mini player', 'Ctrl+M', () => this.app.toggleMini(), 'small compact miniature window bar card sleeve shrink');
 		add('command', 'Keyboard shortcuts', 'F1', () => this.app.openPanel('keys'), 'keys hotkeys help list');
 		add('command', 'foobar2000 preferences', '', () => fb.ShowPreferences(), 'options settings');

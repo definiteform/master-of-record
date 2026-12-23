@@ -41,6 +41,7 @@ inc('ui/nowplaying.js');
 inc('core/flip.js');
 inc('ui/titlebar.js');
 inc('core/backup.js');
+inc('core/refresh.js');
 // your own additions, if you made any: a script in the data folder, which updates leave alone
 if (utils.IsFile(MOR.dataDir + 'my-copy.js')) try { include(MOR.dataDir + 'my-copy.js'); } catch (e) { log('my-copy.js failed:', e.message); }
 
@@ -452,6 +453,7 @@ function songKey(vkey) {
 function on_key_down(vkey) {
 	App.skipChar = false;
 	if (vkey === 0x4D && utils.IsKeyPressed(0x11) && !MenuHost.active) { App.skipChar = true; App.toggleMini(); return; } // Ctrl+M
+	if (vkey === 0x74 && !MenuHost.active) { Refresh.now(); return; } // F5
 	if (!App.modal && songKey(vkey)) { App.skipChar = true; return; }
 	if (App.small) { App.skipChar = true; App.mini.key(vkey); return; }
 	if (App.modal) { App.modal.key(vkey); return; }

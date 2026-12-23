@@ -116,15 +116,10 @@ const Backup = {
 // Cover pictures: the small copies kept on disk and in memory are thrown away and made
 // again from your files (after you change artwork, or if a cover looks wrong).
 function clearCoverCache() {
-	ImageCache.all.forEach(c => c.clear());
-	CoverFit.map = new WeakMap();
-	for (const s of Object.values(App.screens)) for (const k of ['pending', 'askedCovers', 'noHandle']) if (s && s[k] && s[k].clear) s[k].clear(); // covers are asked for again
 	let n = 0;
 	try { if (utils.IsDirectory(CoverDisk.dir)) { n = utils.Glob(CoverDisk.dir + '*.*').length; utils.RemovePath(CoverDisk.dir); } } catch (e) { log('cover cache: could not remove all:', e.message); }
 	try { utils.CreateFolder(CoverDisk.dir); } catch (e) { /* exists */ }
 	log(`cover cache: cleared (${n} thumbnails); making them again`);
-	if (App.np && App.np.refresh) App.np.refresh();
-	if (App.screens.home && App.screens.home.loadCovers) App.screens.home.loadCovers();
-	App.repaint();
+	Refresh.again();
 	return n;
 }

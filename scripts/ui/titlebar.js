@@ -7,7 +7,7 @@
 
 // Frame styles (same values as JSplitter's Flags.FrameStyle).
 const FRAME = { Default: 0, NoCaption: 1, NoBorder: 2 };
-const WIN_ICON = { min: '\uE921', max: '\uE922', restore: '\uE923', close: '\uE8BB', menu: '\uE700' };
+const WIN_ICON = { min: '\uE921', max: '\uE922', restore: '\uE923', refresh: '\uE72C', tick: '\uE73E', close: '\uE8BB', menu: '\uE700' };
 
 const Frame = {
 	apply(force = false) { // force: without foobar2000's bars whatever the setting (the mini player)
@@ -49,12 +49,13 @@ class TitleBar {
 
 	layout(x, y, w, h) {
 		this.rect = { x, y, w, h };
-		const bw = gu(6);
+		const bw = gu(4); // square, as the bar is high
 		this.btn = {
 			close: { x: x + w - bw, y, w: bw, h, tip: 'Close' },
 			max: { x: x + w - bw * 2, y, w: bw, h, tip: 'Maximise' },
 			min: { x: x + w - bw * 3, y, w: bw, h, tip: 'Minimise' },
 			mini: { x: x + w - bw * 4, y, w: bw, h, tip: 'Mini player   (Ctrl+M)' },
+			refresh: { x: x + w - bw * 5, y, w: bw, h, tip: 'Refresh covers from your files   (F5)' },
 			menu: { x, y, w: gu(10), h, tip: 'foobar2000 menu' },
 		};
 		try { if (fb.Window && Settings.get('window.frameless')) fb.Window.SetMaximizeButtonArea(this.btn.max.x, y, bw, h); } catch (e) { /* older JSplitter */ }
@@ -68,7 +69,7 @@ class TitleBar {
 		txt(gr, WIN_ICON.menu, f.icon, this.hover === 'menu' ? c.text : c.dim, r.x, r.y, gu(10), r.h, DT.center | DT_LINE);
 		txt(gr, MOR.name, f.small, c.faint, r.x + gu(11), r.y, px(300), r.h);
 		const maxed = fb.Window && fb.Window.IsMaximized;
-		for (const k of ['mini', 'min', 'max', 'close']) {
+		for (const k of ['refresh', 'mini', 'min', 'max', 'close']) {
 			const b = this.btn[k];
 			if (this.hover === k) gr.FillSolidRect(b.x, b.y, b.w, b.h, k === 'close' ? rgb(196, 43, 28) : c.hover);
 			if (k === 'mini') { // a small window in the corner of a large one
@@ -77,8 +78,9 @@ class TitleBar {
 				gr.FillSolidRect(ix + 5 * u, iy + 5 * u, 5 * u, 3 * u, c.dim);
 				continue;
 			}
-			const icon = k === 'max' ? (maxed ? WIN_ICON.restore : WIN_ICON.max) : WIN_ICON[k];
-			txt(gr, icon, gdi.Font(f.icon.Name, px(10)), this.hover === k && k === 'close' ? rgb(255, 255, 255) : c.dim, b.x, b.y, b.w, b.h, DT.center | DT_LINE);
+			const icon = k === 'max' ? (maxed ? WIN_ICON.restore : WIN_ICON.max) : k === 'refresh' && Refresh.ticked ? WIN_ICON.tick : WIN_ICON[k];
+			// a thin curve comes out fainter than the straight lines beside it: drawn over itself it is as strong
+			for (let n = k === 'refresh' ? 3 : 1; n; n--) txt(gr, icon, gdi.Font(f.icon.Name, px(k === 'refresh' ? 12 : 10)), this.hover === k && k === 'close' ? rgb(255, 255, 255) : c.dim, b.x, b.y, b.w, b.h, DT.center | DT_LINE);
 		}
 	}
 
@@ -103,6 +105,7 @@ class TitleBar {
 			case 'min': if (W) W.Minimize(); break;
 			case 'max': if (W) W.IsMaximized ? W.Restore() : W.Maximize(); break;
 			case 'mini': this.app.toggleMini(); break;
+			case 'refresh': Refresh.now(); break;
 			case 'menu':
 				log('title bar: menu button clicked');
 				try { this.app.mainMenu(x, y); } catch (e) { log('main menu failed:', e.message); this.app.nativeMainMenu(x, y); }

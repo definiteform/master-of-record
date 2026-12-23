@@ -302,6 +302,11 @@ Press **F1** for the whole list. The ones you'll use most:
 
 On Home, letters start a search instead.
 
+### Refresh covers (F5)
+
+Changed a cover? Press **F5**, or click the refresh button at the top right, and the skin reads the
+covers in front of you from your files again.
+
 ### Search (Ctrl+K)
 
 One box for everything: settings, themes, groupings, any foobar2000 menu command,

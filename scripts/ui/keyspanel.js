@@ -4,7 +4,7 @@
 PANELS.keys = class KeysPanel extends Panel {
 	get groups() {
 		return [
-			['Go to', [...NAV_ITEMS.map(n => (n.id === 'now' ? [n.key, 'Ctrl+J', n.label] : [n.key, n.label])), ['Ctrl+K', '/', 'Search'], ['Ctrl+M', 'Mini player'], ['F1', 'This list']]],
+			['Go to', [...NAV_ITEMS.map(n => (n.id === 'now' ? [n.key, 'Ctrl+J', n.label] : [n.key, n.label])), ['Ctrl+K', '/', 'Search'], ['Ctrl+M', 'Mini player'], ['F5', 'Refresh covers'], ['F1', 'This list']]],
 			['Playing', [['Space', 'Play or pause'], ['Ctrl+\u2190', 'Ctrl+\u2192', 'Previous, next song'], ['Ctrl+\u2191', 'Ctrl+\u2193', 'Volume']]],
 			['Now playing, mini player', [['\u2190', '\u2192', 'Back, forward 5 seconds']]],
 			['Playlist', [['\u2191', '\u2193', 'Move (Shift: select)'], ['Enter', 'Play what is selected'], ['\u2190', '\u2192', 'Collapse, expand'], ['J', 'Go to the song that is playing'], ['G', 'Group by'], ['Ctrl+A', 'Select everything'], ['Esc', 'Clear the selection'], ['Delete', 'Remove from the playlist'], ['Ctrl+Z', 'Ctrl+Y', 'Undo, redo']]],

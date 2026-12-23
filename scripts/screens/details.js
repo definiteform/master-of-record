@@ -209,17 +209,22 @@ class DetailsScreen {
 		} catch (e) { log('details: file info failed:', e.message); }
 
 		this.d = d; this.scroll = 0; this.notesOpen = false;
-		const ck = d.rid || (d.albumArtist + '|' + d.album);
-		if (ck !== this.coverKey) {
-			this.coverKey = ck; this.cover = null;
-			utils.GetAlbumArtAsyncV2(window.ID, h, 0, false).then(res => {
-				if (this.coverKey !== ck) return;
-				const still = res && res.image ? makeThumb(res.image, gu(48)) : null, moving = Motion.find(h);
-				this.cover = moving ? Motion.get(moving, gu(48), still) : still;
-				this.app.repaintRect(this.rect);
-			}).catch(() => {});
-		}
+		this.loadCover();
 		log(`details: ${d.tags.length} tags, ${d.tracks.length} tracks, ${d.pressings.length} other pressings in ${Date.now() - t0} ms`);
+	}
+
+	loadCover(again) {
+		const d = this.d, h = this.h;
+		if (!d || !h) return;
+		const ck = d.rid || (d.albumArtist + '|' + d.album);
+		if (ck === this.coverKey && !again) return;
+		this.coverKey = ck; this.cover = null;
+		utils.GetAlbumArtAsyncV2(window.ID, h, 0, false).then(res => {
+			if (this.coverKey !== ck) return;
+			const still = res && res.image ? makeThumb(res.image, gu(48)) : null, moving = Motion.find(h);
+			this.cover = moving ? Motion.get(moving, gu(48), still) : still;
+			this.app.repaintRect(this.rect);
+		}).catch(() => {});
 	}
 
 	clampScroll() { if (this.rect) this.scroll = Math.max(0, Math.min(this.scroll, this.contentH - this.rect.h)); }

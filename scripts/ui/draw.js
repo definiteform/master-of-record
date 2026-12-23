@@ -488,7 +488,13 @@ function coverWorkerMain() {
 			const keep = new Set(m.ids);
 			for (let i = queue.length - 1; i >= 0; i--) if (queue[i].id.startsWith(m.prefix) && !keep.has(queue[i].id)) { postMessage({ t: 'cover', id: queue[i].id, src: 'dropped', image: null }); queue.splice(i, 1); }
 		}
-		else if (m.t === 'forget') { for (const h of m.hashes) try { for (const f of utils.Glob(m.dir + h + '_*.jpg')) utils.RemovePath(f); } catch (e) {} }
+		else if (m.t === 'forget') {
+			try {
+				if (m.hashes.length < 10) { for (const h of m.hashes) for (const f of utils.Glob(m.dir + h + '_*.jpg')) utils.RemovePath(f); }
+				else { const gone = new Set(m.hashes); for (const f of utils.Glob(m.dir + '*.jpg')) if (gone.has(f.slice(f.lastIndexOf('\\') + 1).split('_')[0])) try { utils.RemovePath(f); } catch (e) {} } // one look at the folder
+			} catch (e) {}
+			if (m.id) postMessage({ t: 'cover', id: m.id, src: 'forgotten', image: null });
+		}
 		else if (m.t === 'tidy') tidy(m.dir, m.max);
 	};
 }
@@ -536,11 +542,18 @@ const Covers = {
 	},
 	// of the requests whose id starts with prefix, only these still matter (the covers on screen)
 	keep(prefix, ids) { if (this.worker) this.worker.postMessage({ t: 'keep', prefix, ids }); },
+	KEY: '[%album artist%]$char(2)[%album%]$char(2)[%discogs_release_id%]',
+	// the thumbnails of these albums are thrown away; then() once they are gone
+	remake(keys, then) {
+		if (this.start()) { this.waiting.set('forget', then); this.worker.postMessage({ t: 'forget', id: 'forget', dir: CoverDisk.dir, hashes: keys.map(k => CoverDisk.hash(k)) }); return; }
+		for (const k of keys) try { for (const f of utils.Glob(CoverDisk.dir + CoverDisk.hash(k) + '_*.jpg')) utils.RemovePath(f); } catch (e) { /* made again later */ }
+		then();
+	},
 	// tags of these tracks changed: their albums' thumbnails are made again
 	forget(handles) {
 		if (!handles || !handles.Count || handles.Count > 2000) return;
 		let keys = [];
-		try { keys = [...new Set(fb.TitleFormat('[%album artist%]$char(2)[%album%]$char(2)[%discogs_release_id%]').EvalWithMetadbs(handles))]; } catch (e) { return; }
+		try { keys = [...new Set(fb.TitleFormat(this.KEY).EvalWithMetadbs(handles))]; } catch (e) { return; }
 		if (this.start()) this.worker.postMessage({ t: 'forget', dir: CoverDisk.dir, hashes: keys.map(k => CoverDisk.hash(k)) });
 		for (const l of this.listeners) try { l(keys); } catch (e) {}
 	},
