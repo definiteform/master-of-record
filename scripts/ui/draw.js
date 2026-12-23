@@ -339,6 +339,15 @@ function roundRect(gr, x, y, w, h, r, col) {
 	gr.SetSmoothingMode(0);
 }
 
+// a line around a box, inside it, with the theme's corners
+function outline(gr, x, y, w, h, r, col) {
+	const t = Math.max(1, px(1.5));
+	if (Theme.c && Theme.c.square) { gr.FillSolidRect(x, y, w, t, col); gr.FillSolidRect(x, y + h - t, w, t, col); gr.FillSolidRect(x, y + t, t, h - 2 * t, col); gr.FillSolidRect(x + w - t, y + t, t, h - 2 * t, col); return; }
+	gr.SetSmoothingMode(4);
+	gr.DrawRoundRect(x + 1, y + 1, w - 2, h - 2, r, r, t, col);
+	gr.SetSmoothingMode(0);
+}
+
 // Draw an image to fill a square, cropping the longer side (covers are not distorted).
 function drawCover(gr, img, x, y, size, alpha = 255, live = false) {
 	// an animated cover (core/motion.js): left out of the remembered picture of

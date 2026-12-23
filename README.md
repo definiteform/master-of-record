@@ -177,11 +177,14 @@ formatting, and have each playlist remember its own grouping.
 latest, with a heading for each year. Go by when a record first came out or by the date of your
 pressing, and keep compilations at the end if you like. Reissues follow the original.
 
+[![The Playlist in release order](docs/screenshots/release-order.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/release-order.png)
+
 Vinyl sides and discs become section breaks (Side A, Side B…), and tracks show their vinyl
 position (A1, A2, B1…) whichever tag it's stored in. Each group header shows the cover, a
 picture of the medium, the hi-res or lossless mark and, if it's a label you love, the
-label's logo. An artist you love gets a whole banner. Click the arrow to fold a group away, or right-click a header to fold them
-all, play the album or remove it from the playlist.
+label's logo. An artist you love gets a whole banner. **Double-click a header to collapse it, and
+again to expand it**, or right-click it to collapse them all, play the album or remove it from
+the playlist.
 
 If you've got two copies of the same release in different folders (say, a needle drop and
 a second copy), they stay apart: each gets its own header naming its folder, and if their
@@ -193,7 +196,8 @@ spot, and the list scrolls if you hold near its top or bottom.
 Selecting works the way you'd expect: click a track, Ctrl+click to add more, Shift+click for
 a range, or click a header to take the whole album. Click it again, click empty space or
 press **Escape** to clear the selection, **Ctrl+A** selects everything, and **Delete**
-removes what's selected (automatic playlists can't be edited, and the menu says so).
+removes what's selected (automatic playlists can't be edited, and the menu says so). **Ctrl+Z**
+brings it back.
 
 Right-clicking a track also gives you **foobar2000 commands**, foobar2000's own menu with
 everything your other components add (converters, ReplayGain, tagging and so on). It opens
@@ -276,6 +280,24 @@ jump to it.
 
 What it finds is kept, so it shows at once the next time. If a match isn't right, **Wrong
 lyrics** looks for another one. You can turn the online look-up off in *Settings › Lyrics*.
+
+### Keyboard shortcuts (F1)
+
+Press **F1** for the whole list. The ones you'll use most:
+
+| Keys | What they do |
+|---|---|
+| H, N, P, D, L, B, Y | Home, Now playing, Playlist, Details, Library, Biography, Lyrics |
+| Space | Play or pause |
+| Ctrl+← and Ctrl+→ | Previous or next song |
+| Ctrl+↑ and Ctrl+↓ | Volume |
+| ↑, ↓ and Enter | Move through the playlist and play (hold Shift to select several) |
+| ← and → | Collapse or expand the release you're in |
+| J | Go to the song that's playing |
+| G | Change how the playlist is grouped |
+| Page Up, Page Down, Home, End | Scroll any screen |
+
+On Home, letters start a search instead.
 
 ### Search (Ctrl+K)
 
@@ -415,8 +437,9 @@ opens, and you check the tags before anything is saved.
 
 Got a favourite band of all time? Love an artist and their releases get a **banner of their
 own** in the Playlist: a lighter band (darker on light themes) with a full-height cover, the
-name in large capitals and a heart, so you spot them as you scroll. In mixed lists, their tracks carry
-a heart. Click the heart beside the name in Biography, right-click a release in the Playlist or
+name in large capitals and a heart, so you spot them as you scroll. In release
+order the banner is the heading over all their releases, and in mixed lists their tracks carry a
+heart. Click the heart beside the name in Biography, right-click a release in the Playlist or
 Library, or add them by name. When two artists share a name, their Discogs IDs keep them
 apart.
 

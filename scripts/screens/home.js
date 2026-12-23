@@ -807,6 +807,8 @@ class HomeScreen {
 		});
 	}
 
+	// one page (less a little, to keep your place) in turns of the wheel
+	pageSteps() { return this.rect ? Math.max(1, (this.rect.h - gu(5)) / gu(8)) : 1; }
 	wheel(step) {
 		const clamp = v => { const o = this.scroll; this.scroll = v; this.clamp(); v = this.scroll; this.scroll = o; return v; };
 		Glide.by(this, 'scroll', -step * gu(8), clamp, () => this.app.repaintRect(this.rect));

@@ -10,7 +10,7 @@ const ROOT = typeof MOR_ROOT !== 'undefined' ? MOR_ROOT
 		.find(p => utils.IsFile(p + 'main.js')) || fb.ProfilePath + 'master-of-record\\scripts\\';
 const inc = p => include(ROOT + p.replace(/\//g, '\\'));
 
-window.DefineScript('Master of Record', { author: 'Master of Record', version: '1.2.2', features: { drag_n_drop: true } });
+window.DefineScript('Master of Record', { author: 'Master of Record', version: '1.2.3', features: { drag_n_drop: true } });
 
 inc('core/util.js');
 inc('core/db.js');
@@ -441,15 +441,27 @@ function on_drag_drop(action, x, y) {
 
 function on_mouse_wheel(step) { if (App.modal) { App.modal.wheel(step); return; } if (App.small) { App.mini.wheel(step); return; } if (App.over && App.over.wheel) App.over.wheel(step); }
 
+// on every screen, the mini player too: Ctrl+Left and Ctrl+Right change the song, Ctrl+Up and Ctrl+Down the volume
+function songKey(vkey) {
+	if (vkey < 0x25 || vkey > 0x28 || !utils.IsKeyPressed(0x11) || utils.IsKeyPressed(0x12)) return false;
+	if (vkey === 0x25) fb.Prev(); else if (vkey === 0x27) fb.Next();
+	else App.np.setVolFrac(App.np.volFrac() + (vkey === 0x26 ? 0.05 : -0.05));
+	return true;
+}
 function on_key_down(vkey) {
 	App.skipChar = false;
 	if (vkey === 0x4D && utils.IsKeyPressed(0x11) && !MenuHost.active) { App.skipChar = true; App.toggleMini(); return; } // Ctrl+M
+	if (!App.modal && songKey(vkey)) { App.skipChar = true; return; }
 	if (App.small) { App.skipChar = true; App.mini.key(vkey); return; }
 	if (App.modal) { App.modal.key(vkey); return; }
+	if (vkey === 0x70) { App.openPanel('keys'); return; } // F1
 	if (vkey === 0x4B && utils.IsKeyPressed(0x11)) { App.search(); return; } // Ctrl+K
 	if (vkey === 0x4A && utils.IsKeyPressed(0x11)) { App.skipChar = true; App.nowPlaying(); return; } // Ctrl+J
 	if (App.big) { if (App.stage.key(vkey)) { App.skipChar = true; return; } }
 	else if (App.screen && typeof App.screen.key === 'function' && App.screen.key(vkey)) return;
+	// Page Up, Page Down, Home and End scroll any screen that has not used them itself
+	const turn = { 0x21: 1, 0x22: -1, 0x24: 1e5, 0x23: -1e5 }[vkey];
+	if (turn && !App.big && App.screen && App.screen.pageSteps && !utils.IsKeyPressed(0x11) && !utils.IsKeyPressed(0x12)) { App.screen.wheel(turn * App.screen.pageSteps()); return; }
 	if (vkey === 0xBF && !utils.IsKeyPressed(0x11)) { App.search(); return; } // '/'
 	const ch = String.fromCharCode(vkey);
 	const it = NAV_ITEMS.find(n => n.key === ch);

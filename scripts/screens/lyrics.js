@@ -375,6 +375,8 @@ class LyricsScreen {
 		const k = this.hitAt(x, y);
 		if (k && k.run) k.run();
 	}
+	// one page (less a little, to keep your place) in turns of the wheel
+	pageSteps() { return this.areaR ? Math.max(1, (this.areaR.h - gu(5)) / gu(8)) : 1; }
 	wheel(step) {
 		const v = Math.max(0, Math.min(this.maxScroll(), this.target - step * gu(8)));
 		this.userAt = Date.now();

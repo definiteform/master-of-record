@@ -464,6 +464,8 @@ class BiographyScreen {
 	dblclk(x, y) { const k = this.hitAt(x, y); if (k && k.dbl) k.dbl(); }
 	// clamp to the page height from the last paint, so scrolling past the end
 	// never draws a frame that is too far down (that made the page bounce)
+	// one page (less a little, to keep your place) in turns of the wheel
+	pageSteps() { return this.rect ? Math.max(1, (this.rect.h - gu(5)) / gu(10)) : 1; }
 	wheel(step) {
 		Glide.by(this, 'scroll', -step * gu(10), v => Math.max(0, Math.min(Math.max(0, this.contentH - this.rect.h), v)), () => this.app.repaintRect(this.rect));
 	}

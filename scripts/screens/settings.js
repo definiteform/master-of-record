@@ -663,6 +663,8 @@ class SettingsScreen {
 		const k = this.hitAt(x, y);
 		if (k && k.run) k.run();
 	}
+	// one page (less a little, to keep your place) in turns of the wheel
+	pageSteps() { return this.bodyR ? Math.max(1, (this.bodyR.h - gu(5)) / gu(8)) : 1; }
 	wheel(step) {
 		Glide.by(this, 'scroll', -step * gu(8), v => Math.max(0, Math.min(Math.max(0, this.contentH - this.bodyR.h), v)), () => this.app.repaintRect(this.rect));
 	}

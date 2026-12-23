@@ -20,13 +20,14 @@ class Palette {
 		const add = (kind, title, detail, run, keys = '') => out.push({ kind, title, detail, run, hay: (title + ' ' + detail + ' ' + keys).toLowerCase() });
 		NAV_ITEMS.filter(n => !n.run).forEach(n => add('command', 'Go to ' + n.label, 'Key ' + n.key, () => this.app.show(n.id), 'screen open show'));
 		add('command', 'Play or pause', 'Space', () => Flip.toggle(), 'resume');
-		add('command', 'Next track', '', () => fb.Next(), 'skip');
-		add('command', 'Previous track', '', () => fb.Prev(), 'back');
+		add('command', 'Next track', 'Ctrl+Right', () => fb.Next(), 'skip');
+		add('command', 'Previous track', 'Ctrl+Left', () => fb.Prev(), 'back');
 		add('command', 'Stop', '', () => Flip.stop());
 		add('command', 'Play a random album', 'Home', () => { this.app.show('home'); this.app.screens.home && this.app.screens.home.action('random'); }, 'shuffle');
 		add('command', 'Refresh Home', '', () => { this.app.show('home'); this.app.screens.home.refresh(); }, 'reload update');
 		add('command', 'Now playing view', 'Key N or Ctrl+J', () => this.app.nowPlaying(), 'full screen window big cover vu meter vinyl record spinning visualisation');
 		add('command', 'Mini player', 'Ctrl+M', () => this.app.toggleMini(), 'small compact miniature window bar card sleeve shrink');
+		add('command', 'Keyboard shortcuts', 'F1', () => this.app.openPanel('keys'), 'keys hotkeys help list');
 		add('command', 'foobar2000 preferences', '', () => fb.ShowPreferences(), 'options settings');
 		add('command', 'Settings', 'Every skin setting', () => this.app.show('settings'), 'options preferences setup configure');
 		add('command', 'Themes, day and night, text size', 'Gallery', () => this.app.themes(), 'theme colour color look dark light night');
