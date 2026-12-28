@@ -200,7 +200,7 @@ const App = {
 	get place() { return this.big ? 'now' : this.screenId; },
 	nowPlaying() {
 		if (this.small || this.big) return;
-		if (!this.stage) { const t0 = Date.now(); inc('ui/wattmeter.js'); inc('ui/beside.js'); inc('ui/stage.js'); this.stage = new Stage(this); log(`now playing view loaded in ${Date.now() - t0} ms`); }
+		if (!this.stage) { const t0 = Date.now(); inc('ui/wattmeter.js'); inc('ui/turntable.js'); inc('ui/beside.js'); inc('ui/stage.js'); this.stage = new Stage(this); log(`now playing view loaded in ${Date.now() - t0} ms`); }
 		this.stage.show();
 	},
 	// the player bar, and the now playing view when it is open

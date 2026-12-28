@@ -22,7 +22,7 @@ class Stage extends NowPlayingBar {
 	show() { this.open = true; this.hover = ''; this.app.tooltip(''); this.app.np.motion(); this.app.rail(); this.place(); this.refresh(); this.app.repaint(); }
 	hide() {
 		if (!this.open) return;
-		this.open = false; this.drag = ''; this.meters = null; this.motion(); this.app.tooltip('');
+		this.open = false; this.drag = ''; this.meters = null; this.motion(); this.app.tooltip(''); Turntable.clear();
 		this.app.rail(); this.app.np.refresh(); this.app.np.motion(); this.app.repaint();
 	}
 	// beside the rail, under the title bar; console style: between the bars at the top and bottom
@@ -42,7 +42,7 @@ class Stage extends NowPlayingBar {
 		this.next = this.coming();
 		const key = h ? h.Path + '|' + h.SubSong : '';
 		if (key !== this.bigKey) {
-			this.bigKey = key; this.discKey = '';
+			this.bigKey = key;
 			if (!h) this.big = null;
 			else utils.GetAlbumArtAsyncV2(window.ID, h, 0, false).then(res => { if (this.bigKey !== key) return; this.big = (res && res.image) || null; this.fit = null; this.app.repaint(); }).catch(() => {});
 		}
@@ -88,14 +88,14 @@ class Stage extends NowPlayingBar {
 		this.peek = peek; this.round = round && peek > cs * 0.2;
 		this.wordsR = { x: x0 + cs + peek + gap, y: top, w: words, h: room };
 		this.coverR = this.artR; this.vol = { x: -1000, y: -1000, w: 1, h: 1 }; this.volIcon = this.mediaR = this.textR = { x: -1000, y: -1000, w: 1, h: 1 };
-		this.discKey = '';
 	}
 
 	// ------------------------------------------------------------ the record
-	// The disc stands still and only its label turns: on a record nothing else shows that it
-	// turns, and a small square is quick to redraw. The bands lie where the side's tracks end.
+	// What turns: the label, and the glints the music leaves in the grooves (they lie in curved
+	// spokes, as a steady beat leaves them on a real record). The grooves look the same all the way round and the light
+	// stays where it is, so those stand still. The bands lie where the side's tracks end.
 	disc(size) {
-		const S = this.side, key = [this.media, size, S ? S.name + S.len + S.tracks.length : '', Theme.c.accent, this.d && this.d.catno].join('|');
+		const S = this.side, key = [this.media, size, S ? S.name + S.len + S.tracks.length : '', Theme.c.accent, Theme.c.onAccent].join('|');
 		if (this.discKey === key) return this.pic;
 		this.discKey = key;
 		const svg = (body, defs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs>${defs}</defs>${body}</svg>`, load = (xml, s) => { try { return gdi.LoadSVG(xml, s); } catch (e) { log('record picture failed:', e.message); return null; } };
@@ -110,21 +110,27 @@ class Stage extends NowPlayingBar {
 			<rect x="62" y="34" width="76" height="13" rx="2" fill="${ink}" fill-opacity="0.8"/><rect x="28" y="92" width="34" height="5" fill="${ink}" fill-opacity="0.5"/><rect x="28" y="102" width="24" height="5" fill="${ink}" fill-opacity="0.35"/>
 			<rect x="138" y="92" width="34" height="5" fill="${ink}" fill-opacity="0.5"/><rect x="50" y="138" width="100" height="5" fill="${ink}" fill-opacity="0.55"/><rect x="62" y="149" width="76" height="5" fill="${ink}" fill-opacity="0.4"/>
 			<circle cx="100" cy="100" r="11" fill="#0c0c0e"/>`);
-		return (this.pic = { body: load(body, size), label: load(label, lb), lb });
+		// the glints: thin arcs that fade at both ends, a quarter of the way round and then the same again
+		let seed = 7, arcs = ''; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+		const arc = (r, a, b, w, o) => { const p = d => `${(100 + r * Math.cos(d * Math.PI / 180)).toFixed(2)} ${(100 + r * Math.sin(d * Math.PI / 180)).toFixed(2)}`; arcs += `<path d="M${p(a)}A${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${p(b)}" fill="none" stroke="#fff" stroke-opacity="${o.toFixed(3)}" stroke-width="${w.toFixed(2)}"/>`; };
+		for (const [at, wide, o] of [[8, 13, 0.2], [52, 8, 0.12]]) for (let r = lr + 6; r < 94.5; r += 1.15) { const mid = at + (r - lr) * 0.42 + rnd() * 6, half = wide * (0.6 + rnd() * 0.8), v = o * (0.4 + rnd()); for (const k of [1, 0.8, 0.6, 0.4, 0.2]) arc(r, mid - half * k, mid + half * k, 0.75, v / 5); }
+		const glint = svg([0, 90, 180, 270].map(q => `<g transform="rotate(${q} 100 100)">${arcs}</g>`).join(''));
+		return (this.pic = { key, body: load(body, size), label: load(label, lb), glint: load(glint, size), lb });
 	}
-	// what shows of the record beside the cover, and the square its label turns in
-	// turning: only the label's square, with the quicker smoothing
+	rpm() { return this.media === 'shellac' ? 78 : /45 ?rpm/i.test(this.format) ? 45 : 33.333; }
+	// what shows of the record beside the cover, which is also what moves (labelR)
 	paintDisc(gr, turning = false) {
 		if (!this.round) return;
 		const a = this.artR;
 		if (Beside.has(this.media)) { this.labelR = Beside.draw(gr, { media: this.media, d: this.d, side: this.side, playing: fb.IsPlaying, fontOf: (size, bold) => this.font(size, bold), ...this.winding() }, a, this.peek, turning); return; }
-		const s = Math.round(a.w * 0.968), x = a.x + a.w + this.peek - s, y = a.y + Math.round((a.h - s) / 2), clip = { x: a.x + a.w, y: a.y, w: this.peek + 1, h: a.h };
-		this.labelR = null;
-		const p = this.disc(s), lx = x + Math.round((s - p.lb) / 2), ly = y + Math.round((s - p.lb) / 2), cut = Math.max(lx, clip.x);
-		this.labelR = { x: cut, y: ly, w: Math.max(1, lx + p.lb - cut), h: p.lb };
-		gr.PushClip(clip.x, clip.y, clip.w, clip.h);
-		if (p.body) { const L = this.labelR; if (turning && p.body.Width === s) gr.DrawImage(p.body, L.x, L.y, L.w, L.h, L.x - x, L.y - y, L.w, L.h); else gr.DrawImage(p.body, x, y, s, s, 0, 0, p.body.Width, p.body.Height); }
-		if (p.label) { gr.SetInterpolationMode(turning ? 3 : 7); gr.DrawImage(p.label, lx, ly, p.lb, p.lb, 0, 0, p.label.Width, p.label.Height, this.turn()); gr.SetInterpolationMode(0); }
+		const s = Math.round(a.w * 0.968), w = this.peek, y = a.y + Math.round((a.h - s) / 2), left = s - w; // left: how much of the disc is behind the cover
+		const p = this.disc(s), o = Math.round((s - p.lb) / 2), T = Turntable.at(this.rpm(), 4, w, s, p.lb);
+		const pic = Turntable.pic('disc', [p.key, w, Theme.c.bg].join('|'), T.i, w, s, Theme.c.bg, g => { if (p.body) g.DrawImage(p.body, -left, 0, s, s, 0, 0, p.body.Width, p.body.Height); if (p.glint) g.DrawImage(p.glint, -left, 0, s, s, 0, 0, p.glint.Width, p.glint.Height, T.i * T.step); });
+		const label = p.label && Turntable.pic('label', p.key, T.at, p.lb, p.lb, undefined, g => g.DrawImage(p.label, 0, 0, p.lb, p.lb, 0, 0, p.label.Width, p.label.Height, T.deg));
+		this.labelR = { x: a.x + a.w, y, w, h: s };
+		gr.PushClip(a.x + a.w, y, w, s);
+		gr.DrawImage(pic, a.x + a.w, y, w, s, 0, 0, w, s);
+		if (label) gr.DrawImage(label, a.x + a.w - left + o, y + o, p.lb, p.lb, 0, 0, p.lb, p.lb);
 		gr.PopClip();
 	}
 	// seconds into the side and its length: the side when its tracks are known, else the whole
@@ -135,7 +141,6 @@ class Stage extends NowPlayingBar {
 		if (len > 0 && n > 0 && n <= total) return { t: (n - 1) * len + t, T: total * len };
 		return { t, T: len > 0 ? len : 2700 };
 	}
-	turn() { const rpm = this.media === 'shellac' ? 78 : /45 ?rpm/i.test(this.format) ? 45 : 33.333; return fb.IsPlaying ? (this.smooth * rpm * 6) % 360 : 0; }
 
 	// ------------------------------------------------------------ meters
 	get meter() { const v = Settings.get('stage.meters'); return STAGE_METERS.some(([k]) => k === v) ? v : 'vu'; }
@@ -229,7 +234,7 @@ class Stage extends NowPlayingBar {
 			const s = this.waveR, at = this.cutAt(this.pieces(), fb.PlaybackLength, this.smooth), was = this.cut === undefined ? at : this.cut;
 			if (Math.abs(at - was) >= 0.1) { const a = Math.floor(Math.min(at, was)), b = Math.ceil(Math.max(at, was)); if (b - a < px(60)) { only.line = 1; R.push({ x: s.x + a - 1, y: s.y, w: b - a + px(2) + 2, h: s.h }); } else { this.app.repaintRect(this.rect); return; } }
 		}
-		if (due('spin', spin) && this.round && this.labelR) { only.spin = 1; R.push(this.labelR); }
+		if (due('spin', spin) && this.round && this.labelR) { only.spin = 1; Turntable.step(); R.push(this.labelR); }
 		if (due('met', met) && this.metersR && this.meter !== 'off') { only.met = 1; R.push(this.metersR); }
 		if (!R.length) return;
 		const fresh = !Paint.area; // nothing else is waiting to be drawn

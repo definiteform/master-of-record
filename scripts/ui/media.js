@@ -57,7 +57,7 @@ const Media = (() => {
 			<path d="${sector(13.6, 30.4, 318, 326)}" fill="#ffffff" fill-opacity="0.5"/>`;
 		// the print on the mirror band, which shows that the disc turns
 		const print = `<path d="${sector(11.6, 13.2, 190, 300)}" fill="#3c4250" fill-opacity="0.75"/><path d="${sector(11.6, 13.2, 40, 62)}${sector(11.6, 13.2, 70, 78)}${sector(11.6, 13.2, 86, 108)}" fill="#3c4250" fill-opacity="0.75"/>`;
-		return { layers: [{ svg: svg(body, defs) }, { svg: svg(light + print, defs), spin: 200 }], still: svg(body + light, defs) };
+		return { layers: [{ svg: svg(body, defs) }, { svg: svg(light + print, defs), spin: 200 }] };
 	}
 
 	// ---------------------------------------------------------------- reel of tape
@@ -170,7 +170,7 @@ const Media = (() => {
 
 	return {
 		NAMES, kindOf,
-		still(kind) { return def(kind).still; }, // a CD without the print that turns
+		bare(kind) { return def(kind).layers[0].svg; }, // a CD without its light and print
 		name(kind) { return NAMES[kind] || ''; },
 		moves(kind) { const d = def(kind); return !!(d && (d.bars || d.layers.some(l => l.spin))); },
 		// draw at x, y in a size x size square; t = seconds of play (0 = still)

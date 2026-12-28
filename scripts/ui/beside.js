@@ -1,8 +1,7 @@
 'use strict';
 // What stands beside the cover in the now playing view when it is not a record: a CD, a
-// cassette or a reel of tape. Turning a whole large disc 30 times a second is too much work,
-// so only what has to move is drawn again: the printed ring in the middle of a CD (the light
-// on a disc stays where the light is), and a tape's hubs and packs. The tape winds from the
+// cassette or a reel of tape. A CD turns whole, with its rainbow, from positions drawn
+// beforehand (ui/turntable.js). Of a tape only what moves is drawn again: hubs and packs. The tape winds from the
 // left hub to the right one as the side plays, each at the speed its pack gives it.
 
 const Beside = (() => {
@@ -34,14 +33,18 @@ const Beside = (() => {
 		}
 		const bits = '1011001110100101100011010111001'; for (let i = 0; i < bits.length; i++) if (bits[i] === '1') { const q = Math.PI * (0.36 + i * 0.011), [x0, y0] = at(r - 0.75 * u, q), [x1, y1] = at(r + 0.75 * u, q); g.DrawLine(x0, y0, x1, y1, Math.max(1, 0.2 * u), ink); }
 		im.ReleaseGraphics(g);
-		return { body: load(Media.still(st.media), s), ring: im, d };
+		// the rainbow, twice: the same after half a turn
+		const wedge = (r0, r1, from, to) => { const q = (rr, deg) => `${(32 + rr * Math.cos(deg * Math.PI / 180)).toFixed(2)} ${(32 + rr * Math.sin(deg * Math.PI / 180)).toFixed(2)}`; return `M${q(r1, from)}A${r1} ${r1} 0 0 1 ${q(r1, to)}L${q(r0, to)}A${r0} ${r0} 0 0 0 ${q(r0, from)}Z`; };
+		const BOW = ['#ff6f91', '#ffb86b', '#ffe066', '#7dffb2', '#5ee7ff', '#6f9bff', '#b77bff'], one = BOW.map((col, i) => [2.2, 1.2, 0].map(m => `<path d="${wedge(13.6, 30.4, -28 + i * 8 - m * 2, -20 + i * 8 + m * 2)}" fill="${col}" fill-opacity="0.15"/>`).join('')).join('') + `<path d="${wedge(13.6, 30.4, -2, 5)}" fill="#fff" fill-opacity="0.35"/><path d="${wedge(13.6, 30.4, 74, 92)}" fill="#fff" fill-opacity="0.22"/>`;
+		return { body: load(Media.bare(st.media), s), bow: load(svg(`<g>${one}</g><g transform="rotate(180 32 32)">${one}</g>`), s), ring: im, d };
 	}
-	function cd(gr, st, x, y, s, p) {
-		const lx = x + Math.round((s - p.d) / 2), ly = y + Math.round((s - p.d) / 2);
-		if (st.turning) blit(gr, p.body, x, y, s, st.moveR); else put(gr, p.body, x, y, s, s);
-		gr.SetInterpolationMode(st.turning ? 3 : 7); put(gr, p.ring, lx, ly, p.d, p.d, st.playing ? st.t * 300 % 360 : 0); gr.SetInterpolationMode(0);
+	function cd(gr, st, x, y, s, p, key) {
+		const R = st.moveR, left = R.x - x, o = Math.round((s - p.d) / 2), T = Turntable.at(50, 2, R.w, s, p.d), bg = Theme.c.bg;
+		const pic = Turntable.pic('disc', [key, R.w, bg].join('|'), T.i, R.w, s, bg, g => { put(g, p.body, -left, 0, s, s); put(g, p.bow, -left, 0, s, s, T.i * T.step); });
+		const ring = Turntable.pic('label', key, T.at, p.d, p.d, undefined, g => put(g, p.ring, 0, 0, p.d, p.d, T.deg));
+		put(gr, pic, R.x, y, R.w, s); put(gr, ring, x + o, y + o, p.d, p.d);
 	}
-	const cdMoves = (x, y, s) => { const d = Math.round(s * 0.43), o = Math.round((s - d) / 2); return { x: x + o, y: y + o, w: d, h: d }; };
+	const cdMoves = (x, y, s) => ({ x, y, w: s, h: s });
 	// the part of a picture inside r, one to one
 	const blit = (gr, im, x, y, s, r) => { if (!im) return; const k = im.Width / s; gr.DrawImage(im, r.x, r.y, r.w, r.h, (r.x - x) * k, (r.y - y) * k, r.w * k, r.h * k); };
 
@@ -124,8 +127,8 @@ const Beside = (() => {
 			const m = K[2](x, y, s), left = Math.max(m.x, a.x + a.w), move = { x: left, y: m.y, w: Math.max(1, m.x + m.w - left), h: m.h }, all = { x: a.x + a.w, y: a.y, w: peek + 1, h: a.h }, clip = turning ? move : all;
 			st.turning = turning; st.moveR = move;
 			gr.PushClip(clip.x, clip.y, clip.w, clip.h);
-			if (turning) gr.FillSolidRect(clip.x, clip.y, clip.w, clip.h, Theme.c.bg); // a disc has see-through parts
-			K[1](gr, st, x, y, s, made.p);
+			if (turning && K[0] !== makeCd) gr.FillSolidRect(clip.x, clip.y, clip.w, clip.h, Theme.c.bg);
+			K[1](gr, st, x, y, s, made.p, key);
 			gr.PopClip();
 			return move;
 		},
