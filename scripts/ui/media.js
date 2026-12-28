@@ -2,8 +2,8 @@
 // What a release was issued on, as a small picture of the real thing: a vinyl record,
 // a CD, a cassette, a reel of tape, or a digital file. Drawn from SVG (no image files,
 // see-through around the object) and turned into bitmaps once per size. The parts that
-// turn in real life turn while the music plays: the record, the reel, the cassette's
-// hubs; a file's level bars move.
+// turn in real life turn while the music plays: the record, the CD, the reel, the
+// cassette's hubs (tape hubs anticlockwise); a file's level bars move.
 
 const Media = (() => {
 	// ---------------------------------------------------------------- shapes (64 x 64)
@@ -40,7 +40,8 @@ const Media = (() => {
 
 	// ---------------------------------------------------------------- CD
 	// The silver read side: the clear centre with its stacking ring, the mirror band,
-	// the data area with the rainbow the light makes on it (it stays where the light is).
+	// the data area with the rainbow the light makes on it. (The light really stays where it is,
+	// and does so in the large picture; in a small one it turns, or nothing would seem to.)
 	function cd(kind) {
 		const tint = kind === 'sacd' ? ['#efe1b0', '#fff6dc', '#cdb46a'] : kind === 'video' ? ['#cfe0f6', '#f2f7ff', '#8fb0dc'] : ['#d7dbe2', '#f6f7f9', '#aeb4be'];
 		const defs = `<linearGradient id="s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${tint[0]}"/><stop offset="0.5" stop-color="${tint[1]}"/><stop offset="1" stop-color="${tint[2]}"/></linearGradient>
@@ -50,11 +51,13 @@ const Media = (() => {
 			<path fill-rule="evenodd" fill="#ffffff" fill-opacity="0.14" stroke="#ffffff" stroke-opacity="0.45" stroke-width="0.4" d="${circ(32, 32, 11)}${circ(32, 32, 3.9)}"/>
 			<circle cx="32" cy="32" r="7.6" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="0.6"/>
 			<circle cx="32" cy="32" r="12.6" fill="none" stroke="#ffffff" stroke-opacity="0.7" stroke-width="1.6"/>
-			<circle cx="32" cy="32" r="27.2" fill="none" stroke="#000000" stroke-opacity="0.08" stroke-width="0.5"/>
-			<path d="${sector(13.6, 30.4, 300, 345)}" fill="url(#r1)" fill-opacity="0.55"/>
+			<circle cx="32" cy="32" r="27.2" fill="none" stroke="#000000" stroke-opacity="0.08" stroke-width="0.5"/>`;
+		const light = `<path d="${sector(13.6, 30.4, 300, 345)}" fill="url(#r1)" fill-opacity="0.55"/>
 			<path d="${sector(13.6, 30.4, 120, 165)}" fill="url(#r2)" fill-opacity="0.45"/>
 			<path d="${sector(13.6, 30.4, 318, 326)}" fill="#ffffff" fill-opacity="0.5"/>`;
-		return { layers: [{ svg: svg(body, defs) }] };
+		// the print on the mirror band, which shows that the disc turns
+		const print = `<path d="${sector(11.6, 13.2, 190, 300)}" fill="#3c4250" fill-opacity="0.75"/><path d="${sector(11.6, 13.2, 40, 62)}${sector(11.6, 13.2, 70, 78)}${sector(11.6, 13.2, 86, 108)}" fill="#3c4250" fill-opacity="0.75"/>`;
+		return { layers: [{ svg: svg(body, defs) }, { svg: svg(light + print, defs), spin: 200 }], still: svg(body + light, defs) };
 	}
 
 	// ---------------------------------------------------------------- reel of tape
@@ -76,7 +79,7 @@ const Media = (() => {
 			<path fill-rule="evenodd" fill="#17171a" d="${circ(32, 32, 9.6)}${circ(32, 32, 6.2)}"/>${slots}${screws}
 			<rect x="27.6" y="3.6" width="8.8" height="7.6" fill="#121214"/><rect x="29" y="5" width="6" height="0.9" fill="#ffffff" fill-opacity="0.8"/><rect x="29.6" y="7.8" width="4.8" height="0.7" fill="#ffffff" fill-opacity="0.5"/>`;
 		const sheen = svg(`<path d="${sector(27, 30.6, 200, 250)}" fill="#ffffff" fill-opacity="0.35"/>`);
-		return { layers: [{ svg: svg(body, defs), spin: 140 }, { svg: sheen }] };
+		return { layers: [{ svg: svg(body, defs), spin: -140 }, { svg: sheen }] };
 	}
 
 	// ---------------------------------------------------------------- cassette
@@ -106,7 +109,7 @@ const Media = (() => {
 		let teeth = '';
 		for (let k = 0; k < 6; k++) teeth += `<path d="${sector(2.45, 3.1, k * 60 - 10, k * 60 + 10, 8, 8)}" fill="#f4f4f6"/>`;
 		const hub = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill-rule="evenodd" fill="#f4f4f6" d="${circ(8, 8, 4.2)}${circ(8, 8, 3.05)}"/>${teeth}</svg>`;
-		return { layers: [{ svg: svg(body, defs) }, ...HUBS.map(([x, y]) => ({ svg: hub, spin: 160, at: [x, y, 8.4] }))] };
+		return { layers: [{ svg: svg(body, defs) }, ...HUBS.map(([x, y]) => ({ svg: hub, spin: -160, at: [x, y, 8.4] }))] };
 	}
 
 	// ---------------------------------------------------------------- digital file
@@ -163,8 +166,11 @@ const Media = (() => {
 		return bitmap('bar' + level, xml, w);
 	}
 
+	const angle = (l, t) => (l.spin && t ? ((t * l.spin) % 360 + 360) % 360 : 0);
+
 	return {
 		NAMES, kindOf,
+		still(kind) { return def(kind).still; }, // a CD without the print that turns
 		name(kind) { return NAMES[kind] || ''; },
 		moves(kind) { const d = def(kind); return !!(d && (d.bars || d.layers.some(l => l.spin))); },
 		// draw at x, y in a size x size square; t = seconds of play (0 = still)
@@ -183,11 +189,11 @@ const Media = (() => {
 			d.layers.forEach((l, i) => {
 				if (l.at) {
 					const [cx, cy, r] = l.at, w = Math.round(2 * r * size / 64), img = bitmap(kind + i, l.svg, w);
-					if (img) gr.DrawImage(img, Math.round(x + cx * size / 64 - w / 2), Math.round(y + cy * size / 64 - w / 2), w, w, 0, 0, img.Width, img.Height, l.spin && t ? (t * l.spin) % 360 : 0);
+					if (img) gr.DrawImage(img, Math.round(x + cx * size / 64 - w / 2), Math.round(y + cy * size / 64 - w / 2), w, w, 0, 0, img.Width, img.Height, angle(l, t));
 					return;
 				}
 				const img = bitmap(kind + i, l.svg, size);
-				if (img) gr.DrawImage(img, x, y, size, size, 0, 0, img.Width, img.Height, l.spin && t ? (t * l.spin) % 360 : 0);
+				if (img) gr.DrawImage(img, x, y, size, size, 0, 0, img.Width, img.Height, angle(l, t));
 			});
 		},
 	};

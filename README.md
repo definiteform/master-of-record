@@ -154,10 +154,11 @@ There's a search bar at the top, too. On Home you can just start typing.
 
 [![Now playing](docs/screenshots/now-playing.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/now-playing.png)
 
-A big view of what's on: the cover with its record beside it, turning while it plays, the
-label and catalogue number, what comes next, and the waveform of the whole side. The meters can
-be VU, peak, spectrum or off, and the VU meters come in your theme's colours or as blue glass
-with a watt scale. Press **N**, or **Ctrl+J**.
+A big view of what's on: the cover with its record, CD, cassette or reel beside it, turning while
+it plays, the label and catalogue number, what comes next, and the waveform of the whole side. On
+a cassette the tape winds from one hub to the other as the side goes on. The meters can be VU,
+peak, spectrum or off, and the VU meters come in your theme's colours or as blue glass with a
+watt scale. Press **N**, or **Ctrl+J**.
 
 [![Now playing with the blue glass meters](docs/screenshots/now-playing-blue.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/now-playing-blue.png)
 

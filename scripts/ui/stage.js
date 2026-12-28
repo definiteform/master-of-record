@@ -1,6 +1,6 @@
 'use strict';
 // The now playing view: everything beside the rail for what is playing. The cover with its record beside
-// it, level meters, what comes next, and the waveform of the whole side. Opened from the player
+// it (or its CD, cassette or reel: ui/beside.js), level meters, what comes next, and the waveform of the whole side. Opened from the player
 // bar, the rail, N or Ctrl+J; another screen on the rail takes its place. It is a player bar of its own (ui/nowplaying.js) that is only
 // drawn larger, so seeking, the side and the end of a side work the same.
 // Movement follows Settings, Look. Each moving thing redraws only its own square.
@@ -79,7 +79,7 @@ class Stage extends NowPlayingBar {
 		this.waveR = this.seek = { x: x + m, y: cy - gu(1.5) - wh, w: Math.max(px(100), w - m * 2), h: wh };
 		// the cover and its record on the left, the words on the right
 		const top = y + gu(tight ? 7 : 9), room = this.waveR.y - gu(tight ? 2 : 4) - top, gap = gu(w > gu(150) ? 8 : 4);
-		const round = /^(vinyl|shellac|cd|sacd|video)$/.test(this.media || ''), words = Math.min(gu(100), Math.max(gu(30), Math.floor(w * 0.4)));
+		const round = /^(vinyl|shellac)$/.test(this.media || '') || Beside.has(this.media), words = Math.min(gu(100), Math.max(gu(30), Math.floor(w * 0.4)));
 		const peekOf = s => (round ? Math.round(s * 0.645) : 0);
 		let cs = Math.max(gu(8), Math.min(room, gu(78)));
 		while (cs > gu(8) && m * 2 + cs + peekOf(cs) * (w > gu(150) ? 1 : 0.4) + gap + words > w) cs -= gu(1);
@@ -116,15 +116,24 @@ class Stage extends NowPlayingBar {
 	// turning: only the label's square, with the quicker smoothing
 	paintDisc(gr, turning = false) {
 		if (!this.round) return;
-		const a = this.artR, s = Math.round(a.w * 0.968), x = a.x + a.w + this.peek - s, y = a.y + Math.round((a.h - s) / 2), clip = { x: a.x + a.w, y: a.y, w: this.peek + 1, h: a.h };
+		const a = this.artR;
+		if (Beside.has(this.media)) { this.labelR = Beside.draw(gr, { media: this.media, d: this.d, side: this.side, playing: fb.IsPlaying, fontOf: (size, bold) => this.font(size, bold), ...this.winding() }, a, this.peek, turning); return; }
+		const s = Math.round(a.w * 0.968), x = a.x + a.w + this.peek - s, y = a.y + Math.round((a.h - s) / 2), clip = { x: a.x + a.w, y: a.y, w: this.peek + 1, h: a.h };
 		this.labelR = null;
-		if (/^(cd|sacd|video)$/.test(this.media)) { gr.PushClip(clip.x, clip.y, clip.w, clip.h); Media.draw(gr, this.media, x, y, s, 0); gr.PopClip(); return; }
 		const p = this.disc(s), lx = x + Math.round((s - p.lb) / 2), ly = y + Math.round((s - p.lb) / 2), cut = Math.max(lx, clip.x);
 		this.labelR = { x: cut, y: ly, w: Math.max(1, lx + p.lb - cut), h: p.lb };
 		gr.PushClip(clip.x, clip.y, clip.w, clip.h);
 		if (p.body) { const L = this.labelR; if (turning && p.body.Width === s) gr.DrawImage(p.body, L.x, L.y, L.w, L.h, L.x - x, L.y - y, L.w, L.h); else gr.DrawImage(p.body, x, y, s, s, 0, 0, p.body.Width, p.body.Height); }
 		if (p.label) { gr.SetInterpolationMode(turning ? 3 : 7); gr.DrawImage(p.label, lx, ly, p.lb, p.lb, 0, 0, p.label.Width, p.label.Height, this.turn()); gr.SetInterpolationMode(0); }
 		gr.PopClip();
+	}
+	// seconds into the side and its length: the side when its tracks are known, else the whole
+	// release by track number, else this track
+	winding() {
+		const S = this.side, len = fb.IsPlaying ? fb.PlaybackLength : 0, t = fb.IsPlaying ? this.smooth : 0, n = this.d ? parseInt(this.d.pos, 10) || 0 : 0, total = this.d ? this.d.total : 0;
+		if (S && S.len > 0) return { t: fb.IsPlaying ? S.tracks[S.me].from + t : 0, T: S.len };
+		if (len > 0 && n > 0 && n <= total) return { t: (n - 1) * len + t, T: total * len };
+		return { t, T: len > 0 ? len : 2700 };
 	}
 	turn() { const rpm = this.media === 'shellac' ? 78 : /45 ?rpm/i.test(this.format) ? 45 : 33.333; return fb.IsPlaying ? (this.smooth * rpm * 6) % 360 : 0; }
 
