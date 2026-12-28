@@ -55,7 +55,7 @@ const Chron = {
 			if (!e) {
 				const names = artist ? r[1].split('\u0003').map(s => s.trim()).filter(Boolean) : splitLabels(r[3]), ids = Names.ids(artist ? r[0] : r[2]);
 				rels.set(k, e = { k, r, names, ids: ids.length === names.length ? ids : names.length === 1 ? ids.slice(0, 1) : [], n: 0 });
-				e.ids = e.names.map((s, i) => e.ids[i] || Names.idOf(o.mode, s, '')); // two of one name in the library: which one it is
+				e.ids = e.names.map((s, i) => (artist ? Names.sure(s, e.ids[i] ? (e.names.length > 1 ? [e.ids[i]] : ids) : []) : e.ids[i]) || Names.idOf(o.mode, s, '')); // two of one name in the library: which one it is
 				e.comp = /compilation/i.test(r[4]) || /^(1|yes|true)$/i.test(r[5]) || /compilation/i.test(r[6]) || this.VARIOUS.test(r[1]);
 				e.own = this.finest(r[8].split('\u0004')); e.first = this.day(r[7]);
 				if (!e.first || (e.own && e.own.slice(0, 4) < e.first.slice(0, 4))) e.first = e.own || e.first;

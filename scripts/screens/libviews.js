@@ -238,6 +238,7 @@ class LibViews {
 		while (dir.includes('\\')) { dir = dir.slice(0, dir.lastIndexOf('\\')); if (utils.IsDirectory(dir + '\\')) { utils.Run('explorer.exe', `"${dir}\\"`); return; } }
 	}
 	act(r, kind) {
+		if (kind === 'dupe') return [r.dupe[0].copies.length > 2 ? 'Show them all' : 'Show both', () => Dupes.show({ rid: r.rid, copies: r.dupe.flatMap(d => d.copies) }), 'Puts the copies one after the other in a playlist called Rip check'];
 		if (kind === 'miss' || kind === 'mixed') return ['Show tracks', () => this.showTracks(r), 'Puts the album in a playlist called Rip check'];
 		if (kind === 'lossy' && r.rid && DiscogsCollection.owned(r.rid)) {
 			const on = ToRip.has('again', r.rid);
@@ -289,6 +290,8 @@ class LibViews {
 	checkMenu(o, x, y) {
 		const r = o.r, m = new SkinMenu(), h = RipCheck.handle(r) || this.lib.handleOf(r), kinds = [...o.show, ...o.off];
 		m.AppendMenuItem(0, 1, 'Play'); m.AppendMenuItem(0, 2, 'Show tracks'); m.AppendMenuItem(h ? 0 : 1, 3, 'Show in Details'); m.AppendMenuItem(h ? 0 : 1, 4, 'Show in folder');
+		const copies = r.dupe ? r.dupe.flatMap(d => d.copies) : [];
+		copies.forEach((q, i) => m.AppendMenuItem(0, 100 + i, 'Open: ' + Dupes.short(q.home, copies)));
 		m.AppendMenuSeparator();
 		if (r.rid) m.AppendMenuItem(0, 5, 'Release on Discogs \u2197');
 		if (Discogger.installed()) m.AppendMenuItem(0, 6, r.rid ? 'Tag with Discogs\u2026' : 'Find on Discogs and tag\u2026');
@@ -304,6 +307,7 @@ class LibViews {
 			else if (id === 5) Actions.openDiscogs('release', r.rid);
 			else if (id === 6) Discogger.tag(this.items(r));
 			else if (id === 7) { ToRip.mark('again', r.rid, !ToRip.has('again', r.rid)); this.app.repaintRect(this.lib.rect); }
+			else if (id >= 100) Dupes.open(copies[id - 100]);
 			else if (id >= 20) { const k = kinds[id - 20]; RipCheck.hide(r, [k], !o.off.includes(k)); }
 		});
 	}

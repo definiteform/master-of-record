@@ -27,6 +27,8 @@ inc('core/lastfm.js');
 inc('core/plays.js');
 inc('core/move.js');
 inc('core/discs.js');
+inc('core/ripcheck.js');
+inc('core/dupes.js');
 inc('core/grouping.js');
 inc('core/chron.js');
 inc('core/labels.js');
@@ -173,11 +175,12 @@ const App = {
 		log(`ready in ${this.readyMs} ms (screen ${window.DPI || 96} dpi, ${this.title.visible() ? 'skin title bar' : 'foobar2000 title bar'})`);
 		setTimeout(() => { try { LibraryMove.announce(); } catch (e) { log('move: ' + e.message); } }, 1500);
 		// the names list: the saved one at once; read again in the background once the library is ready
-		Names.init();
+		Names.init(); Dupes.init();
 		const namesWait = window.SetInterval(() => {
 			if (!fb.IsLibraryInitialised || !fb.IsLibraryInitialised()) return;
 			window.ClearInterval(namesWait);
 			window.SetTimeout(() => { if (Date.now() - (Names.builtAt || 0) > 15000) Names.buildAsync(); }, Names.reg ? 5000 : 0); // unless a library change just did
+			Dupes.soon(12000);
 		}, 250);
 	},
 
@@ -527,11 +530,12 @@ function libChanged(handles) {
 	if (tags) { DiscogsCollection.libraryChanged(); Names.libraryChanged(handles); LovedLabels.libraryChanged(); }
 	if (App.screens.home) App.screens.home.libraryChanged();
 	if (lib) lib.libraryChanged(handles, tags);
+	if (tags && handles) Dupes.soon(6000);
 	if (tags && App.screens.biography) App.screens.biography.libraryChanged();
 	if (tags) Covers.forget(handles);
 }
-function on_library_items_added() { libChanged(); }
-function on_library_items_removed() { libChanged(); }
+function on_library_items_added() { libChanged(); Dupes.soon(6000); }
+function on_library_items_removed() { libChanged(); Dupes.soon(6000); }
 function on_library_items_changed(handles) { libChanged(handles); }
 function on_item_played() { libChanged(); }
 // tags rewritten (foo_discogger, the tag editor): the playlist re-reads its rows,

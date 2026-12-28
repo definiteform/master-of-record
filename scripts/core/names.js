@@ -6,13 +6,17 @@
 //     the same one, so merged ("Rhino Records" and "Rhino Records (2)" with
 //     the same label ID are one label);
 //   - different IDs: different artists or labels that share a name, so kept
-//     apart, each with a short hint after the name (its country, years or ID).
+//     apart, each with a short hint after the name (its country, years or ID). One
+//     that most of the tracks belong to keeps the plain name.
+// An artist's ID tag can name more people than the album artist: a duet lists both, and
+// a track by someone else on the album lists them instead. Such an ID says nothing about
+// the album artist when other tracks tell which ID is really theirs.
 // The registry is one pass over the library. It is read in a background Worker
 // (no freeze), kept in the skin database so the next start has it at once, and
 // read again only when changed tracks bring a name or an ID it doesn't know yet
 // (a play count changing doesn't).
 
-const NAMES_TF = () => '$meta_sep(discogs_label,$char(3))$char(1)$meta_sep(discogs_label_id,$char(3))$char(1)%album artist%$char(1)%discogs_artist_id%$char(1)%discogs_country%$char(1)' + TAG.YEAR;
+const NAMES_TF = () => '$meta_sep(discogs_label,$char(3))$char(1)$meta_sep(discogs_label_id,$char(3))$char(1)%album artist%$char(1)%discogs_artist_id%$char(1)%discogs_country%$char(1)' + TAG.YEAR + '$char(1)[%artist%]';
 
 // Runs in a Worker (Worker.RunAsync), so it must be self-contained: the pattern
 // and the name-number rule come in as text. Returns the registry as plain arrays.
@@ -29,26 +33,59 @@ function namesJob(tf, numSrc, numFlags) {
 		if (!raw || raw === '?') return;
 		const name = strip(raw), base = name.toLowerCase();
 		let e = reg[kind].get(base);
-		if (!e) reg[kind].set(base, (e = { forms: new Map(), byId: new Map(), rawId: new Map(), raws: new Map() }));
+		if (!e) reg[kind].set(base, (e = { forms: new Map(), byId: new Map(), rawId: new Map(), raws: new Map(), strays: new Set() }));
 		e.forms.set(name, (e.forms.get(name) || 0) + 1);
 		e.raws.set(raw, id || e.raws.get(raw) || '');
 		if (!id) return;
 		let x = e.byId.get(id);
-		if (!x) e.byId.set(id, (x = { countries: new Map(), others: new Map(), min: 9999, max: 0 }));
+		if (!x) e.byId.set(id, (x = { countries: new Map(), others: new Map(), min: 9999, max: 0, n: 0 }));
+		x.n++;
 		if (country && country !== '?') x.countries.set(country, (x.countries.get(country) || 0) + 1);
 		if (other && other !== '?') { other = strip(other); x.others.set(other, (x.others.get(other) || 0) + 1); }
 		const y = parseInt(year, 10);
 		if (y > 1000) { x.min = Math.min(x.min, y); x.max = Math.max(x.max, y); }
 		if (!e.rawId.has(raw)) e.rawId.set(raw, id);
 	};
+	// whose ID is it: sure when a track has one ID and is by the album artist alone
+	const text = s => String(s || '').trim(), sure = new Map(), home = new Map(), seen = new Map(), others = new Map();
+	const note = (m, k, id) => { let x = m.get(k); if (!x) m.set(k, (x = new Map())); x.set(id, (x.get(id) || 0) + 1); };
+	const own = (v, l) => l.length === 1 && (!v[6] || strip(text(v[6])).toLowerCase() === strip(text(v[2])).toLowerCase());
+	const most = m => { let best = '', n = 0; if (m) for (const [k, c] of m) if (c > n) { best = k; n = c; } return best; };
+	const words = s => new Set(s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2 && w !== 'the' && w !== 'and'));
+	for (const row of rows) {
+		const v = row.split('\u0001'), raw = text(v[2]), l = ids(v[3]);
+		if (!raw || raw === '?' || !l.length) continue;
+		if (own(v, l)) { note(sure, raw, l[0]); note(home, l[0], strip(raw).toLowerCase()); }
+		else { others.set(raw, (others.get(raw) || 0) + 1); for (const id of new Set(l)) note(seen, raw, id); }
+	}
+	const memo = new Map();
+	const artistId = v => {
+		const raw = text(v[2]), l = ids(v[3]);
+		if (!raw || !l.length) return '';
+		const mine = own(v, l), k = raw + '\u0001' + mine + l.join();
+		let id = memo.get(k);
+		if (id !== undefined) return id;
+		const s = sure.get(raw), base = strip(raw).toLowerCase(), at = x => most(home.get(x));
+		if (mine) {
+			// one ID, but it is someone else's (their name has it far more), and this name has its own
+			id = l[0];
+			const h = at(id), w = words(base);
+			if (h !== base && [...s.keys()].some(x => x !== id && at(x) === base) && ![...words(h)].some(x => w.has(x))) id = '';
+		} else if (s) id = l.find(x => s.has(x)) || '';
+		else { const c = seen.get(raw); id = l.reduce((a, b) => (c.get(b) > c.get(a) ? b : a)); if (c.get(id) * 2 < others.get(raw)) id = ''; } // ("Various", with the IDs of each track's artist)
+		memo.set(k, id);
+		return id;
+	};
 	for (const row of rows) {
 		const v = row.split('\u0001');
 		const labels = v[0] && v[0] !== '?' ? v[0].split('\u0003').flatMap(split) : [], lids = ids(v[1]);
 		labels.forEach((l, i) => add('label', l, labels.length === lids.length ? lids[i] : labels.length === 1 ? lids[0] : '', v[4], v[5], v[2]));
-		add('artist', v[2], ids(v[3])[0] || '', v[4], v[5], labels[0]);
+		const aid = artistId(v), first = ids(v[3])[0] || '';
+		add('artist', v[2], aid, v[4], v[5], labels[0]);
+		if (first && first !== aid) { const e = reg.artist.get(strip(text(v[2])).toLowerCase()); if (e) e.strays.add(first); }
 	}
 	const out = {};
-	for (const k of ['label', 'artist']) out[k] = [...reg[k]].map(([base, e]) => [base, [...e.forms], [...e.byId].map(([id, x]) => [id, [...x.countries], [...x.others], x.min, x.max]), [...e.rawId], [...e.raws]]);
+	for (const k of ['label', 'artist']) out[k] = [...reg[k]].map(([base, e]) => [base, [...e.forms], [...e.byId].map(([id, x]) => [id, [...x.countries], [...x.others], x.min, x.max, x.n]), [...e.rawId], [...e.raws], [...e.strays]]);
 	return { reg: out, evalMs: t1 - t0, totalMs: Date.now() - t0 };
 }
 
@@ -58,8 +95,8 @@ const Names = {
 	// plain arrays (from the Worker or the skin database) back into Maps
 	revive(o) {
 		const reg = { label: new Map(), artist: new Map() };
-		for (const k of ['label', 'artist']) for (const [base, forms, byId, rawId, raws] of o[k] || []) {
-			reg[k].set(base, { label: k === 'label', forms: new Map(forms), byId: new Map(byId.map(([id, c, ot, min, max]) => [id, { countries: new Map(c), others: new Map(ot), min, max }])), rawId: new Map(rawId), raws: new Map(raws) });
+		for (const k of ['label', 'artist']) for (const [base, forms, byId, rawId, raws, strays] of o[k] || []) {
+			reg[k].set(base, { label: k === 'label', forms: new Map(forms), byId: new Map(byId.map(([id, c, ot, min, max, n]) => [id, { countries: new Map(c), others: new Map(ot), min, max, n: n || 0 }])), rawId: new Map(rawId), raws: new Map(raws), strays: new Set(strays || []) });
 		}
 		return reg;
 	},
@@ -91,7 +128,7 @@ const Names = {
 			raw = String(raw || '').trim();
 			if (!raw || raw === '?') return true;
 			const e = this.reg[kind].get(this.strip(raw).toLowerCase());
-			return !!e && e.raws.has(raw) && (!id || e.byId.has(id));
+			return !!e && e.raws.has(raw) && (!id || e.byId.has(id) || e.strays.has(id));
 		};
 		for (const row of rows) {
 			const v = row.split('\u0001');
@@ -152,6 +189,14 @@ const Names = {
 		return e.rawId.get(String(raw).trim()) || '';
 	},
 
+	// which of a track's artist IDs (a list) stands for this name; '' when none is known to
+	sure(raw, ids) {
+		const e = this.entry('artist', raw);
+		if (!e) return ids[0] || '';
+		if (!e.byId.size) return e.strays.size ? '' : ids[0] || '';
+		return ids.find(id => e.byId.has(id)) || e.rawId.get(String(raw).trim()) || (e.byId.size === 1 ? [...e.byId.keys()][0] : '');
+	},
+
 	// how the name is written most often, without the number
 	form(e, raw) {
 		let best = this.strip(String(raw).trim()), n = -1;
@@ -179,7 +224,10 @@ const Names = {
 				for (const o of x.others.keys()) e.withOther.set(o, (e.withOther.get(o) || 0) + 1);
 			}
 		}
-		const mine = e.byId.get(id), t = e.tops.get(id) || { c: '', w: '' };
+		const mine = e.byId.get(id); let rest = 0;
+		for (const [i, x] of e.byId) if (i !== id) rest += x.n;
+		if (mine && mine.n >= rest * 4 && mine.n) { e.hints.set(id, ''); return ''; } // the one you'd mean by that name
+		const t = e.tops.get(id) || { c: '', w: '' };
 		if (t.c && e.topCount.get(t.c) === 1) h = t.c;
 		else if (!e.label && t.w && e.withOther.get(t.w) === 1) h = t.w;
 		else {
@@ -198,7 +246,8 @@ const Names = {
 		if (!raw) return raw;
 		const e = this.entry(kind, raw), name = this.form(e, raw);
 		const who = e && e.byId.size > 1 ? this.idOf(kind, raw, id) : '';
-		return who ? `${name} \u00B7 ${this.hint(e, who)}` : name;
+		const hint = who ? this.hint(e, who) : '';
+		return hint ? `${name} \u00B7 ${hint}` : name;
 	},
 
 	// every name written in the tags for the same artist or label, for searches

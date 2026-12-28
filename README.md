@@ -235,8 +235,11 @@ Two more tabs help you look after the collection:
 
 - **Left to rip**: the records in your Discogs collection that aren't in your library yet, and
   the ones you only have as another pressing.
-- **Rip check**: albums worth a second look, such as missing tracks, lossy files, mixed quality,
-  no cover, or files that aren't there any more. It only points things out and changes nothing.
+- **Rip check**: albums worth a second look, such as missing tracks, duplicates, lossy files,
+  mixed quality, no cover, or files that aren't there any more. A duplicate is the same Discogs
+  release in two folders with the same tracks and quality; its header in the playlist says so
+  too, and a click opens either folder. A hi-res copy beside a CD one is left alone. It only
+  points things out and changes nothing.
 
 ### Details
 

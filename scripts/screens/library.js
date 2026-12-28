@@ -12,7 +12,6 @@
 
 inc('workers/library-index.js');
 if (typeof ToRip === 'undefined') inc('core/torip.js');
-inc('core/ripcheck.js');
 inc('screens/libviews.js');
 
 const LIB_FACETS = [
@@ -161,7 +160,7 @@ class LibraryScreen {
 			a.rawLabels = ls;
 			a.labels = [...new Set(ls.map((l, i) => Names.show('label', l, ls.length === lids.length ? lids[i] : ls.length === 1 ? lids[0] : '')))];
 			a.rawArtist = a.artist;
-			a.artist = Names.show('artist', a.artist, Names.ids(a.artistId)[0] || '');
+			a.artist = Names.show('artist', a.artist, Names.sure(a.artist, Names.ids(a.artistId)));
 			a.sortArtist = libArtistKey(a.artist || '');
 			a.q = [a.rawArtist, a.rawLabels.join(' '), a.artist, a.album, a.labels.join(' '), a.catno, a.year, a.genres.join(' '), a.styles.join(' '), a.country, a.format].join(' ').toLowerCase();
 		}

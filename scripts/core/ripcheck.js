@@ -13,11 +13,12 @@ const CHECKS = [
 	{ id: 'gone',   name: 'Files not found', bad: true },
 	{ id: 'miss',   name: 'Missing tracks',  bad: true },
 	{ id: 'mixed',  name: 'Mixed quality',   bad: true },
+	{ id: 'dupe',   name: 'Duplicates' }, // (core/dupes.js)
 	{ id: 'lossy',  name: 'Lossy files' },
 	{ id: 'bare',   name: 'No cover' },
 	{ id: 'nodata', name: 'No Discogs data' },
 ];
-const CHECK_MENU = ['miss', 'lossy', 'mixed', 'bare', 'gone', 'nodata']; // the order in the left column
+const CHECK_MENU = ['miss', 'dupe', 'lossy', 'mixed', 'bare', 'gone', 'nodata']; // the order in the left column
 
 const RipCheck = {
 	list: null, at: 0, busy: '', away: [], stale: true, handles: null, idx: new Map(), onChange: null,
@@ -61,7 +62,7 @@ const RipCheck = {
 	handle(r) { return (this.H && this.H.get(r.key)) || null; },
 
 	hidden() { const v = Settings.get('check.hidden'); return new Set(Array.isArray(v) ? v : []); },
-	hide(r, kinds, on) { const s = this.hidden(); for (const k of kinds) if (on) s.add(k + '|' + r.key); else s.delete(k + '|' + r.key); Settings.set('check.hidden', [...s]); this.changed(); },
+	hide(r, kinds, on) { const s = this.hidden(); for (const k of kinds) if (on) s.add(k + '|' + r.key); else s.delete(k + '|' + r.key); Settings.set('check.hidden', [...s]); this.changed(); const p = App.screens.playlist; if (p && kinds.includes('dupe')) p.changed(); },
 
 	kinds(r) { return CHECKS.filter(c => r[c.id]).map(c => c.id); },
 	// all = what is wrong with a rip; albums that only lack Discogs data have their own list and are not counted.
@@ -70,7 +71,12 @@ const RipCheck = {
 		if (this.groups) return this.groups;
 		const g = { all: [], hidden: [] }, off = this.hidden(), rank = Object.fromEntries(CHECKS.map((c, i) => [c.id, i]));
 		for (const c of CHECKS) g[c.id] = [];
-		for (const r of this.list || []) {
+		// duplicates have a list of their own; an album can be in both
+		const twice = new Map(), rows = [];
+		for (const d of Dupes.list()) { if (!twice.has(d.key)) twice.set(d.key, []); twice.get(d.key).push(d); }
+		for (const r of this.list || []) { const t = twice.get(r.key); if (t) twice.delete(r.key); rows.push(t ? { ...r, dupe: t } : r); }
+		for (const t of twice.values()) { const { key, artist, album, rid, mid, year, catno, format, n } = t[0]; rows.push({ key, artist, album, rid, mid, year, catno, format, n, dupe: t }); }
+		for (const r of rows) {
 			const ks = this.kinds(r), row = { r, show: ks.filter(k => !off.has(k + '|' + r.key)), off: ks.filter(k => off.has(k + '|' + r.key)), q: [r.artist, r.album, r.year, r.catno].join(' ').toLowerCase() };
 			if (row.show.length) { if (row.show.some(k => k !== 'nodata')) g.all.push(row); for (const k of row.show) g[k].push(row); }
 			if (row.off.length) g.hidden.push(row);
@@ -92,6 +98,7 @@ const RipCheck = {
 			return [r.of ? `${r.n} of ${r.of} tracks` : `${r.n} tracks`, 'Missing: ' + list.slice(0, 12).join(', ') + (list.length > 12 ? ` and ${list.length - 12} more` : '')];
 		}
 		if (kind === 'mixed') return [r.mixed, 'Probably two different rips'];
+		if (kind === 'dupe') { const d = r.dupe[0], c = r.dupe.flatMap(x => x.copies); return [`${c.length} copies, ${Dupes.how(d)}`, c.map(x => Dupes.short(x.home, c)).join('  \u00B7  ')]; }
 		if (kind === 'lossy') {
 			const own = DiscogsCollection.owned(r.rid) || (r.mid && DiscogsCollection.data && DiscogsCollection.data.ownedMasters.get(String(r.mid))) || null, e = own && own.find(x => ToRip.kind(x.format) !== 'file');
 			return [r.lossy, e ? 'You own this on ' + (ToRip.shortFormat(e.format) || 'disc') : DiscogsCollection.data ? 'Not in your collection' : ''];
