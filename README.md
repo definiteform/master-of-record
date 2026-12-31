@@ -199,6 +199,10 @@ with a folder for each disc ("Disc 1 of 3", "Disc 2 of 3") is one release under 
 so is a box of singles where every disc has its own title. Put a `folder.jpg` in the box's own
 folder and the header shows it; each disc keeps its own sleeve.
 
+When the window is wide enough, each track also shows how many times you've played it and when you
+last did, who remixed, produced or wrote it, and whether you have the same song on another release;
+click that to see which. Each can be turned off in *Settings*.
+
 **Drag folders or files in from Windows** and drop them where you want them: a line shows the
 spot, and the list scrolls if you hold near its top or bottom.
 
