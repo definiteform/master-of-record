@@ -299,6 +299,8 @@ lyrics** looks for another one. You can turn the online look-up off in *Settings
 
 ### Video
 
+[![Video](docs/screenshots/video.png)](https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/video.png)
+
 The music video of the song that's playing, or the closest thing to it. The skin looks through
 the videos Discogs lists for the release, then its other pressings, then other records with that
 track. If there's nothing, it shows another video by the artist, or by the DJ when it's a mix. Videos
