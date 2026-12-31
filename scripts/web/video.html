@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- Master of Record's Video screen: the YouTube player. The skin copies this file into the
+     folder of its web panel (webview\master-of-record\index.html in the profile), says what to
+     show in now.json beside it, and hears back through lines in foobar2000's console.
+     YouTube is contacted only once the skin asks for a video. -->
+<html><head><meta charset="utf-8"><title>Master of Record video</title>
+<meta name="referrer" content="strict-origin-when-cross-origin"><link rel="icon" href="data:,">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}#box,#box>*{width:100%;height:100%;border:0;display:block}</style></head>
+<body><div id="box"></div><script>
+'use strict';
+const session = Date.now(); let sent = 0;
+function say(o) { try { chrome.webview.hostObjects.foo_uie_webview.print('MoRvideo ' + JSON.stringify(Object.assign({ s: session, k: ++sent }, o)) + '\n'); } catch (e) { /* not in foobar2000 */ } }
+let want = null, text = '', player = null, ready = false, shown = '', muted = true, api = 0, soundAt = 0, timer = 0, quiet = '';
+
+async function read() {
+	clearTimeout(timer);
+	try {
+		const t = await (await fetch('now.json?' + Date.now(), { cache: 'no-store' })).text();
+		if (t !== text) { const w = JSON.parse(t); text = t; want = w; apply(); }
+	} catch (e) { /* half written: read again */ }
+	timer = setTimeout(read, want && want.on ? 200 : 700);
+}
+function loadApi() {
+	if (api) return;
+	api = 1;
+	const s = document.createElement('script');
+	s.src = 'https://www.youtube.com/iframe_api';
+	s.onerror = () => { api = 0; s.remove(); say({ offline: 1 }); };
+	document.head.appendChild(s);
+}
+window.onYouTubeIframeAPIReady = () => { api = 2; apply(); };
+function stop() {
+	if (player) try { player.destroy(); } catch (e) { /* gone already */ }
+	player = null; ready = false; shown = '';
+	document.getElementById('box').textContent = '';
+}
+function sound() {
+	if (!ready) return;
+	muted = !want.sound; soundAt = Date.now();
+	if (want.sound) { player.unMute(); player.setVolume(100); } else player.mute();
+}
+function apply() {
+	if (!want || !want.on || !/^[\w-]{11}$/.test(want.id || '')) { stop(); return; }
+	if (api !== 2) { loadApi(); return; }
+	if (!player) {
+		const at = document.createElement('div');
+		document.getElementById('box').appendChild(at);
+		shown = want.id;
+		player = new YT.Player(at, {
+			videoId: want.id, width: '100%', height: '100%',
+			playerVars: { autoplay: 1, mute: 1, playsinline: 1, rel: 0, start: Math.max(0, want.start | 0), origin: location.origin },
+			events: {
+				onReady: () => { ready = true; if (want.id !== shown) apply(); else sound(); },
+				onStateChange: e => {
+					// YouTube turns captions on by itself for a silent video; its CC button still can
+					if (e.data === 1 && quiet !== shown) { quiet = shown; try { player.setOption('captions', 'track', {}); } catch (x) { /* none */ } }
+					say({ state: e.data, id: shown });
+				},
+				onError: e => say({ error: e.data, id: shown }),
+			},
+		});
+		return;
+	}
+	if (!ready) return;
+	if (want.id !== shown) { shown = want.id; player.loadVideoById({ videoId: want.id, startSeconds: Math.max(0, want.start | 0) }); }
+	sound();
+}
+// YouTube's own loudspeaker button: the skin's switch follows it
+setInterval(() => {
+	if (!ready || Date.now() - soundAt < 1500 || !player.isMuted) return;
+	const m = player.isMuted();
+	if (m !== muted) { muted = m; say({ sound: !m, id: shown }); }
+}, 400);
+addEventListener('resize', read);
+say({ hello: 1 });
+read();
+</script></body></html>

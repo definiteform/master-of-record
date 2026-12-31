@@ -18,6 +18,7 @@
 // a release with a folder for each disc goes by the first of them, see core/discs.js)
 // t[30] 'Disc 6' in a box where every disc has a title of its own  t[31] the box's own folder, for its cover
 // t[28] album artists, t[29] artists, several joined by \u0003 (for artists you love)
+// t[32] who a track is by, when that is not the album's artist (all of them without grouping)
 // (Names: shown without Discogs' (2), with a hint when two share a name)
 const PL_FIELDS = g => [
 	TAG.POS, '%title%', '%artist%', '%album artist%', '%album%', '%length%',
@@ -31,6 +32,25 @@ const PL_FIELDS = g => [
 	'$directory_path(%path%)', '$directory(%path%)',
 	'$if2($meta_sep(album artist,$char(3)),%album artist%)', '$if2($meta_sep(artist,$char(3)),%artist%)',
 ].join('$char(1)');
+
+// what a row says besides its title: read for a track when its row is first drawn
+const ROW_FACTS = () => fb.TitleFormat(['[' + Settings.get('stats.lastPlayed') + ']', PLAYS_TF_LOCAL, PLAYS_TF_LFM, '[%discogs_track_credits%]', '[%discogs_credit_remixed_by%]', '[%discogs_credit_featuring%]', '[%discogs_credit_vocals%]', '[%album artist%]', '[%album%]'].join('$char(1)'));
+// the credits that say most about a track come first
+const ROLE_ORDER = [/remix|edit/i, /feat/i, /vocal|voice|rap|sung/i, /produc/i, /writ|compos|lyric|music by|words/i, /arrang/i];
+const roleRank = r => { const n = ROLE_ORDER.findIndex(k => k.test(r)); return n < 0 ? ROLE_ORDER.length : n; };
+// plays beside a track: here, or on Last.fm when there are none here
+const playsText = (n, lfm) => (n ? `${n.toLocaleString()} ${n === 1 ? 'play' : 'plays'}` : lfm ? `${lfm.toLocaleString()} on Last.fm` : '');
+// when a track was last played, in a few words
+function lastPlayedText(ms) {
+	if (!ms) return '';
+	const day = t => { const d = new Date(t); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000); }, n = day(Date.now()) - day(ms);
+	if (n <= 0) return 'today';
+	if (n === 1) return 'yesterday';
+	if (n < 14) return `${n} days ago`;
+	if (n < 60) return `${Math.floor(n / 7)} weeks ago`;
+	const d = new Date(ms);
+	return n < 365 ? `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]} ${d.getFullYear()}` : String(d.getFullYear());
+}
 
 const SIDEBAR_FIELDS = [
 	['label', '$meta_sep(discogs_label,$char(10))'], ['catno', '%discogs_catalog%'], ['country', '%discogs_country%'],
@@ -55,6 +75,7 @@ class PlaylistScreen {
 		// groups folded or unfolded by hand, per playlist and grouping (the rest
 		// follow "Groups start collapsed"); kept while foobar2000 runs
 		this.folds = new Map();
+		this.facts = new Map(); this.factGen = 0; this.factTf = null; this.hotAlso = -1; // what the rows say besides titles
 	}
 
 	layout(x, y, w, h) {
@@ -82,7 +103,7 @@ class PlaylistScreen {
 	load() {
 		const t0 = Date.now();
 		this.pl = plman.ActivePlaylist;
-		this.tracks = []; this.rows = []; this.info = ''; this.span = null;
+		this.tracks = []; this.rows = []; this.info = ''; this.span = null; this.factGen++; // (what the rows say stays, and is read again behind them)
 		const name = this.pl >= 0 ? plman.GetPlaylistName(this.pl) : '';
 		this.group = Grouping.forPlaylist(name);
 		if (this.pl >= 0) {
@@ -143,6 +164,7 @@ class PlaylistScreen {
 				t[2] = once('a' + t[2], () => Names.strip(t[2]));
 				t[22] = once('A' + t[3] + '|' + aid, () => Names.show('artist', t[3], aid));
 				t[3] = once('a' + t[3], () => Names.strip(t[3]));
+				t[32] = t[2] && t[2] !== '?' && (!this.group.key || once('w' + t[2], () => whoName(t[2]) || t[2]) !== once('w' + t[3], () => whoName(t[3]) || t[3])) ? 'by ' + t[2] : '';
 				t[15] = once('d' + t[15], () => Names.strip(t[15]).replace(/^[\s\u00B7]+|[\s\u00B7]+$/g, '')); // (no dot in front when a part is missing)
 				if (t[16].includes(',') && t[15].includes(t[16])) t[15] = t[15].replace(t[16], () => splitLabels(t[16]).join(', ')); // two labels, one number: said once
 				const d = discs[ti];
@@ -246,6 +268,7 @@ class PlaylistScreen {
 		const shut = this.headFolds();
 		let lastAlbum = null, lastSection = null;
 		this.maxPlays = 1;
+		this.maxLfm = this.tracks.reduce((m, t) => ((parseInt(t[6], 10) || 0) ? m : Math.max(m, parseInt(t[7], 10) || 0)), 0); // for the width of the plays column
 		const chron = this.chron, open = { who: null, year: null }; // the headings above the groups, in release order
 		const heading = (kind, row) => { if (kind === 'who') open.year = null; open[kind] = row; row.folded = shut.has(row.fold); if (kind === 'who' || !open.who.folded) this.rows.push(row); };
 		this.tracks.forEach((t, i) => {
@@ -399,7 +422,12 @@ class PlaylistScreen {
 			return;
 		}
 		gr.PushClip(lr.x - px(4), lr.y, lr.w + px(16), lr.h);
-		const cols = this.columns(lr.w);
+		const cols = this.columns(lr.w, gr);
+		if (cols.plays || cols.also || cols.credits) {
+			this.readFacts(this.facts.size ? 10 : 30); // the first time all rows at once, so they don't fill in one by one
+			if (this.factDone !== this.factPlace()) this.factsSoon();
+			if (cols.also) SameSongs.want();
+		}
 		for (let k = this.firstVisible(); k < this.rows.length; k++) {
 			const row = this.rows[k], y = lr.y + row.y - this.scroll;
 			if (y >= lr.y + lr.h) break;
@@ -465,12 +493,100 @@ class PlaylistScreen {
 		} finally { Theme.c = base; }
 	}
 
-	columns(w) {
+	columns(w, gr) {
 		const posW = gu(5), lenW = gu(6), barW = gu(8);
-		const rest = w - posW - lenW - barW - gu(4);
-		const wide = w > px(700);
-		const titleW = wide ? Math.floor(rest * 0.55) : rest;
-		return { posW, lenW, barW, titleW, artistW: wide ? rest - titleW : 0 };
+		// from the right: length, bar, plays, last played, other releases, credits. In a narrower
+		// list they go one by one, the last of these first, so the title keeps its room
+		const u = w / gu(1), plays = Settings.get('rows.plays'), also = Settings.get('rows.also'), credits = Settings.get('rows.credits');
+		let end = w - lenW - barW - gu(2);
+		const cols = { posW, lenW, barW, plays: 0, last: 0, also: 0, credits: 0 };
+		const wide = (...l) => Math.max(...l.map(s => textW(gr, s, Theme.f.small))) + px(2);
+		if (plays && u >= 64) { cols.plays = end; cols.playsW = wide('99 plays', playsText(this.maxPlays, 0), playsText(0, this.maxLfm)); end -= cols.playsW + gu(2); }
+		if (plays && u >= 86) { cols.last = end; cols.lastW = wide('never played', '13 days ago', '8 weeks ago', 'May 2026'); end -= cols.lastW + gu(2); }
+		cols.titleW = end - gu(1) - posW;
+		if (also && u >= 96) cols.also = end;
+		if (credits && u >= 96) cols.credits = Math.floor(w * 0.4);
+		cols.end = end;
+		return cols;
+	}
+
+	// What track i's row says besides its title. It is kept by file, so a playlist that is read
+	// again (after tagging, or an update of your collection) shows it on, and only what has
+	// changed is drawn anew. Rows about to scroll into view are read ahead.
+	fact(i) {
+		const v = this.facts.get(this.factKey(i));
+		if (v && v.version !== SameSongs.version) {
+			const t = this.tracks[i];
+			v.version = SameSongs.version; v.also = SameSongs.others(t[2] || t[3], t[1], t[9], v.artist, v.album);
+		}
+		return v || null;
+	}
+	factKey(i) { const t = this.tracks[i]; if (t.file === undefined) { const h = this.items[i]; t.file = h ? h.RawPath + '|' + h.SubSong : ''; } return t.file; }
+	factPlace() { return `${this.factGen}|${this.scroll}|${this.rows.length}|${this.listR.h}`; }
+	// reads the rows on show that are not known yet, for at most ms; true when none is left
+	readFacts(ms) {
+		const until = performance.now() + ms, end = this.scroll + this.listR.h;
+		for (let k = this.firstVisible(); k < this.rows.length && this.rows[k].y < end; k++) {
+			if (this.rows[k].t !== 'track') continue;
+			const key = this.factKey(this.rows[k].i);
+			if (this.facts.has(key)) continue;
+			if (performance.now() > until) return false;
+			this.facts.set(key, this.readFact(this.rows[k].i));
+		}
+		return true;
+	}
+	// between paints: the rest of the rows on show, those that may be out of date, then a screen
+	// below and above. Repaints once, when the rows on show are complete and something is new.
+	factsSoon(ms = 20) { if (!this.factTimer) this.factTimer = window.SetTimeout(() => { this.factTimer = 0; this.moreFacts(); }, ms); }
+	moreFacts() {
+		if (this.app.screenId !== 'playlist' || this.dirty || !this.listR || !this.rows.length || !(Settings.get('rows.plays') || Settings.get('rows.also') || Settings.get('rows.credits'))) return;
+		const until = performance.now() + 8, H = this.listR.h, first = this.firstVisible(), seen = [], near = [];
+		for (let k = first; k < this.rows.length && this.rows[k].y < this.scroll + 2 * H; k++) (this.rows[k].y < this.scroll + H ? seen : near).push(this.rows[k]);
+		for (let k = first - 1; k >= 0 && this.rows[k].y > this.scroll - H; k--) near.push(this.rows[k]);
+		for (const list of [seen, near]) {
+			for (const r of list) {
+				if (r.t !== 'track') continue;
+				const key = this.factKey(r.i), was = this.facts.get(key);
+				if (was && was.gen === this.factGen) continue;
+				if (performance.now() > until) { this.factsSoon(15); return; }
+				const v = this.readFact(r.i);
+				this.facts.set(key, v);
+				if (list === seen && !(was && was.last === v.last && was.credits === v.credits && was.artist === v.artist && was.album === v.album)) this.factNew = true;
+			}
+			if (this.factNew) { this.factNew = false; this.app.repaintRect(this.rect); }
+		}
+		this.factDone = this.factPlace();
+		if (this.facts.size > 4000) for (const k of [...this.facts.keys()].slice(0, this.facts.size - 3000)) this.facts.delete(k);
+	}
+	forgetFacts() { this.factTf = null; this.factDone = ''; this.facts.clear(); this.app.repaint(); }
+	readFact(i) {
+		const t = this.tracks[i], out = { gen: this.factGen, last: '', credits: '', also: [], version: -1, artist: '', album: '' };
+		try {
+			if (!this.factTf) this.factTf = ROW_FACTS();
+			const v = this.factTf.EvalWithMetadb(this.items[i]).split('\u0001'), n = parseInt(t[6], 10) || 0, lfm = parseInt(t[7], 10) || 0;
+			out.artist = v[7]; out.album = v[8];
+			// the newest dated play, here or on Last.fm; without a list of plays, the last one foobar2000 noted
+			let ms = 0;
+			for (const l of [Plays.here(v[1], t[2] || t[3], t[1], n), Plays.dates(v[2])]) for (const at of l) if (at > ms) ms = at;
+			out.last = lastPlayedText(ms || Plays.ms(v[0])) || (n || lfm ? '' : 'never played');
+			let list = parseCredits(v[3]);
+			if (!list.length) list = [['Remix', v[4]], ['Featuring', v[5]], ['Vocals', v[6]]].filter(q => q[1]).map(([r, s]) => [r, [Names.strip(s)]]);
+			out.credits = list.map((q, k) => [roleRank(q[0]), k, q]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(q => `${q[2][0].replace(/[- ]By\b/g, ' by')}  ${q[2][1].join(', ')}`).join('   \u00B7   ');
+		} catch (e) { if (!this.factTold) { this.factTold = true; log('playlist row not read:', e.message); } }
+		return out;
+	}
+	// a track was just played: its rows say so
+	played(h) {
+		if (this.dirty || !this.items || !this.tracks.length) return;
+		const at = this.items.Find(h), t = at >= 0 && this.tracks[at];
+		if (!t) return;
+		const v = fb.TitleFormat(Settings.get('stats.playCount') + '$char(1)' + PLAYS_TF_LOCAL).EvalWithMetadb(h).split('\u0001');
+		t[6] = String(Math.max(parseInt(t[6], 10) || 0, parseInt(v[0], 10) || 0, Plays.count(v[1])));
+		this.maxPlays = Math.max(this.maxPlays, parseInt(t[6], 10) || 0);
+		const f = this.facts.get(this.factKey(at)); if (f) f.gen = -1;
+		this.factDone = '';
+		this.factsSoon();
+		if (this.app.screenId === 'playlist') this.app.repaintRect(this.rect);
 	}
 
 	// A release on the label the theme is after (Sheffield themes: Warp) gets the
@@ -737,6 +853,9 @@ class PlaylistScreen {
 		return y + h + gu(2);
 	}
 
+	// the artist beside a title: between the quiet text and the theme's own colour (a little darker on light themes)
+	byInk() { const c = Theme.c, k = mix(c.dim, c.accent, 0.5); return c.dark ? k : mix(k, c.text, 0.2); }
+
 	paintTrack(gr, row, x, y, w, h, hot, cols) {
 		const c = Theme.c, f = Theme.f, i = row.i, t = this.tracks[i];
 		const sel = plman.IsPlaylistItemSelected(this.pl, i), isPlaying = i === this.playing;
@@ -747,10 +866,39 @@ class PlaylistScreen {
 		let cx = x + gu(1);
 		txt(gr, isPlaying ? (fb.IsPaused ? ICON.pause : ICON.play) : t[0], isPlaying ? f.icon : f.small, isPlaying ? c.accent : c.faint, cx, y, cols.posW - gu(1), h, DT.right | DT_LINE);
 		cx += cols.posW + gu(1);
-		txt(gr, t[1], isPlaying ? f.bodyBold : f.body, c.text, cx, y, cols.titleW - gu(row.fav ? 4 : 2), h);
-		if (row.fav) drawHeart(gr, f.body, cx + cols.titleW - gu(2.5), y, h, c.accent);
-		cx += cols.titleW;
-		if (cols.artistW) txt(gr, t[2] !== t[3] || !this.group.key ? t[2] : '', f.body, c.dim, cx, y, cols.artistW - gu(2), h);
+		// the title, who it is by right after it, then the heart. When they don't all fit,
+		// the title keeps two thirds of the room before the artist is cut short
+		const font = isPlaying ? f.bodyBold : f.body, gap = gu(1), room = cols.titleW - gu(row.fav ? 4.5 : 2), need = textW(gr, t[1], font) + px(2);
+		let byW = t[32] ? textW(gr, t[32], f.small) + px(2) : 0, tw = Math.min(need, room);
+		if (byW) {
+			tw = Math.min(need, Math.max(room - gap - byW, Math.floor(room * 0.66)));
+			byW = Math.min(byW, room - gap - tw);
+			if (byW < gu(5) && byW < textW(gr, t[32], f.small)) { byW = 0; tw = Math.min(need, room); }
+		}
+		txt(gr, t[1], font, c.text, cx, y, tw, h);
+		if (byW) txt(gr, t[32], f.small, this.byInk(), cx + tw + gap, y, byW, h);
+		if (row.fav) drawHeart(gr, f.body, cx + tw + (byW ? gap + byW : 0) + gu(1.5), y, h, c.accent);
+		row.also = row.cut = null;
+		if (cols.plays || cols.also || cols.credits) {
+			const v = this.fact(i), quiet = isPlaying || sel ? c.dim : mix(c.faint, c.dim, 0.5);
+			// right-aligned at a column's end; gives back where the text starts
+			const put = (s, end, ink, most) => { const sw = Math.min(most, textW(gr, s, f.small) + px(2)); txt(gr, s, f.small, ink, x + end - sw, y, sw, h); return x + end - sw; };
+			if (cols.plays) {
+				const s = playsText(parseInt(t[6], 10) || 0, parseInt(t[7], 10) || 0);
+				if (s) put(s, cols.plays, c.dim, cols.playsW);
+			}
+			if (cols.last && v && v.last) put(v.last, cols.last, quiet, cols.lastW);
+			const from = cx + tw + (byW ? gap + byW : 0) + (row.fav ? gu(4) : 0) + gu(3);
+			let stop = x + cols.end;
+			if (cols.also && v && v.also.length) {
+				const s = `also on ${v.also.length} other ${v.also.length === 1 ? 'release' : 'releases'}`, sw = textW(gr, s, f.small) + px(2);
+				if (stop - sw >= from) { stop = put(s, cols.end, this.hotAlso === i ? c.accent : this.byInk(), sw); row.also = { x: stop, y, w: sw, h }; stop -= gu(3); }
+			}
+			if (cols.credits && v && v.credits) {
+				const at = Math.max(from, x + cols.credits), room = stop - at, need = textW(gr, v.credits, f.small) + px(2);
+				if (room >= Math.min(need, gu(14))) { txt(gr, v.credits, f.small, c.dim, at, y, Math.min(need, room), h); if (need > room) row.cut = { x: at, y, w: room, h }; }
+			}
+		}
 		txt(gr, t[5], f.small, c.dim, x + w - cols.lenW - gu(1), y, cols.lenW, h, DT.right | DT_LINE); // before the bar: its box touches the end of it
 		const plays = parseInt(t[6], 10) || 0, bx = x + w - cols.lenW - cols.barW - gu(1), by = y + Math.floor(h / 2) - px(1);
 		roundRect(gr, bx, by, cols.barW, px(3), px(2), c.line);
@@ -906,18 +1054,23 @@ class PlaylistScreen {
 		else if (h >= 0 && this.rows[h].t === 'track') {
 			const t = this.tracks[this.rows[h].i];
 			tip = Plays.text(parseInt(t[6], 10) || 0, parseInt(t[7], 10) || 0);
+			const r = this.rows[h], v = this.facts.get(this.factKey(r.i));
+			if (v && r.also && inRect(x, y, r.also)) tip = v.also.slice(0, 12).map(o => SameSongs.name(o, t[2] || t[3])).join('\n') + (v.also.length > 12 ? `\nand ${v.also.length - 12} more` : '') + '\nClick to play one';
+			else if (v && r.cut && inRect(x, y, r.cut)) tip = v.credits.split('   \u00B7   ').join('\n');
 		} else if (h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5)) tip = this.rows[h].folded ? 'Expand this group' : 'Collapse this group';
 		else if (h >= 0 && this.isHead(this.rows[h])) tip = 'Click to select, double-click to ' + (this.rows[h].folded ? 'expand' : 'collapse');
 		const chip = h >= 0 && this.rows[h].chip && inRect(x, y, this.rows[h].chip) ? this.rows[h] : null, hc = chip ? chip.i : -1;
 		if (chip) { const d = chip.dupe; tip = `Also in ${d.others.map(c => Dupes.short(c.home, d.d.copies)).join(' and ')}\n${d.d.exact ? 'The same sound, bit for bit' : 'The same tracks, length and quality'}. Click to look at them`; }
 		if (hc !== this.hotChip) { this.hotChip = hc; this.repaintHover(h); }
+		const ha = h >= 0 && this.rows[h].also && inRect(x, y, this.rows[h].also) ? this.rows[h].i : -1;
+		if (ha !== this.hotAlso) { this.hotAlso = ha; this.repaintHover(h); }
 		const hf = h >= 0 && this.rows[h].t === 'group' && x < this.listR.x + gu(4.5) ? this.rows[h].i : -1;
 		if (hf !== this.hotFold) { this.hotFold = hf; this.repaintHover(h); }
 		this.app.tooltip(tip);
 	}
 	leave() {
 		if (this.hotLink !== -1) { this.hotLink = -1; this.app.repaintRect(this.sideR); }
-		if (this.hover !== -1 || this.hotFold !== -1) { const was = this.hover; this.hover = -1; this.hotFold = this.hotChip = -1; this.repaintHover(was); }
+		if (this.hover !== -1 || this.hotFold !== -1) { const was = this.hover; this.hover = -1; this.hotFold = this.hotChip = this.hotAlso = -1; this.repaintHover(was); }
 	}
 
 	// tracks under a header row, up to the next row of the same or higher level
@@ -965,6 +1118,7 @@ class PlaylistScreen {
 		}
 		const row = this.rows[ri];
 		if (row.chip && inRect(x, y, row.chip)) { this.dupeMenu(row, row.chip.x, row.chip.y + row.chip.h); return; }
+		if (this.onAlso(row, x, y)) { this.alsoMenu(row, row.also.x, row.also.y + row.also.h); return; }
 		if (row.t === 'group' && x < this.listR.x + gu(4.5)) { this.fold(row.key, !row.folded, ri); return; }
 		if (this.isHead(row)) {
 			const idx = this.rangeUnder(ri);
@@ -1191,10 +1345,21 @@ class PlaylistScreen {
 		const ri = this.rowAt(x, y);
 		if (ri < 0) return;
 		const row = this.rows[ri];
-		if (row.chip && inRect(x, y, row.chip)) return;
+		if ((row.chip && inRect(x, y, row.chip)) || this.onAlso(row, x, y)) return;
 		if (row.t === 'track') { this.selectOnly(row.i); plman.ExecutePlaylistDefaultAction(this.pl, row.i); }
 		// on a header: fold it away or open it again (on the arrow, the first click has done that)
 		else if (this.isHead(row) && !(row.t === 'group' && x < this.listR.x + gu(4.5))) this.foldRow(ri, !row.folded);
+	}
+
+	onAlso(row, x, y) { return !!row.also && inRect(x, y, row.also) && !utils.IsKeyPressed(0x11) && !utils.IsKeyPressed(0x10); }
+	alsoMenu(row, x, y) {
+		const t = this.tracks[row.i], v = this.facts.get(this.factKey(row.i)), pl = this.pl, h = this.items[row.i];
+		if (!v || !v.also.length) return;
+		SameSongs.menu(x, y, v.also, t[2] || t[3], t[1], l => {
+			const at = plman.GetPlaylistItems(pl).Find(h); // where it is now
+			plman.UndoBackup(pl);
+			plman.InsertPlaylistItems(pl, at < 0 ? plman.PlaylistItemCount(pl) : at + 1, l);
+		});
 	}
 
 	dupeMenu(row, x, y) {

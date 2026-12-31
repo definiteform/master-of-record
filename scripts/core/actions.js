@@ -7,7 +7,7 @@ function nativeTrackMenu(items, x, y) {
 	const m = window.CreatePopupMenu(), cm = fb.CreateContextMenuManager();
 	if (items) cm.InitContext(items); else cm.InitContextPlaylist();
 	cm.BuildMenu(m, 1, 5000);
-	const id = m.TrackPopupMenu(x, y);
+	const id = MenuHost.popNative(m, x, y);
 	if (id > 0) cm.ExecuteByID(id - 1);
 }
 
@@ -48,13 +48,13 @@ const Actions = {
 		return items ? this.sortHandles(items, Grouping.ALBUM_ORDER) : items;
 	},
 
-	playItems(items, name = 'Now playing') {
+	playItems(items, name = 'Now playing', at = 0) {
 		if (!items || !items.Count) return;
 		const pl = plman.FindOrCreatePlaylist(name, true);
 		plman.ClearPlaylist(pl);
 		plman.InsertPlaylistItems(pl, 0, items);
 		plman.ActivePlaylist = pl;
-		plman.ExecutePlaylistDefaultAction(pl, 0);
+		plman.ExecutePlaylistDefaultAction(pl, at);
 	},
 
 	playAlbum(a, h) { this.playItems(this.albumItems(a, h)); },

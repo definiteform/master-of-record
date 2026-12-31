@@ -23,12 +23,14 @@ inc('core/actions.js');
 inc('core/collection.js');
 inc('core/pricewatch.js');
 inc('core/pressings.js');
+inc('core/videos.js');
 inc('core/lastfm.js');
 inc('core/plays.js');
 inc('core/move.js');
 inc('core/discs.js');
 inc('core/ripcheck.js');
 inc('core/dupes.js');
+inc('core/samesongs.js');
 inc('core/grouping.js');
 inc('core/chron.js');
 inc('core/labels.js');
@@ -40,6 +42,7 @@ inc('ui/media.js');
 inc('ui/menu.js');
 inc('ui/nav.js');
 inc('ui/nowplaying.js');
+inc('ui/webvideo.js');
 inc('core/flip.js');
 inc('ui/titlebar.js');
 inc('core/backup.js');
@@ -60,6 +63,7 @@ const SCREEN_FACTORIES = {
 	details:   app => { inc('screens/details.js'); return new DetailsScreen(app); },
 	biography: app => { inc('screens/biography.js'); return new BiographyScreen(app); },
 	lyrics:    app => { inc('screens/lyrics.js'); return new LyricsScreen(app); },
+	video:     app => { inc('screens/video.js'); return new VideoScreen(app); },
 	settings:  app => { inc('screens/settings.js'); return new SettingsScreen(app); },
 };
 
@@ -133,9 +137,10 @@ const Paint = {
 	paint(gr) {
 		const w = App.w, h = App.h, area = this.area;
 		this.area = null;
+		// (with the video player on screen, or just gone, Windows may be redrawing all of it too)
 		// (only a paint that follows the request at once: one that waited, for a
 		// minimised window say, may be Windows redrawing all of it)
-		const part = this.ok && area && area !== 'all' && (area.w < w || area.h < h) && Date.now() - this.askedAt < 200;
+		const part = this.ok && area && area !== 'all' && (area.w < w || area.h < h) && Date.now() - this.askedAt < 200 && !(WebVideo.shown || Date.now() < WebVideo.wholeUntil);
 		this.clip = part ? area : null; this.clipGr = part ? gr : null; this.windowGr = gr;
 		try { App.paint(gr); } finally { this.clip = null; this.clipGr = null; this.windowGr = null; TextSprites.afterPaint(); }
 	},
@@ -162,10 +167,11 @@ const App = {
 		this.tip.SetMaxWidth(px(420));
 		this.np.refresh();
 		Flip.check();
+		WebVideo.quiet();
 		Waveforms.onChange = () => { if (!App.small) App.repaintRect(App.np.waveR); };
 		this.show(Settings.get('startScreen') || 'home', true);
 		// your Discogs collection and wantlist: screens re-read their marks when it changes
-		DiscogsCollection.onChange(() => { const p = this.screens.playlist; if (p) p.changed(); const d = this.screens.details; if (d) d.metadbChanged(); this.repaint(); });
+		DiscogsCollection.onChange(busy => { if (busy) { if (['settings', 'home', 'library'].includes(this.screenId)) this.repaint(); return; } const p = this.screens.playlist; if (p) p.changed(); const d = this.screens.details; if (d) d.metadbChanged(); this.repaint(); });
 		DiscogsCollection.start();
 		PriceWatch.start();
 		PriceWatch.listeners.push(() => { if (this.nav) this.repaintRect(this.nav.rect); if (this.screenId === 'home' || this.screenId === 'details') this.repaintRect(this.screen.rect); if (this.panel && this.panel.open) this.repaint(); });
@@ -377,7 +383,7 @@ const App = {
 		['File', 'Edit', 'View', 'Playback', 'Library', 'Help'].forEach(name => m.AppendNative(name, (nx, ny) => {
 			const sub = window.CreatePopupMenu(), mm = fb.CreateMainMenuManager();
 			mm.Init(name); mm.BuildMenu(sub, 1, 9998);
-			const id = sub.TrackPopupMenu(nx, ny);
+			const id = MenuHost.popNative(sub, nx, ny);
 			if (id > 0) mm.ExecuteByID(id - 1);
 		}));
 		m.Track(x, y);
@@ -390,7 +396,7 @@ LovedLabels.onChange = () => { const p = App.screens.playlist, d = App.screens.d
 // ------------------------------------------------------------------ callbacks
 function on_size(w, h) { App.w = w; App.h = h; Paint.area = 'all'; if (w && h) App.layout(); }
 // each paint is timed (cheap): the speed check reads these
-function on_paint(gr) { if (!App.w || !App.h) return; const t0 = Date.now(); Paint.paint(gr); Paint.lastMs = Date.now() - t0; Paint.count = (Paint.count || 0) + 1; }
+function on_paint(gr) { if (!App.w || !App.h) return; const t0 = Date.now(); Paint.paint(gr); Paint.lastMs = Date.now() - t0; Paint.count = (Paint.count || 0) + 1; if (App.screens.video) App.screens.video.cover(); }
 
 function on_mouse_move(x, y) {
 	App.mouseX = x; App.mouseY = y; // for menus opened from a click
@@ -497,9 +503,9 @@ const PlayedSelection = {
 };
 try { PlayedSelection.last = PlayedSelection.now(); } catch (e) { /* nothing playing */ }
 
-function on_playback_new_track() { PlayedSelection.follow(); Flip.started(); App.bars(b => { b.refresh(); b.started(); }); miniChanged(); if (App.screens.playlist) App.screens.playlist.nowPlayingChanged(); if (App.screens.details) App.screens.details.nowPlayingChanged(); if (App.screens.biography) App.screens.biography.nowPlayingChanged(); if (App.screens.lyrics) App.screens.lyrics.nowPlayingChanged(); App.repaint(); }
-function on_playback_stop(reason) { Flip.stopped(reason); App.bars(b => b.motion()); if (reason !== 2) { App.bars(b => b.refresh()); miniChanged(); App.repaint(); } }
-function on_playback_pause() { App.bars(b => b.motion()); App.repaint(); }
+function on_playback_new_track() { PlayedSelection.follow(); Flip.started(); App.bars(b => { b.refresh(); b.started(); }); miniChanged(); if (App.screens.playlist) App.screens.playlist.nowPlayingChanged(); if (App.screens.details) App.screens.details.nowPlayingChanged(); if (App.screens.biography) App.screens.biography.nowPlayingChanged(); if (App.screens.lyrics) App.screens.lyrics.nowPlayingChanged(); if (App.screens.video) App.screens.video.nowPlayingChanged(); if (App.screenId !== 'video') Videos.ahead(); App.repaint(); }
+function on_playback_stop(reason) { Flip.stopped(reason); App.bars(b => b.motion()); if (reason !== 2) { if (App.screens.video) App.screens.video.musicChanged(); App.bars(b => b.refresh()); miniChanged(); App.repaint(); } }
+function on_playback_pause() { App.bars(b => b.motion()); if (App.screens.video) App.screens.video.musicChanged(); App.repaint(); }
 function on_playback_starting() { App.repaintRect(App.np.rect); }
 function on_playback_time() { if (App.big) App.stage.second(); else App.repaintRect(App.np.rect); }
 function on_playback_seek() { App.bars(b => b.arrived()); App.repaintRect(App.np.rect); if (App.screens.lyrics) App.screens.lyrics.seeked(); }
@@ -518,7 +524,7 @@ function on_playlist_items_added() { plChanged(); App.bars(b => b.playlistChange
 function on_playlist_items_removed() { plChanged(); App.bars(b => b.playlistChanged()); }
 function on_playlist_items_reordered() { plChanged(); App.bars(b => b.playlistChanged()); }
 function on_playlist_items_selection_change() { if (App.screenId === 'playlist') App.repaint(); }
-function on_item_focus_change() { if (App.screens.playlist) App.screens.playlist.focusChanged(); if (App.screens.details) App.screens.details.focusChanged(); if (App.screens.biography) App.screens.biography.focusChanged(); if (App.screens.lyrics) App.screens.lyrics.focusChanged(); }
+function on_item_focus_change() { if (App.screens.playlist) App.screens.playlist.focusChanged(); if (App.screens.details) App.screens.details.focusChanged(); if (App.screens.biography) App.screens.biography.focusChanged(); if (App.screens.lyrics) App.screens.lyrics.focusChanged(); if (App.screens.video) App.screens.video.focusChanged(); }
 
 // The library changed. A play count changing (the most common case: every song
 // played) leaves the tags alone, so the expensive re-reads are skipped then;
@@ -530,19 +536,19 @@ function libChanged(handles) {
 	if (tags) { DiscogsCollection.libraryChanged(); Names.libraryChanged(handles); LovedLabels.libraryChanged(); }
 	if (App.screens.home) App.screens.home.libraryChanged();
 	if (lib) lib.libraryChanged(handles, tags);
-	if (tags && handles) Dupes.soon(6000);
+	if (tags && handles) { Dupes.soon(6000); SameSongs.soon(); }
 	if (tags && App.screens.biography) App.screens.biography.libraryChanged();
 	if (tags) Covers.forget(handles);
 }
-function on_library_items_added() { libChanged(); Dupes.soon(6000); }
-function on_library_items_removed() { libChanged(); Dupes.soon(6000); }
+function on_library_items_added() { libChanged(); Dupes.soon(6000); SameSongs.soon(); }
+function on_library_items_removed() { libChanged(); Dupes.soon(6000); SameSongs.soon(); }
 function on_library_items_changed(handles) { libChanged(handles); }
-function on_item_played() { libChanged(); }
+function on_item_played(handle) { libChanged(); window.SetTimeout(() => { const p = App.screens.playlist; if (p && handle) p.played(handle); }, 1500); } // (1.5 s: both play counters have written it down by then)
 // tags rewritten (foo_discogger, the tag editor): the playlist re-reads its rows,
 // once the burst of changes is over; files outside the Media Library included
 const tagsChanged = debounce(() => { const p = App.screens.playlist; if (p) p.changed(); }, 400);
 function on_metadb_changed(list, fromhook) { if (fromhook) libChanged(); else tagsChanged(); miniChanged(); if (App.screens.details) App.screens.details.metadbChanged(); }
 
-function on_script_unload() { Flip.disarm(); if (App.small) App.mini.unload(); logFlush(); Db.close(); }
+function on_script_unload() { Flip.disarm(); if (App.screens.video) App.screens.video.close(); if (App.small) App.mini.unload(); logFlush(); Db.close(); }
 
 App.init();

@@ -214,6 +214,13 @@ class SettingsScreen {
 			(x, y) => this.toggle(gr, 'sections', x, y, Settings.get('grouping.sections'), v => { Settings.set('grouping.sections', v); this.playlistChanged(); }));
 		this.row(gr, 'Sort by release date', 'When grouping by artist, label, year and the like, albums come in the order they were released (DISCOGS_RELEASED_RAW).',
 			(x, y) => this.toggle(gr, 'autosort', x, y, Settings.get('grouping.autoSort'), v => { Settings.set('grouping.autoSort', v); this.playlistChanged(); }));
+		const rows = (id, v) => { Settings.set(id, v); const p = this.app.screens.playlist; if (p) p.forgetFacts(); };
+		this.row(gr, 'Plays beside each track', 'How many times you played it, and when you last did. This and the next two show when the window is wide enough.',
+			(x, y) => this.toggle(gr, 'rowplays', x, y, Settings.get('rows.plays'), v => rows('rows.plays', v)));
+		this.row(gr, 'Credits beside each track', 'Who remixed, produced, sang or wrote it, where Discogs lists that for the track.',
+			(x, y) => this.toggle(gr, 'rowcredits', x, y, Settings.get('rows.credits'), v => rows('rows.credits', v)));
+		this.row(gr, 'Also on other releases', 'Says when you have the same song on other releases too. Click it to see which.',
+			(x, y) => this.toggle(gr, 'rowalso', x, y, Settings.get('rows.also'), v => rows('rows.also', v)));
 		const flip = Settings.get('flip.mode');
 		this.row(gr, 'At the end of a side', { off: 'The next side starts at once, as on a CD.', pause: 'The music pauses for ten seconds before the next side.', wait: 'The music stops until you press play, as on a turntable.' }[flip] + ' For records and tapes with sides in their tags, played in order.',
 			(x, y) => this.seg(gr, 'flip', x, y, FLIP_MODES, flip, v => { Flip.set(v); this.app.repaint(); }));
@@ -381,6 +388,8 @@ class SettingsScreen {
 			(x, y) => this.toggle(gr, 'dg:prices', x, y, Settings.get('discogs.prices'), v => { Settings.set('discogs.prices', v); const d = this.app.screens.details; if (d) d.metadbChanged(); }));
 		this.row(gr, 'Pressing details', 'Runouts, the barcode, and who cut and pressed the record, on the Release card in Details. Asked once per release and kept for a month. Needs the access token.',
 			(x, y) => this.toggle(gr, 'dg:pressing', x, y, Settings.get('discogs.pressing'), v => { Settings.set('discogs.pressing', v); const d = this.app.screens.details; if (d) d.metadbChanged(); }));
+		this.row(gr, 'Find videos ahead', 'Looks up on Discogs which video goes with the song that plays, and asks YouTube whether it can be shown here, so the Video screen has it ready. Off: only when you open that screen. Needs the access token.',
+			(x, y) => this.toggle(gr, 'dg:video', x, y, Settings.get('video.ahead'), v => Settings.set('video.ahead', v)));
 		if (cd && cd.folders.size > 1) {
 			const names = [...cd.skip].map(id => cd.folders.get(id)).filter(Boolean);
 			const auto = !Array.isArray(Settings.get('discogs.notOwnedFolders'));

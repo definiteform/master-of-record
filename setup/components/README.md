@@ -16,4 +16,5 @@ and checks each file against a known fingerprint (SHA-256) before installing it:
 | JSplitter (`foo_uie_jsplitter`) | 4.4.8 | https://github.com/dima-lur/jsplitter |
 | Playback Statistics (`foo_playcount`) | 3.1.11 | https://www.foobar2000.org/components/view/foo_playcount |
 | Enhanced Playback Statistics (`foo_enhanced_playcount`) | 5.0.3 | https://www.foobar2000.org/components/view/foo_enhanced_playcount |
+| WebView2 (`foo_webview2`, optional, for the Video screen) | 0.3.32 | https://www.foobar2000.org/components/view/foo_webview2 |
 | foo_discogger (optional, for tagging) | 1.0.22.3.1, our fork of Da yuyu's component (LGPL) | https://github.com/definiteform/foo_discogger |

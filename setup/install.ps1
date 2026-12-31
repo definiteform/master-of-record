@@ -67,7 +67,12 @@ $Components = @(
 	   Replaces = 'foo_scrobble'   # earlier versions of the skin came with this one; with both, plays are sent twice
 	   File = 'foo_scrobbler_win-2.5.0.fb2k-component'; Bundled = $true
 	   Sha = 'c397a8d8650e7329cb5f75e98a2473a10934f76a6672142415a6048e1240e98e'
-	   Page = 'https://github.com/zfoxer/foo_scrobbler_win/releases' }
+	   Page = 'https://github.com/zfoxer/foo_scrobbler_win/releases' },
+	@{ Name = 'foo_webview2'; Title = 'WebView2 0.3.32 (plays music videos on the Video screen)'; Need = $false
+	   File = 'foo_webview2-0.3.32.fb2k-component'
+	   Url = 'https://www.foobar2000.org/getcomponent/1d9a2470e04523cc7f66a3f04896c22d/foo_webview2-0.3.32.fb2k-component'
+	   Sha = '38d69919cd8813d779ba07cf26c7053495357c4ea68ef1d8d782b8631ad94bde'
+	   Page = 'https://www.foobar2000.org/components/view/foo_webview2' }
 )
 
 Say ''
@@ -144,6 +149,11 @@ if ($same) {
 	foreach ($f in 'README.md', 'LICENSE', 'CREDITS.md') { if (Test-Path -LiteralPath (Join-Path $Skin $f)) { Copy-Item -LiteralPath (Join-Path $Skin $f) -Destination $dest -Force } }
 	Say "  Skin copied to $dest" 'Green'
 }
+
+# The page the Video screen plays in: the web panel looks for it in this folder
+$web = Join-Path $Prof 'webview\master-of-record'
+New-Item -ItemType Directory -Force -Path $web | Out-Null
+Copy-Item -LiteralPath (Join-Path $dest 'scripts\web\video.html') -Destination (Join-Path $web 'index.html') -Force
 
 # 4. Components
 $compDir = Join-Path $Prof 'user-components-x64'
@@ -226,7 +236,7 @@ $cfgDir = Join-Path $Prof 'configuration'
 $cuiCfg = Join-Path $cfgDir 'foo_ui_columns.dll.cfg'
 $fcl = Join-Path $dest 'setup\Master of Record.fcl'
 $core = Join-Path $Prof 'config.sqlite'
-$layoutDone = $false; $uiChosen = $false
+$layoutDone = $false; $uiChosen = $false; $layoutOld = $false
 Say ''
 function Test-Bytes([string]$path, [byte[]]$needle) {
 	if (-not (Test-Path -LiteralPath $path)) { return $false }
@@ -247,8 +257,10 @@ if (-not (Test-Path -LiteralPath $cuiCfg)) {
 	$layoutDone = $true
 	Say '  Layout: set up (Columns UI had no settings yet).' 'Green'
 } elseif (Test-Bytes $cuiCfg ([Text.Encoding]::UTF8.GetBytes("master-of-record\\\\scripts\\\\main.js"))) {
-	$layoutDone = $true
-	Say '  Layout: already set up for Master of Record.' 'Green'
+	# one from before 1.3 has no place for the videos yet
+	$videoPanel = [byte[]](0x49,0x57,0xdb,0xd4,0x88,0x03,0xdd,0x46,0xad,0xe0,0x4d,0x67,0x91,0x41,0xa6,0x0a)
+	if (Test-Bytes $cuiCfg $videoPanel) { $layoutDone = $true; Say '  Layout: already set up for Master of Record.' 'Green' }
+	else { $layoutOld = $true; Say '  Layout: set up by an earlier version. The Video screen needs the new one (see below).' 'White' }
 } else {
 	Say '  Layout: you already use Columns UI, so its settings were left alone.' 'White'
 }
@@ -268,7 +280,9 @@ if (-not $uiChosen) { Say "    $n. If foobar2000 asks which user interface to us
 if (-not $layoutDone) {
 	Say "    $n. Open File, Preferences, Display, Columns UI. Click Import configuration... and pick:"; $n++
 	Say "         $fcl"
-	Say '       (It adds only the Master of Record layout. Your other Columns UI settings stay.)'
+	if ($layoutOld) { Say '       (This adds the player for the Video screen. Everything else works without it.)' }
+	Say '       It takes the place of your own Columns UI layouts: to keep those, click Export'
+	Say '       configuration... on the same page first. Your other Columns UI settings stay.'
 }
 if ($signIn) {
 	Say "    $n. To scrobble: open File, Preferences, Tools, Foo Scrobbler, Services, and sign in to"; $n++

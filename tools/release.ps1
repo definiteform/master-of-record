@@ -74,13 +74,13 @@ if ($ComponentCache) { $instArgs += @('-ComponentCache', $ComponentCache) }
 if ($LASTEXITCODE -ne 0) { Fail "the installer stopped with code $LASTEXITCODE" }
 
 $prof = Join-Path $fb 'profile'
-foreach ($p in 'master-of-record\scripts\main.js', 'master-of-record\fonts', 'configuration\foo_ui_columns.dll.cfg', 'config.sqlite') {
+foreach ($p in 'master-of-record\scripts\main.js', 'master-of-record\fonts', 'configuration\foo_ui_columns.dll.cfg', 'config.sqlite', 'webview\master-of-record\index.html') {
 	if (-not (Test-Path -LiteralPath (Join-Path $prof $p))) { Fail "missing after install: $p" }
 }
-foreach ($c in 'foo_ui_columns', 'foo_uie_jsplitter', 'foo_playcount', 'foo_enhanced_playcount', 'foo_discogger', 'foo_scrobbler_win') {
+foreach ($c in 'foo_ui_columns', 'foo_uie_jsplitter', 'foo_playcount', 'foo_enhanced_playcount', 'foo_discogger', 'foo_scrobbler_win', 'foo_webview2') {
 	if (-not (Test-Path -LiteralPath (Join-Path $prof "user-components-x64\$c\$c.dll"))) { Fail "component not installed: $c" }
 }
-Ok 'skin, layout and all six components are in place'
+Ok 'skin, layout and all seven components are in place'
 
 function Test-Start([string]$what) {
 	$log = Join-Path $prof 'master-of-record\log.txt'

@@ -125,7 +125,7 @@ const DiscogsCollection = {
 			if (!quiet) fb.ShowPopupMessage('Put your Discogs username in Settings, Discogs and scrobbling first. Nothing else is needed: no password and no sign-in.', MOR.name);
 			return false;
 		}
-		this.syncing = true; this.progress = ''; this.changed();
+		this.syncing = true; this.progress = ''; this.changed(true);
 		const t0 = Date.now();
 		this.download(user)
 			.then(r => { this.save(r); log(`Discogs collection updated: ${r.collection.length} releases, ${r.wants.length} wanted, in ${Math.round((Date.now() - t0) / 1000)} s`); })
@@ -167,7 +167,7 @@ const DiscogsCollection = {
 			const j = await this.get(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
 			pages = (j.pagination && j.pagination.pages) || 1;
 			for (const it of j[key] || []) out.push(this.entry(it));
-			this.progress = `${label} ${page} of ${pages}`; this.changed();
+			this.progress = `${label} ${page} of ${pages}`; this.changed(true);
 		}
 		return out;
 	},
@@ -220,7 +220,8 @@ const DiscogsCollection = {
 	},
 
 	onChange(fn) { this.listeners.push(fn); },
-	changed() { for (const fn of this.listeners) { try { fn(); } catch (e) { log('collection listener:', e.message); } } },
+	// busy: only how far an update has got, not what is in the collection
+	changed(busy = false) { for (const fn of this.listeners) { try { fn(busy); } catch (e) { log('collection listener:', e.message); } } },
 	libraryChanged() { this.libRids = null; },
 
 	// what you have on Discogs for a release id (and its master)
@@ -438,7 +439,9 @@ const DiscogsPressing = {
 			C.lastCall = Date.now();
 			const r = await http.RequestAsync(DISCOGS_API + 'releases/' + rid, { Headers: { 'User-Agent': DISCOGS_UA, Authorization: 'Discogs token=' + C.token() }, Timeout: 15000, FollowRedirects: false }).Result;
 			if (r.Status !== 200 && r.Status !== 404) throw new Error('Discogs answered ' + r.Status);
-			this.items.set(rid, this.read(r.Status === 200 ? JSON.parse(r.Body) : {}));
+			const j = r.Status === 200 ? JSON.parse(r.Body) : {};
+			this.items.set(rid, this.read(j));
+			Videos.keep(rid, j); // its videos come with the same answer
 			if (!this.told) { this.told = true; log(`Discogs pressings: first answer in ${Date.now() - t0} ms`); }
 			this.save();
 		} catch (e) {

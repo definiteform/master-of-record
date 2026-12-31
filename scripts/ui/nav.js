@@ -1,6 +1,6 @@
 ﻿'use strict';
 // Left icon navigation bar. The active screen has an accent bar and a raised
-// background; each icon has a short label under it. Keys H N P D L B Y also switch.
+// background; each icon has a short label under it. Keys H N P D L B Y V also switch.
 // Now playing opens its own view beside the rail (ui/stage.js), without the player bar.
 
 const NAV_ITEMS = [
@@ -11,6 +11,7 @@ const NAV_ITEMS = [
 	{ id: 'library',   label: 'Library',   icon: ICON.library,   key: 'L' },
 	{ id: 'biography', label: 'Biography', icon: ICON.biography, key: 'B' },
 	{ id: 'lyrics',    label: 'Lyrics',    icon: ICON.lyrics,    key: 'Y' },
+	{ id: 'video',     label: 'Video',     icon: ICON.video,     key: 'V' },
 ];
 
 class NavBar {
@@ -23,7 +24,7 @@ class NavBar {
 		const edge = style === 'console' ? gu(6) : gu(1); // room for the console elbows
 		const top = style === 'signal' && Theme.hasMark() ? gu(9) : style === 'console' ? edge - px(3) : edge; // room for the theme's logo; console: both elbows equally high
 		// in a low window the buttons move closer together, and then the names go
-		const full = gu(7), ih = Math.max(px(24), Math.min(full, Math.floor((h - top - edge) / (NAV_ITEMS.length + 2))));
+		const full = gu(7), ih = Math.max(px(20), Math.min(full, Math.floor((h - top - edge) / (NAV_ITEMS.length + 2))));
 		this.names = ih >= px(48); this.iconY = this.names ? px(10) - Math.floor((full - ih) / 2) : Math.floor((ih - px(26)) / 2);
 		this.markR = style === 'signal' && top !== edge ? { x: x + gu(1.5), y: y + gu(1.5), w: w - gu(3), h: gu(6.5) } : null;
 		this.items = NAV_ITEMS.map((it, i) => ({ ...it, r: { x, y: y + top + i * ih, w, h: ih } }));

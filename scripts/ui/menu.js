@@ -139,11 +139,31 @@ const MenuHost = {
 		const it = p.menu.items[i];
 		if (!it || it.sep || it.disabled) return;
 		if (it.sub) { this.setHot(this.panels.indexOf(p), i); window.Repaint(); return; }
-		const done = this.done, r = this.rows(p)[i].r;
+		// foobar2000's own menu opens beside its line, as a submenu does; this one stays up with it
+		if (it.native) {
+			const mine = this.panels, r = this.rows(p)[i].r;
+			p.hot = i; this.beside = { left: p.x, bottom: r.y + r.h };
+			try { it.native(p.x + p.w - px(2), r.y - px(4)); } finally { this.beside = null; if (this.active && this.panels === mine) this.hide(); }
+			return;
+		}
+		const done = this.done;
 		this.hide();
-		// the skin's menu closes first, so foobar2000's own menu opens where it was, under the pointer
-		if (it.native) { it.native(p.x, r.y); return; }
 		if (done) done(it.id);
+	},
+	// shows a Windows menu and gives back what was chosen; the skin's menu it came from is gone by then
+	popNative(menu, x, y) {
+		const b = this.beside;
+		let flags = 2; // the right button chooses too
+		// Near the right edge of the desktop it opens on the left of the skin's menu, and near
+		// the bottom it ends level with its line: Windows would lay it over the menu or above it.
+		if (b) try {
+			const W = fb.Window, m = i => utils.GetSystemMetrics(i);
+			if (m(76) + m(78) - (W.X + Math.round((W.Width - window.Width) / 2) + x) < gu(38)) { flags |= 8; x = b.left + px(2); }
+			if (m(77) + m(79) - (W.Y + y) < gu(60)) { flags |= 0x20; y = b.bottom + px(4); }
+		} catch (e) { /* no window position: Windows decides */ }
+		const id = menu.TrackPopupMenu(x, y, flags);
+		if (b) this.hide();
+		return id;
 	},
 	up(x, y) {
 		const a = this.at(x, y);

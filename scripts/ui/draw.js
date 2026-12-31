@@ -6,7 +6,7 @@ const ICON = {
 	biography: '\uE77B', lyrics: '\uE7F0', settings: '\uE713', search: '\uE721',
 	prev: '\uE892', play: '\uE768', pause: '\uE769', next: '\uE893', stop: '\uE71A',
 	volume: '\uE767', mute: '\uE74F', shuffle: '\uE8B1', add: '\uE710', folder: '\uE8B7',
-	filter: '\uE71C', album: '\uE93C', random: '\uE8B1', disc: '\uE958',
+	filter: '\uE71C', album: '\uE93C', random: '\uE8B1', disc: '\uE958', video: '\uE714',
 };
 
 function txt(gr, s, font, col, x, y, w, h, flags = DT_LINE) {
@@ -343,6 +343,8 @@ function roundRect(gr, x, y, w, h, r, col) {
 function outline(gr, x, y, w, h, r, col) {
 	const t = Math.max(1, px(1.5));
 	if (Theme.c && Theme.c.square) { gr.FillSolidRect(x, y, w, t, col); gr.FillSolidRect(x, y + h - t, w, t, col); gr.FillSolidRect(x, y + t, t, h - 2 * t, col); gr.FillSolidRect(x + w - t, y + t, t, h - 2 * t, col); return; }
+	if (w < 4 || h < 4) return;
+	r = Math.max(0, Math.min(r, Math.floor(w / 2) - 1, Math.floor(h / 2) - 1)); // rounder than the box itself is an error
 	gr.SetSmoothingMode(4);
 	gr.DrawRoundRect(x + 1, y + 1, w - 2, h - 2, r, r, t, col);
 	gr.SetSmoothingMode(0);

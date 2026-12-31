@@ -18,7 +18,7 @@ pretty good too.
 ## Contents
 
 - [Installing it](#installing-it)
-- [A tour of the screens](#a-tour-of-the-screens): Home · Now playing · Playlist · Library · Details · Biography · Lyrics · Search
+- [A tour of the screens](#a-tour-of-the-screens): Home · Now playing · Playlist · Library · Details · Biography · Lyrics · Video · Search
 - [Mini player: three modes](#mini-player-three-modes)
 - [Themes](#themes)
 - [Discogs: tags, collection and wantlist](#discogs-tags-collection-and-wantlist)
@@ -56,6 +56,7 @@ installs whatever components are missing:
 | **Playback Statistics** 3.1.11 | play counts, dates, ratings | downloaded from foobar2000.org |
 | **Enhanced Playback Statistics** 5.0.3 | the date of every play | downloaded from its author's GitHub releases |
 | **foo_discogger** 1.0.22.3.1 | tags your files from Discogs (optional, it asks) | downloaded from [our build's GitHub releases](https://github.com/definiteform/foo_discogger/releases) (LGPL) |
+| **WebView2** 0.3.32 | plays music videos on the Video screen (optional, it asks) | downloaded from foobar2000.org |
 | **Foo Scrobbler** 2.5.0 | scrobbles to Last.fm and ListenBrainz (optional, it asks) | included (MIT) |
 
 A few things worth knowing:
@@ -71,7 +72,11 @@ A few things worth knowing:
   straight into the skin. If it asks which user interface to use, pick Columns UI.
 - **If you already use Columns UI**, your setup isn't touched. Go to *File › Preferences ›
   Display › Columns UI*, click **Import configuration…** and choose
-  `master-of-record\setup\Master of Record.fcl`. That only adds the Master of Record layout.
+  `master-of-record\setup\Master of Record.fcl`, then click **OK**. This takes the
+  place of your own Columns UI layouts, so save them first with **Export configuration…** on the
+  same page if you want them back. Your other Columns UI settings stay.
+- **Updating from 1.2 or earlier?** Import that same file once more. It adds the player for the
+  Video screen; everything else works without it.
 - It never touches your music, library, playlists or play counts. Run it again any time to
   update the skin.
 
@@ -288,13 +293,24 @@ jump to it.
 What it finds is kept, so it shows at once the next time. If a match isn't right, **Wrong
 lyrics** looks for another one. You can turn the online look-up off in *Settings › Lyrics*.
 
+### Video
+
+The music video of the song that's playing, or the closest thing to it. The skin looks through
+the videos Discogs lists for the release, then its other pressings, then other records with that
+track. If there's nothing, it shows another video by the artist, or by the DJ when it's a mix. Videos
+that can't be shown in your country, or only play on YouTube itself, never make the list.
+
+It starts silent, because your music is playing. Turn the sound on and the music pauses; turn it
+off, or leave the screen, and the music carries on. If it picked the wrong one, click **Not the
+right one** or choose another from the list, and it remembers. It needs your Discogs access token.
+
 ### Keyboard shortcuts (F1)
 
 Press **F1** for the whole list. The ones you'll use most:
 
 | Keys | What they do |
 |---|---|
-| H, N, P, D, L, B, Y | Home, Now playing, Playlist, Details, Library, Biography, Lyrics |
+| H, N, P, D, L, B, Y, V | Home, Now playing, Playlist, Details, Library, Biography, Lyrics, Video |
 | Space | Play or pause |
 | Ctrl+← and Ctrl+→ | Previous or next song |
 | Ctrl+↑ and Ctrl+↓ | Volume |
@@ -543,7 +559,9 @@ Settings to see the new one.
   collection and wantlist, prices, pressing details and small covers from Discogs, and free
   label logos from Wikipedia. Two things look up what's on screen: Lyrics sends LRCLIB the
   title, artist, album and length of the track, and On this day sends Wikipedia the title and
-  artist of the albums it shows. Both can be turned off in Settings. foo_discogger does its own fetching, and Foo Scrobbler
+  artist of the albums it shows. Both can be turned off in Settings. For the Video screen, Discogs
+  is asked about the track, and YouTube whether a video can be shown here; *Find videos ahead* in
+  Settings turns off doing that while the music plays. foo_discogger does its own fetching, and Foo Scrobbler
   sends what you play to the services you sign in to.
 - The skin never asks for a password. The optional Discogs token lives in its own file, is
   only sent to Discogs, and is never logged or backed up.
@@ -560,12 +578,12 @@ Master of Record is released under the [MIT licence](LICENSE).
 - The Hi-Res Audio logo and the meter bars from the FLAC logo are public domain (see
   `images/CREDITS.txt`).
 - It needs **foobar2000**, **Columns UI** and **JSplitter**, and works with
-  **foo_discogger**, **Playback Statistics**, **Enhanced Playback Statistics** and
-  **Foo Scrobbler**. Many thanks to their authors. Columns UI (LGPL-3.0) and Foo Scrobbler
+  **foo_discogger**, **Playback Statistics**, **Enhanced Playback Statistics**,
+  **WebView2** and **Foo Scrobbler**. Many thanks to their authors. Columns UI (LGPL-3.0) and Foo Scrobbler
   (MIT) are included unchanged, with their licences, in `setup/components/`.
 - The Sheffield themes are a tribute to Warp Records.
 - Discogs is a trademark of Zink Media, LLC, and Last.fm of Last.fm Ltd. Master of Record
-  isn't affiliated with Discogs, Last.fm or Warp.
+  isn't affiliated with Discogs, Last.fm, YouTube or Warp.
 
 ## Making a release
 
