@@ -9,6 +9,7 @@ class ThemeGallery {
 	constructor(app) {
 		this.app = app; this.open = false; this.hits = []; this.hot = ''; this.scroll = 0; this.contentH = 0;
 		this.panel = null; this.gridR = null; this.mouse = { x: 0, y: 0 };
+		this.colours = null; this.same = false; this.heights = new Map();
 	}
 
 	show() { this.open = true; this.scroll = 0; this.hot = ''; this.app.tooltip(''); this.app.repaint(); }
@@ -52,18 +53,40 @@ class ThemeGallery {
 	// ---------------------------------------------------------- paint
 	hit(id, r, o) { this.hits.push(Object.assign({ id, r }, o)); }
 
+	// true when only a part inside the panel is being redrawn: the screen behind it needs no drawing
+	hides(part) {
+		const P = this.panel, r = px(14);
+		return !!(this.open && part && P && P.W === this.app.w && P.H === this.app.h && part.x >= P.x + r && part.y >= P.y + r && part.x + part.w <= P.x + P.w - r && part.y + part.h <= P.y + P.h - r);
+	}
+	// text on a plain background: from ready-made pictures, unless these colours are only now being tried
+	text(gr, bg, s, font, col, x, y, w, h, flags) { if (this.same) txtOn(gr, bg, s, font, col, x, y, w, h, flags); else txt(gr, s, font, col, x, y, w, h, flags); }
+	slide(v) {
+		const R = this.gridR, max = Math.max(0, this.contentH - R.h);
+		v = Math.max(0, Math.min(max, v));
+		if (v === this.scroll) return;
+		this.scroll = v;
+		window.RepaintRect(R.x - gu(1), R.y, R.w + gu(2) + px(7), R.h);
+	}
+
 	paint(gr) {
-		const c = Theme.c, f = Theme.f, W = this.app.w, H = this.app.h;
+		const c = Theme.c, f = Theme.f, W = this.app.w, H = this.app.h, inside = this.hides(Paint.clip) && gr === Paint.clipGr;
 		this.hits = [];
-		gr.FillSolidRect(0, 0, W, H, rgb(0, 0, 0, 120));
+		this.same = this.colours === c; this.colours = c;
 		const pw = Math.min(W - gu(6), gu(118)), ph = Math.min(H - gu(6), gu(86));
-		const P = this.panel = { x: Math.floor((W - pw) / 2), y: Math.floor((H - ph) / 2), w: pw, h: ph };
-		roundRect(gr, P.x - 1, P.y - 1, P.w + 2, P.h + 2, px(14), c.line);
-		roundRect(gr, P.x, P.y, P.w, P.h, px(13), c.bg);
+		const P = this.panel = { x: Math.floor((W - pw) / 2), y: Math.floor((H - ph) / 2), w: pw, h: ph, W, H };
+		if (inside) gr.FillSolidRect(P.x + px(14), P.y + px(14), P.w - px(28), P.h - px(28), c.bg);
+		else {
+			// darken the screen around the panel (not under it: that would be wasted)
+			const veil = rgb(0, 0, 0, 120), r = px(16), x1 = P.x + r, y1 = P.y + r, x2 = P.x + P.w - r, y2 = P.y + P.h - r;
+			gr.FillSolidRect(0, 0, W, y1, veil); gr.FillSolidRect(0, y2, W, H - y2, veil);
+			gr.FillSolidRect(0, y1, x1, y2 - y1, veil); gr.FillSolidRect(x2, y1, W - x2, y2 - y1, veil);
+			roundRect(gr, P.x - 1, P.y - 1, P.w + 2, P.h + 2, px(14), c.line);
+			roundRect(gr, P.x, P.y, P.w, P.h, px(13), c.bg);
+		}
 		gr.SetTextRenderingHint(5);
-		txt(gr, 'Themes', f.title, c.text, P.x + gu(3), P.y + gu(2), gu(20), gu(4));
+		this.text(gr, c.bg, 'Themes', f.title, c.text, P.x + gu(3), P.y + gu(2), gu(20), gu(4));
 		const sub = Theme.previewId ? `Trying ${Theme.byId(Theme.previewId).name}. Click to keep it.` : 'Hover a theme to try it on the whole skin. Click to keep it. Right-click for more.';
-		txt(gr, sub, f.small, c.dim, P.x + gu(3), P.y + gu(6), P.w - gu(40), gu(2.5));
+		this.text(gr, c.bg, sub, f.small, c.dim, P.x + gu(3), P.y + gu(6), P.w - gu(40), gu(2.5));
 		const xr = { x: P.x + P.w - gu(6), y: P.y + gu(2), w: gu(4), h: gu(4) };
 		roundRect(gr, xr.x, xr.y, xr.w, xr.h, px(8), this.hot === 'close' ? c.hover : c.bg);
 		txt(gr, '\uE711', f.icon, c.text, xr.x, xr.y, xr.w, xr.h, DT.center | DT_LINE);
@@ -87,7 +110,7 @@ class ThemeGallery {
 			const list = all.filter(t => t.group === group);
 			const items = group === 'Your themes' ? list.concat([{ id: '+make', make: true }]) : list;
 			if (y + gu(3) > R.y + R.h - gu(4)) below.push(group); // its heading is out of sight
-			txt(gr, group.toUpperCase(), f.small, c.accent, R.x, y, R.w, gu(3));
+			this.text(gr, c.bg, group.toUpperCase(), f.small, c.accent, R.x, y, gu(17), gu(3));
 			y += gu(3.5);
 			items.forEach((t, i) => {
 				const x = R.x + (i % cols) * (cw + gap), ty = y + Math.floor(i / cols) * (ch + gu(4.5));
@@ -117,13 +140,15 @@ class ThemeGallery {
 			if (this.scroll > 0) gr.FillGradRect(R.x - gu(1), R.y, R.w + gu(2), gu(3), 90, c.bg, clear, 1);
 			if (this.scroll < max - 1) {
 				// the last row fades out, and a button names what is still below
+				gr.PushClip(R.x - gu(1), R.y + R.h - fade + 1, R.w + gu(2), fade); // not its first row, which Windows draws in the end colour
 				gr.FillGradRect(R.x - gu(1), R.y + R.h - fade, R.w + gu(2), fade + 1, 90, clear, c.bg, 1);
+				gr.PopClip();
 				const names = `More below: ${below.join(', ')}`, label = below.length && textW(gr, names, f.small) + gu(6) <= R.w ? names : 'More below';
 				const bw = textW(gr, label, f.small) + gu(6), bh = gu(3.5), b = { x: R.x + Math.floor((R.w - bw) / 2), y: R.y + R.h - bh - px(2), w: bw, h: bh };
 				roundRect(gr, b.x, b.y, b.w, b.h, px(9), this.hot === 'more' ? mix(c.accent, c.text, 0.15) : c.accent);
 				txt(gr, label, f.small, c.onAccent, b.x + gu(1.5), b.y, b.w - gu(4.5), b.h, DT.center | DT_LINE);
 				txt(gr, '\uE70D', f.icon, c.onAccent, b.x + b.w - gu(3.5), b.y, gu(2.5), b.h, DT.center | DT_LINE);
-				this.hit('more', b, { run: () => { this.scroll = Math.min(max, this.scroll + Math.floor(R.h * 0.8)); this.app.repaint(); }, tip: 'Scroll down (or use the mouse wheel)' });
+				this.hit('more', b, { run: () => this.slide(this.scroll + Math.floor(R.h * 0.8)), tip: 'Scroll down (or use the mouse wheel)' });
 			}
 		}
 	}
@@ -134,7 +159,7 @@ class ThemeGallery {
 		let y = y0;
 		for (const t of list) {
 			const now = String(Theme.accentOf(t)), bg = rgb(...t.bg), listed = ACCENTS.some(a => String(a[1]) === now);
-			txt(gr, `Accent for ${t.name}`, f.small, c.dim, x, y, w, gu(2.6));
+			this.text(gr, c.bg, `Accent for ${t.name}`, f.small, c.dim, x, y, w, gu(2.6));
 			y += gu(2.8);
 			ACCENTS.concat([['Any colour…', null]]).forEach(([name, col], i) => {
 				const cx = x + (i % per) * cell, cy = y + Math.floor(i / per) * cell, sx = cx + Math.floor((cell - s) / 2), sy = cy + Math.floor((cell - s) / 2);
@@ -177,10 +202,11 @@ class ThemeGallery {
 		gr.SetSmoothingMode(0);
 		// name and marks
 		let name = t.name;
-		txt(gr, name, mark.chosen ? f.bodyBold : f.body, c.text, x, y + h + px(6), w - gu(3), gu(2.8));
-		if (mark.chosen) txt(gr, '\uE73E', f.icon, c.accent, x, y + h + px(6), w, gu(2.8), DT.right | DT_LINE);
+		const lines = [[name, mark.chosen ? f.bodyBold : f.body, c.text, x, y + h + px(6), w - gu(3), gu(2.8)]];
+		if (mark.chosen) lines.push(['\uE73E', f.icon, c.accent, x, y + h + px(6), w, gu(2.8), DT.right | DT_LINE]);
 		const tags = [mark.day && 'Day', mark.night && 'Night'].filter(Boolean);
-		if (tags.length) txt(gr, tags.join(' · '), f.small, c.accent, x, y + h + px(6), w, gu(2.8), DT.right | DT_LINE);
+		if (tags.length) lines.push([tags.join(' · '), f.small, c.accent, x, y + h + px(6), w, gu(2.8), DT.right | DT_LINE]);
+		if (this.same) txtBlockOn(gr, c.bg, { x, y: y + h + px(6), w, h: gu(2.8) }, lines); else for (const l of lines) txt(gr, ...l);
 		const tip = [t.custom ? 'Your theme' : t.group, t.credit, t.tint ? 'surfaces tinted by the cover' : t.album ? 'takes the colour of the cover' : t.shuffle ? 'a colour for every album' : ''].filter(Boolean).join(' · ');
 		this.hit(id, { x, y, w, h: h + gu(3.5) }, { theme: t, run: () => this.apply(t.id), tip });
 	}
@@ -201,7 +227,9 @@ class ThemeGallery {
 			const r = { x: x + i * sw, y, w: i === options.length - 1 ? w - i * sw : sw, h }, on = value === current, hid = id + ':' + value;
 			if (on) roundRect(gr, r.x + px(2), r.y + px(2), r.w - px(4), r.h - px(4), px(7), c.accent);
 			else if (this.hot === hid) roundRect(gr, r.x + px(2), r.y + px(2), r.w - px(4), r.h - px(4), px(7), c.hover);
-			txt(gr, label, f.small, on ? c.onAccent : c.text, r.x, r.y, r.w, r.h, DT.center | DT_LINE);
+			const col = on ? c.onAccent : c.text, back = on ? c.accent : this.hot === hid ? c.hover : c.raised;
+			if (textW(gr, label, f.small) <= r.w - px(16)) this.text(gr, back, label, f.small, col, r.x + px(8), r.y + px(4), r.w - px(16), r.h - px(8), DT.center | DT_LINE);
+			else txt(gr, label, f.small, col, r.x, r.y, r.w, r.h, DT.center | DT_LINE); // a tight fit: up to the edges
 			this.hit(hid, r, { run: () => set(value) });
 		});
 		return y + h + gu(1);
@@ -211,10 +239,10 @@ class ThemeGallery {
 		const c = Theme.c, f = Theme.f, x = R.x, w = R.w;
 		roundRect(gr, R.x - gu(1.5), R.y - gu(1), R.w + gu(3), R.h, px(10), c.raised);
 		let y = R.y + gu(0.5);
-		const head = s => { txt(gr, s.toUpperCase(), f.small, c.accent, x, y, w, gu(3)); y += gu(3.5); };
-		const line = (s, col = c.dim) => { const h = Math.ceil(gr.MeasureString(s, f.small, 0, 0, w, 10000, 0).Height) + px(2); gr.GdiDrawText(s, f.small, col, x, y, w, h, 0x10 | DT.noprefix); y += h + px(4); };
+		const head = s => { this.text(gr, c.raised, s.toUpperCase(), f.small, c.accent, x, y, w, gu(3)); y += gu(3.5); };
+		const line = (s, col = c.dim) => { const k = fontId(f.small) + '|' + w + '|' + s, h = this.heights.get(k) || Math.ceil(gr.MeasureString(s, f.small, 0, 0, w, 10000, 0).Height) + px(2); this.heights.set(k, h); this.text(gr, c.raised, s, f.small, col, x, y, w, h, 0x10 | DT.noprefix); y += h + px(4); };
 		const link = (id, s, run, tip) => {
-			txt(gr, s, f.small, this.hot === id ? c.text : c.accent, x, y, w, gu(2.6));
+			this.text(gr, c.raised, s, f.small, this.hot === id ? c.text : c.accent, x, y, w, gu(2.6));
 			this.hit(id, { x, y, w: Math.min(w, textW(gr, s, f.small)), h: gu(2.6) }, { run, tip: tip || '' });
 			y += gu(2.8);
 		};
@@ -245,7 +273,8 @@ class ThemeGallery {
 		line('The accent colour (progress, playing row, highlights) can come from the album art.');
 		y += gu(1.5);
 
-		if (Theme.hasInter()) {
+		const room = () => y + gu(7) <= R.y - gu(1) + R.h; // in a low window the last ones are only in Settings
+		if (Theme.hasInter() && room()) {
 			head('Font');
 			y = this.segmented(gr, 'font', x, y, w, [['inter', 'Inter'], ['segoe', 'Segoe UI']], Settings.get('font'), v => {
 				Settings.set('font', v); Theme.fonts(); this.app.layout(); this.app.repaint();
@@ -253,6 +282,7 @@ class ThemeGallery {
 			y += gu(1.5);
 		}
 
+		if (!room()) return;
 		head('Text size');
 		y = this.segmented(gr, 'text', x, y, w, TEXT_SIZE_NAMES.map((n, i) => [i, n]), Settings.get('textSize'), v => {
 			Settings.set('textSize', v); Theme.fonts(); this.app.layout(); this.app.repaint();
@@ -342,8 +372,7 @@ class ThemeGallery {
 	}
 	wheel(step) {
 		if (!this.gridR || !inRect(this.mouse.x, this.mouse.y, this.gridR)) return;
-		const v = Math.max(0, Math.min(Math.max(0, this.contentH - this.gridR.h), this.scroll - step * gu(8)));
-		if (v !== this.scroll) { this.scroll = v; this.app.repaint(); }
+		this.slide(this.scroll - step * gu(8));
 	}
 	key(vkey) { if (vkey === 0x1B) this.hide(); }
 	char() {}

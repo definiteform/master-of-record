@@ -245,8 +245,8 @@ const App = {
 
 	paint(gr) {
 		if (this.small) { this.mini.paint(gr); return; }
-		const c = Theme.c;
-		if (this.big) { if (!this.stage.paint(gr)) { this.nav.paint(gr); if (PriceWatch.fresh()) this.nav.dot(gr); } } else {
+		const c = Theme.c, covered = this.gallery && this.gallery.hides(Paint.clip) && gr === Paint.clipGr; // only a part of the theme gallery
+		if (covered) { /* nothing behind it shows */ } else if (this.big) { if (!this.stage.paint(gr)) { this.nav.paint(gr); if (PriceWatch.fresh()) this.nav.dot(gr); } } else {
 		gr.FillSolidRect(0, 0, this.w, this.h, c.bg);
 		if (this.screen && this.contentR.w > 0) {
 			const r = this.contentR;
@@ -257,7 +257,7 @@ const App = {
 		if (PriceWatch.fresh()) this.nav.dot(gr);
 		this.np.paint(gr);
 		}
-		if (this.title.visible()) this.title.paint(gr);
+		if (!covered && this.title.visible()) this.title.paint(gr);
 		if (this.palette && this.palette.open) this.palette.paint(gr);
 		if (this.gallery && this.gallery.open) this.gallery.paint(gr);
 		if (this.labelsPanel && this.labelsPanel.open) this.labelsPanel.paint(gr);
