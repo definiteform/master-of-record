@@ -119,7 +119,8 @@ const SpeedCheck = {
 		// Discogs collection: read a made-up 10,000-release file the way yours is read
 		{
 			const C = DiscogsCollection, dir = MOR.dataDir + 'speed\\';
-			const saved = { DIR: C.DIR, data: C.data, raw: C.raw, status: C.status, statusText: C.statusText };
+			const user = Settings.get('account.discogs');
+			const saved = { DIR: C.DIR, DIRS: C.DIRS, data: C.data, raw: C.raw, status: C.status, statusText: C.statusText };
 			try {
 				if (!utils.IsDirectory(dir)) utils.CreateFolder(dir);
 				const coll = [], wants = [];
@@ -127,7 +128,7 @@ const SpeedCheck = {
 				for (let i = 0; i < 2000; i++) wants.push({ id: 300000 + i, added: '2021-01-01T10:00:00-08:00', title: 'Wanted ' + i, artist: 'Made-up Artist', format: 'CD, Album' });
 				const now = new Date().toISOString();
 				utils.WriteTextFile(dir + 'mor-collection.json', JSON.stringify({ version: 1, user: 'made-up', updated: now, folders: [{ id: 1, name: 'A' }], collection: coll, wants }), false, 65001);
-				C.DIR = dir;
+				C.DIR = dir; C.DIRS = [dir];
 				this.add('Discogs collection: read 10,000 releases', this.time(i => {
 					utils.WriteTextFile(dir + 'mor-collection-status.json', JSON.stringify({ ok: true, at: now, n: i }), false, 65001);
 					C.load();
@@ -137,6 +138,7 @@ const SpeedCheck = {
 				this.add('Discogs collection: look up one release', this.time(() => { for (let i = 0; i < 10000; i++) C.owned(100000 + i); }, 5), 10, '10,000 lookups');
 			} finally {
 				Object.assign(C, saved);
+				if (Settings.get('account.discogs') !== user) Settings.set('account.discogs', user); // reading the made-up file fills in its name
 				try { utils.RemovePath(dir); } catch (e) {}
 			}
 		}

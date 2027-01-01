@@ -176,7 +176,7 @@ class SettingsScreen {
 				this.row(gr, name, Settings.get(key), (x, y) => (this.button(gr, 'time:' + key, 'Change…', x, y, () => this.askTime(key, name + ' (hh:mm)')), gu(3.5)));
 			}
 		}
-		this.row(gr, 'Accent colour', 'Progress, the playing row and highlights. From the cover, it follows the album playing.',
+		this.row(gr, 'Accent colour', 'Progress, the playing row and highlights. ' + (Theme.byId(Theme.chosenId()).own ? 'Pick yours under Choose a theme, or let it follow the album playing.' : 'From the cover, it follows the album playing.'),
 			(x, y) => this.seg(gr, 'acc', x, y, [[false, 'Theme'], [true, 'From the cover']], Settings.get('accentFromCover'), v => { Settings.set('accentFromCover', v); Theme.build(); }));
 		if (Theme.hasInter()) this.row(gr, 'Font', 'Inter ships with the skin and stays clear at small sizes.',
 			(x, y) => this.seg(gr, 'font', x, y, [['inter', 'Inter'], ['segoe', 'Segoe UI']], Settings.get('font'), v => { Settings.set('font', v); Theme.fonts(); this.app.layout(); }));
@@ -390,6 +390,8 @@ class SettingsScreen {
 			(x, y) => this.toggle(gr, 'dg:pressing', x, y, Settings.get('discogs.pressing'), v => { Settings.set('discogs.pressing', v); const d = this.app.screens.details; if (d) d.metadbChanged(); }));
 		this.row(gr, 'Find videos ahead', 'Looks up on Discogs which video goes with the song that plays, and asks YouTube whether it can be shown here, so the Video screen has it ready. Off: only when you open that screen. Needs the access token.',
 			(x, y) => this.toggle(gr, 'dg:video', x, y, Settings.get('video.ahead'), v => Settings.set('video.ahead', v)));
+		this.row(gr, 'Keep videos in time with the song', 'When the video is of the same song and just as long, it starts where the song is, and pauses and jumps along with it. Off: every video plays from its beginning.',
+			(x, y) => this.toggle(gr, 'dg:intime', x, y, Settings.get('video.sync'), v => Settings.set('video.sync', v)));
 		if (cd && cd.folders.size > 1) {
 			const names = [...cd.skip].map(id => cd.folders.get(id)).filter(Boolean);
 			const auto = !Array.isArray(Settings.get('discogs.notOwnedFolders'));

@@ -8,18 +8,25 @@
 //   Cover    - the surfaces are tinted slightly by the art
 //   Album    - the surfaces take the cover's own colour, darkened
 //   Shuffle  - every album gets its own colour (the same one each time)
-// You can make your own themes (background + accent), and switch between a
-// day and a night theme automatically.
+// Dark and Light are plain surfaces with an accent you pick yourself (own); each
+// remembers its own. You can also make your own themes (background + accent), and
+// switch between a day and a night theme automatically.
 
 const THEMES = [
 	// id,        name,        group,         dark,  bg,              side,            accent
+	{ id: 'dark',     name: 'Dark',       group: 'Your colour', dark: true, own: true, bg: [24, 25, 27],   side: [17, 18, 20],    accent: [64, 150, 255] },
+	{ id: 'light',    name: 'Light',      group: 'Your colour', dark: false, own: true, bg: [248, 248, 249], side: [238, 239, 241], accent: [235, 70, 70] },
 	{ id: 'paper',    name: 'Paper',      group: 'Light',  dark: false, bg: [250, 250, 248], side: [240, 240, 237], accent: [90, 90, 90] },
 	{ id: 'white',    name: 'White',      group: 'Light',  dark: false, bg: [255, 255, 255], side: [244, 246, 248], accent: [25, 140, 220] },
 	{ id: 'cream',    name: 'Cream',      group: 'Light',  dark: false, bg: [255, 249, 242], side: [246, 238, 228], accent: [96, 150, 108] },
+	{ id: 'sky',      name: 'Sky',        group: 'Light',  dark: false, bg: [236, 243, 250], side: [222, 233, 244], accent: [30, 100, 180] },
 	{ id: 'black',    name: 'Black',      group: 'Dark',   dark: true,  bg: [20, 20, 20],    side: [12, 12, 12],    accent: [175, 205, 225] },
 	{ id: 'midnight', name: 'Midnight',   group: 'Dark',   dark: true,  bg: [21, 37, 56],    side: [15, 28, 43],    accent: [255, 202, 128] },
 	{ id: 'blue',     name: 'Blue',       group: 'Dark',   dark: true,  bg: [14, 72, 128],   side: [10, 58, 106],   accent: [242, 230, 170] },
 	{ id: 'oxblood',  name: 'Oxblood',    group: 'Dark',   dark: true,  bg: [74, 18, 20],    side: [56, 12, 14],    accent: [245, 212, 165] },
+	{ id: 'forest',   name: 'Forest',     group: 'Dark',   dark: true,  bg: [18, 34, 28],    side: [12, 25, 20],    accent: [214, 190, 120] },
+	{ id: 'graphite', name: 'Graphite',   group: 'Dark',   dark: true,  bg: [44, 47, 52],    side: [35, 38, 42],    accent: [240, 150, 90] },
+	{ id: 'walnut',   name: 'Walnut',     group: 'Dark',   dark: true,  bg: [44, 31, 23],    side: [33, 23, 17],    accent: [230, 170, 90] },
 	{ id: 'nblue',    name: 'Neon blue',  group: 'Neon',   dark: true,  bg: [12, 12, 14],    side: [6, 6, 8],       accent: [0, 200, 255] },
 	{ id: 'ngreen',   name: 'Neon green', group: 'Neon',   dark: true,  bg: [12, 12, 14],    side: [6, 6, 8],       accent: [0, 210, 90] },
 	{ id: 'nred',     name: 'Neon red',   group: 'Neon',   dark: true,  bg: [12, 12, 14],    side: [6, 6, 8],       accent: [240, 30, 70] },
@@ -51,7 +58,10 @@ const THEMES = [
 		bg: [0, 0, 0], side: [0, 0, 0], accent: [255, 153, 102], accent2: [153, 153, 255], text: [255, 204, 153],
 		blocks: [[204, 153, 204], [255, 204, 153], [153, 153, 255], [204, 102, 102], [255, 170, 80], [204, 153, 204], [153, 153, 255], [255, 204, 153]] },
 ];
-const THEME_GROUPS = ['Light', 'Dark', 'Neon', 'From the cover', 'Labels', 'Sci-fi', 'Your themes'];
+// the accents offered for Dark and Light; any other colour can be picked too
+const ACCENTS = [['Ice', [175, 205, 225]], ['Blue', [64, 150, 255]], ['Teal', [40, 190, 180]], ['Green', [70, 190, 100]], ['Lime', [170, 210, 60]], ['Gold', [240, 190, 60]],
+	['Orange', [255, 140, 50]], ['Red', [235, 70, 70]], ['Pink', [240, 110, 170]], ['Violet', [155, 110, 245]], ['Grey', [150, 150, 150]]];
+const THEME_GROUPS = ['Your colour', 'Light', 'Dark', 'Neon', 'From the cover', 'Labels', 'Sci-fi', 'Your themes'];
 
 // Three type sizes, scaled by the text size setting.
 const TYPE = { small: 12, body: 14, title: 20 };
@@ -67,6 +77,7 @@ const Theme = {
 	coverAccent: 0,
 	coverTint: 0,
 	previewId: '', // a theme shown while hovering it in the gallery
+	previewAccent: null, // and the accent being tried on it (Dark and Light)
 	activeId: '',  // the theme the colours were last built from
 
 	// Fonts shipped with the skin (the fonts folder next to scripts) are loaded
@@ -221,7 +232,9 @@ const Theme = {
 			const hue = (seed % 360) / 360;
 			bg = fromHSL(hue, 0.38, 0.17); side = fromHSL(hue, 0.38, 0.12); accent = fromHSL((hue + 0.45) % 1, 0.75, 0.68);
 		}
-		if (Settings.get('accentFromCover') && cover.accent && !t.shuffle && !t.fixed) accent = this.fitAccent(cover.accent, bg);
+		const trying = t.own && this.previewAccent && this.previewId === t.id;
+		if (t.own) accent = this.readable(rgb(...(trying ? this.previewAccent : this.accentOf(t))), bg);
+		if (Settings.get('accentFromCover') && cover.accent && !t.shuffle && !t.fixed && !trying) accent = this.fitAccent(cover.accent, bg);
 		else if (t.album || t.custom) accent = this.fitAccent(accent, bg);
 		return { bg, side, accent, dark };
 	},
@@ -261,6 +274,22 @@ const Theme = {
 			const hex = v => (v >>> 0).toString(16);
 			log(`theme ${t.id}: text ${hex(this.c.text)} dim ${hex(this.c.dim)} accent ${hex(accent)} cover ${hex(this.coverAccent)}`);
 		}
+	},
+
+	// The accent picked for Dark or Light (each has its own), or the one it comes with.
+	accentOf(t) {
+		const a = (Settings.get('theme.accents') || {})[t.id];
+		return Array.isArray(a) && a.length === 3 && a.every(v => v >= 0 && v <= 255) ? a : t.accent;
+	},
+	setAccent(id, accent) { Settings.set('theme.accents', Object.assign({}, Settings.get('theme.accents'), { [id]: accent.slice(0, 3) })); },
+
+	// A picked colour, kept as it is (grey stays grey) and only made lighter or
+	// darker when it would be hard to see on the background.
+	readable(c, bg) {
+		const [h, s, l0] = toHSL(c), step = luminance(bg) < 0.3 ? 0.02 : -0.02;
+		let l = l0;
+		while (contrast(c, bg) < 3 && l + step > 0 && l + step < 1) { l += step; c = fromHSL(h, s, l); }
+		return c;
 	},
 
 	// Make a colour usable as an accent: enough colour, enough contrast.

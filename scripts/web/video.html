@@ -5,12 +5,16 @@
      YouTube is contacted only once the skin asks for a video. -->
 <html><head><meta charset="utf-8"><title>Master of Record video</title>
 <meta name="referrer" content="strict-origin-when-cross-origin"><link rel="icon" href="data:,">
-<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}#box,#box>*{width:100%;height:100%;border:0;display:block}</style></head>
-<body><div id="box"></div><script>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}#box,#box>*{width:100%;height:100%;border:0;display:block}
+#wait{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#000 center/contain no-repeat;pointer-events:none}
+#wait span{font:15px 'Segoe UI',sans-serif;color:#fff;background:rgba(0,0,0,.65);padding:8px 16px;border-radius:18px}</style></head>
+<body><div id="box"></div><div id="wait"><span>Loading the video…</span></div><script>
 'use strict';
 const session = Date.now(); let sent = 0;
 function say(o) { try { chrome.webview.hostObjects.foo_uie_webview.print('MoRvideo ' + JSON.stringify(Object.assign({ s: session, k: ++sent }, o)) + '\n'); } catch (e) { /* not in foobar2000 */ } }
-let want = null, text = '', player = null, ready = false, shown = '', muted = true, api = 0, soundAt = 0, timer = 0, quiet = '';
+let want = null, text = '', player = null, ready = false, shown = '', muted = true, api = 0, soundAt = 0, timer = 0, quiet = '', late = 0, tries = 0, last = '';
+// keeping time with the song
+let go = -1, free = false, held = 0, loose = false, lead = 0.6, seekAt = 0, landing = false, seeks = 0, rate = 1, was = null, told = false;
 
 async function read() {
 	clearTimeout(timer);
@@ -29,7 +33,22 @@ function loadApi() {
 	document.head.appendChild(s);
 }
 window.onYouTubeIframeAPIReady = () => { api = 2; apply(); };
+// the video's still until YouTube's player is there; if it does not come in time, it is loaded once more
+function waiting(id) {
+	const w = document.getElementById('wait');
+	clearTimeout(late);
+	w.style.display = id ? 'flex' : 'none';
+	if (!id) return;
+	w.style.backgroundImage = 'url(https://i.ytimg.com/vi/' + id + '/hqdefault.jpg)';
+	late = setTimeout(() => {
+		if (!want || !want.on || want.id !== id) return;
+		if (tries++) { waiting(''); say({ slow: 1, id }); return; }
+		if (api === 1) api = 0;
+		stop(); apply();
+	}, 9000);
+}
 function stop() {
+	waiting('');
 	if (player) try { player.destroy(); } catch (e) { /* gone already */ }
 	player = null; ready = false; shown = '';
 	document.getElementById('box').textContent = '';
@@ -39,32 +58,86 @@ function sound() {
 	muted = !want.sound; soundAt = Date.now();
 	if (want.sound) { player.unMute(); player.setVolume(100); } else player.mute();
 }
+// where to start: at the song (and a little on, for YouTube to get going), or at the beginning
+function startAt(more) { const t = want.clock && want.clock.sure ? songAt() : 0; return t > 0 && t + more < want.clock.len - 5 ? t + more : 0; }
 function apply() {
 	if (!want || !want.on || !/^[\w-]{11}$/.test(want.id || '')) { stop(); return; }
-	if (api !== 2) { loadApi(); return; }
+	if (want.id !== last) { last = want.id; tries = 0; told = free = landing = false; held = 0; was = null; }
+	if (api !== 2) { waiting(want.id); loadApi(); return; }
 	if (!player) {
 		const at = document.createElement('div');
 		document.getElementById('box').appendChild(at);
-		shown = want.id;
+		shown = want.id; waiting(shown);
 		player = new YT.Player(at, {
 			videoId: want.id, width: '100%', height: '100%',
-			playerVars: { autoplay: 1, mute: 1, playsinline: 1, rel: 0, start: Math.max(0, want.start | 0), origin: location.origin },
+			playerVars: { autoplay: 1, mute: 1, playsinline: 1, rel: 0, start: Math.round(startAt(2)), origin: location.origin },
 			events: {
-				onReady: () => { ready = true; if (want.id !== shown) apply(); else sound(); },
+				onReady: () => { ready = true; rate = 1; tries = 0; waiting(''); if (want.id !== shown) apply(); else sound(); },
 				onStateChange: e => {
 					// YouTube turns captions on by itself for a silent video; its CC button still can
 					if (e.data === 1 && quiet !== shown) { quiet = shown; try { player.setOption('captions', 'track', {}); } catch (x) { /* none */ } }
 					say({ state: e.data, id: shown });
 				},
-				onError: e => say({ error: e.data, id: shown }),
+				onError: e => { waiting(''); say({ error: e.data, id: shown }); },
 			},
 		});
 		return;
 	}
 	if (!ready) return;
-	if (want.id !== shown) { shown = want.id; player.loadVideoById({ videoId: want.id, startSeconds: Math.max(0, want.start | 0) }); }
-	sound();
+	if (want.id !== shown) { shown = want.id; player.loadVideoById({ videoId: want.id, startSeconds: startAt(lead) }); }
+	if (muted === !!want.sound) sound();
 }
+// ---- in time with the song. For a video of the very song, as long as it is, the skin says where
+// the song is: want.clock = { at: seconds, wall: when that was, run: playing or paused, len, go }.
+// The video is moved there, and then kept there by playing a little faster or slower.
+const songAt = () => want.clock.at + (want.clock.run ? (Date.now() - want.clock.wall) / 1000 : 0);
+function speed(r) { if (r !== rate) { rate = r; try { player.setPlaybackRate(r); } catch (e) { /* stays as it is */ } } }
+function jump(t) {
+	const now = Date.now();
+	if (now - seekAt < 2500 || (seeks > 3 && now - seekAt < 30000)) return; // YouTube is still at it, or it does not help
+	seekAt = now; seeks++; landing = true; was = null;
+	player.seekTo(Math.max(0, t), true);
+}
+function keepTime() {
+	if (!ready || !want || !want.on || want.id !== shown) return;
+	const c = want.clock, len = player.getDuration(), state = player.getPlayerState(), now = Date.now();
+	if (!c || !(len > 0) || Math.abs(len - c.len) > 5) {
+		speed(1); was = null;
+		if (held && want.sound) player.playVideo(); // held with the music, and now it is the video that is wanted
+		if (!c || want.sound) held = 0;
+		return;
+	}
+	if (c.go !== go) { go = c.go; free = false; seeks = 0; was = null; loose = false; } // another song, or moved in the song
+	const at = player.getCurrentTime(), song = songAt(), off = song - at;
+	if (!c.run) { // the music is paused, and so is the video; started again by hand, it is let go
+		speed(1); was = null;
+		if (loose) return;
+		if (state === 1 && held && now - held > 1500) { loose = true; held = 0; return; }
+		if (state === 1 && !held) { held = now; player.pauseVideo(); }
+		else if (state === 2 && held && Math.abs(off) > 0.3 && song < len - 1) jump(song);
+		return;
+	}
+	loose = false;
+	if (held) { held = 0; player.playVideo(); return; }
+	if (free || state === 2 || state === 5) { speed(1); was = null; return; } // paused by hand
+	if (state === 0) { if (song < len - 3) jump(song); return; } // it had ended, the song went back
+	if (state !== 1) return;
+	// moved by hand, in the video: it is left alone until the song is moved or another starts
+	if (was && now - seekAt > 4000 && (at < was.at - 1 || at > was.at + (now - was.now) / 1000 * rate + 1.5)) { free = true; speed(1); return; }
+	was = { at, now };
+	if (song > len - 1.5) { speed(1); return; }
+	if (landing) { // how long YouTube needs to get going, for the next time
+		if (now - seekAt < 700) return;
+		landing = false; lead = Math.max(0, Math.min(6, lead + off));
+	}
+	const d = Math.abs(off);
+	if (d > 2) { speed(1); jump(song + lead); return; }
+	if (d < 0.5) seeks = 0;
+	if (d < 0.05 || (rate !== 1 && (rate > 1) !== (off > 0))) speed(1);
+	else if (d > 0.12 || rate !== 1) speed(1 + Math.sign(off) * (d > 0.6 ? 0.5 : 0.25));
+	if (d < 0.15 && !told) { told = true; say({ intime: Math.round(off * 1000), id: shown }); }
+}
+setInterval(keepTime, 200);
 // YouTube's own loudspeaker button: the skin's switch follows it
 setInterval(() => {
 	if (!ready || Date.now() - soundAt < 1500 || !player.isMuted) return;
@@ -72,6 +145,7 @@ setInterval(() => {
 	if (m !== muted) { muted = m; say({ sound: !m, id: shown }); }
 }, 400);
 addEventListener('resize', read);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) read(); }); // awake again
 say({ hello: 1 });
 read();
 </script></body></html>

@@ -1,7 +1,8 @@
 ﻿'use strict';
 // Theme gallery: every theme as a small live preview. Hover a theme to try it
 // on the whole skin, click to keep it. Right-click for day / night and, for
-// your own themes, colours, name and delete. On the right: day and night,
+// your own themes, colours, name and delete. Dark and Light have a row of accent
+// colours each: hover to try one, click to keep it. On the right: day and night,
 // accent from the cover, and text size. Loaded the first time it is opened.
 
 class ThemeGallery {
@@ -14,9 +15,10 @@ class ThemeGallery {
 	hide() { this.open = false; this.preview(''); this.app.tooltip(''); this.app.repaint(); }
 
 	// try a theme on the whole skin while it is hovered
-	preview(id) {
-		if (Theme.previewId === id) return;
+	preview(id, accent = null) {
+		if (Theme.previewId === id && String(Theme.previewAccent) === String(accent)) return;
 		Theme.previewId = id;
+		Theme.previewAccent = accent;
 		Theme.build();
 	}
 
@@ -25,9 +27,26 @@ class ThemeGallery {
 	apply(id) {
 		const p = this.period();
 		if (p) Settings.set('theme.' + p, id); else Settings.set('theme', id);
-		Theme.previewId = '';
+		Theme.previewId = ''; Theme.previewAccent = null;
 		Theme.build();
 		this.app.repaint();
+	}
+
+	// an accent for Dark or Light; the theme is switched on unless it is already in use
+	applyAccent(t, accent) {
+		Theme.setAccent(t.id, accent);
+		if (Settings.get('accentFromCover')) Settings.set('accentFromCover', false); // a colour picked by hand is the one to show
+		const used = this.period() ? [Settings.get('theme.day'), Settings.get('theme.night')] : [Settings.get('theme')];
+		if (!used.includes(t.id)) { this.apply(t.id); return; }
+		Theme.previewId = ''; Theme.previewAccent = null;
+		Theme.build();
+		this.app.repaint();
+	}
+
+	pickAccent(t) {
+		this.preview('');
+		const start = rgb(...Theme.accentOf(t)), v = this.pickColour(start) | 0xff000000;
+		if ((v | 0) !== (start | 0)) this.applyAccent(t, toRGB(v).slice(0, 3));
 	}
 
 	// ---------------------------------------------------------- paint
@@ -76,7 +95,14 @@ class ThemeGallery {
 				if (t.make) { this.makeCard(gr, x, ty, cw, ch); return; }
 				this.card(gr, t, x, ty, cw, ch, { chosen: t.id === chosen, day: t.id === day, night: t.id === night });
 			});
-			y += Math.ceil(items.length / cols) * (ch + gu(4.5)) + gu(1);
+			const rowsH = Math.ceil(items.length / cols) * (ch + gu(4.5));
+			if (group === 'Your colour') {
+				// the accents sit beside the two cards, or below them in a narrow window
+				const left = 2 * (cw + gap), beside = cols > 2 && R.w - left >= gu(3) * (ACCENTS.length + 1);
+				const h = this.accents(gr, items, beside ? R.x + left : R.x, beside ? y : y + rowsH, beside ? R.w - left : R.w);
+				y += beside ? Math.max(rowsH, h) : rowsH + h;
+			} else y += rowsH;
+			y += gu(1);
 		}
 		gr.PopClip();
 		this.contentH = y + this.scroll - R.y;
@@ -92,7 +118,7 @@ class ThemeGallery {
 			if (this.scroll < max - 1) {
 				// the last row fades out, and a button names what is still below
 				gr.FillGradRect(R.x - gu(1), R.y + R.h - fade, R.w + gu(2), fade + 1, 90, clear, c.bg, 1);
-				const label = below.length ? `More below: ${below.join(', ')}` : 'More below';
+				const names = `More below: ${below.join(', ')}`, label = below.length && textW(gr, names, f.small) + gu(6) <= R.w ? names : 'More below';
 				const bw = textW(gr, label, f.small) + gu(6), bh = gu(3.5), b = { x: R.x + Math.floor((R.w - bw) / 2), y: R.y + R.h - bh - px(2), w: bw, h: bh };
 				roundRect(gr, b.x, b.y, b.w, b.h, px(9), this.hot === 'more' ? mix(c.accent, c.text, 0.15) : c.accent);
 				txt(gr, label, f.small, c.onAccent, b.x + gu(1.5), b.y, b.w - gu(4.5), b.h, DT.center | DT_LINE);
@@ -100,6 +126,33 @@ class ThemeGallery {
 				this.hit('more', b, { run: () => { this.scroll = Math.min(max, this.scroll + Math.floor(R.h * 0.8)); this.app.repaint(); }, tip: 'Scroll down (or use the mouse wheel)' });
 			}
 		}
+	}
+
+	// a row of accent colours for each of these themes; returns the height used
+	accents(gr, list, x, y0, w) {
+		const c = Theme.c, f = Theme.f, R = this.gridR, cell = gu(3), s = gu(2.2), per = Math.max(1, Math.floor(w / cell)), fromCover = Settings.get('accentFromCover');
+		let y = y0;
+		for (const t of list) {
+			const now = String(Theme.accentOf(t)), bg = rgb(...t.bg), listed = ACCENTS.some(a => String(a[1]) === now);
+			txt(gr, `Accent for ${t.name}`, f.small, c.dim, x, y, w, gu(2.6));
+			y += gu(2.8);
+			ACCENTS.concat([['Any colour…', null]]).forEach(([name, col], i) => {
+				const cx = x + (i % per) * cell, cy = y + Math.floor(i / per) * cell, sx = cx + Math.floor((cell - s) / 2), sy = cy + Math.floor((cell - s) / 2);
+				if (cy + cell < R.y || cy > R.y + R.h) return;
+				const any = !col, id = `a:${t.id}:${i}`, on = !fromCover && (any ? !listed : String(col) === now);
+				const fill = any && listed ? (this.hot === id ? c.hover : c.raised) : Theme.readable(rgb(...(any ? Theme.accentOf(t) : col)), bg);
+				gr.SetSmoothingMode(4);
+				if (on || this.hot === id) gr.FillEllipse(cx, cy, cell - 1, cell - 1, on ? c.text : c.line);
+				if (on || this.hot === id) gr.FillEllipse(cx + px(2), cy + px(2), cell - 1 - px(4), cell - 1 - px(4), c.bg);
+				gr.FillEllipse(sx, sy, s, s, fill);
+				gr.SetSmoothingMode(0);
+				if (any) txt(gr, ICON.add, f.icon, listed ? c.text : contrast(fill, rgb(0, 0, 0)) > contrast(fill, rgb(255, 255, 255)) ? rgb(16, 16, 16) : rgb(255, 255, 255), sx, sy, s, s, DT.center | DT_LINE);
+				if (cy < R.y || cy + cell > R.y + R.h) return; // half out of sight: not clickable
+				this.hit(id, { x: cx, y: cy, w: cell, h: cell }, any ? { run: () => this.pickAccent(t), tip: `Any colour for ${t.name}` } : { accent: col, own: t.id, run: () => this.applyAccent(t, col), tip: name });
+			});
+			y += Math.ceil((ACCENTS.length + 1) / per) * cell + gu(1);
+		}
+		return y - y0;
 	}
 
 	// a small picture of the skin in that theme
@@ -243,6 +296,7 @@ class ThemeGallery {
 			m.AppendMenuItem(0, 12, 'Rename…');
 			m.AppendMenuItem(0, 13, 'Delete');
 		}
+		if (t.own) { m.AppendMenuSeparator(); m.AppendMenuItem(0, 14, 'Pick any accent colour…'); }
 		this.preview('');
 		m.Track(x, y, id => {
 		if (id === 1) { Settings.set('theme.auto', 'off'); Settings.set('theme', t.id); }
@@ -252,6 +306,7 @@ class ThemeGallery {
 		}
 		else if (id === 10) Theme.updateCustom(t.id, { bg: toRGB(this.pickColour(rgb(...t.bg)) | 0xff000000).slice(0, 3) });
 		else if (id === 11) Theme.updateCustom(t.id, { accent: toRGB(this.pickColour(rgb(...t.accent)) | 0xff000000).slice(0, 3) });
+		else if (id === 14) this.pickAccent(t);
 		else if (id === 12) {
 			try { const v = String(utils.InputBox(window.ID, 'Rename the theme', 'Themes', t.name, true)).trim(); if (v) Theme.updateCustom(t.id, { name: v }); } catch (e) { /* cancelled */ }
 		} else if (id === 13) {
@@ -270,7 +325,7 @@ class ThemeGallery {
 		const k = this.hitAt(x, y), id = k ? k.id : '';
 		if (id === this.hot) return;
 		this.hot = id;
-		this.preview(k && k.theme ? k.theme.id : '');
+		this.preview(k && k.theme ? k.theme.id : k && k.own ? k.own : '', k && k.accent ? k.accent : null);
 		this.app.tooltip(k && k.tip ? k.tip : '');
 		this.app.repaint();
 	}

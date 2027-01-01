@@ -2,21 +2,22 @@
 // Video screen: a YouTube video of the track that plays (or of the selected one when nothing
 // does), or the closest thing to it. Which one is worked out in core/videos.js; the player is
 // a panel of its own (ui/webvideo.js). It starts without sound while your music plays; with
-// the sound on, the music is paused, and goes on when you turn it off or leave.
+// the sound on, the music is paused, and goes on when you turn it off or leave. A video of the very song,
+// as long as it is, keeps time with it: it starts where the song is, and pauses and moves with it.
 
-const VIDEO_KINDS = { official: 'Official video', track: 'This track', version: 'Another version', release: 'Also on this release', dj: '', artist: '' };
+const VIDEO_KINDS = { official: 'Official video', track: 'This track', version: 'Another version', part: 'Part of this track', release: 'Also on this release', dj: '', artist: '' };
 
 class VideoScreen {
 	constructor(app) {
 		this.app = app; this.rect = null; this.h = null; this.key = ''; this.q = null; this.head = null;
 		this.id = ''; this.sound = false; this.paused = false; this.open = false; this.offline = false;
 		this.hits = []; this.hot = ''; this.scroll = 0; this.contentH = 0; this.sb = new SkinScroll();
-		this.pics = new Map(); this.slot = 0; this.videoR = null; this.listR = null;
+		this.clk = null; this.go = 0; this.with = false; this.pics = new Map(); this.slot = 0; this.videoR = null; this.listR = null;
 		Videos.listeners.push(() => { if (this.app.screenId === 'video') { this.choose(); this.app.repaintRect(this.rect); } });
 		WebVideo.on = o => this.heard(o);
 	}
 	layout(x, y, w, h) { this.rect = { x, y, w, h }; this.headH = gu(11.5); }
-	onShow() { this.open = true; this.offline = false; this.pick(true); }
+	onShow() { this.open = true; this.offline = false; this.clk = null; this.with = false; this.pick(true); }
 
 	// ------------------------------------------------------------ which track, which video
 	pick(force) {
@@ -52,13 +53,21 @@ class VideoScreen {
 	tell() {
 		if (!this.open || !WebVideo.panel()) return;
 		const v = this.now;
-		WebVideo.play(v ? { id: v.id, sound: this.sound, start: this.startAt(v) } : null);
+		WebVideo.play(v ? { id: v.id, sound: this.sound, clock: this.clock(v) } : null);
 	}
-	// a video of this very track starts where the music is, when both are equally long
-	startAt(v) {
-		if (!this.q || !['official', 'track'].includes(v.kind) || !v.secs || Math.abs(v.secs - this.q.secs) > 5 || !fb.IsPlaying) return 0;
-		return fb.PlaybackTime > 5 && fb.PlaybackTime < v.secs - 10 ? Math.round(fb.PlaybackTime + 1) : 0; // (a second for YouTube to start)
+	// where the song is, for a video of this very track that is equally long (the page checks its
+	// real length again); null for any other. The same clock is kept for as long as it is right.
+	clock(v) {
+		const h = fb.IsPlaying && fb.GetNowPlaying(), len = h ? h.Length : 0, run = !!h && !fb.IsPaused;
+		if (run && !this.sound) this.with = true; // one opened while the music is paused just plays
+		if (!Settings.get('video.sync') || !this.with || this.sound || !this.q || !['official', 'track'].includes(v.kind) || !(len > 0) || (v.secs && Math.abs(v.secs - len) > 5.5) || h.RawPath + '|' + h.SubSong !== this.key) return this.clk = null;
+		const at = fb.PlaybackTime, wall = Date.now(), c = this.clk;
+		if (c && c.id === v.id && c.run === run && c.go === this.go && Math.abs(c.at + (run ? (wall - c.wall) / 1000 : 0) - at) < 0.12) return c;
+		return this.clk = { id: v.id, at: Math.round(at * 1000) / 1000, wall, run, len, sure: v.secs > 0, go: this.go };
 	}
+	// every second: is the clock still right?
+	second() { if (this.open && this.clk) this.tell(); }
+	seeked() { this.go++; if (this.open) this.tell(); }
 
 	// ------------------------------------------------------------ sound
 	setSound(on) {
@@ -74,6 +83,7 @@ class VideoScreen {
 	musicChanged() {
 		if (this.sound && fb.IsPlaying && !fb.IsPaused) { this.sound = false; this.paused = false; this.tell(); }
 		if (!fb.IsPlaying) this.paused = false;
+		if (this.open) this.tell();
 		if (this.app.screenId === 'video') this.app.repaintRect(this.rect);
 	}
 
@@ -98,6 +108,7 @@ class VideoScreen {
 		if (this.sound) { this.sound = false; this.resume(); }
 	}
 	heard(o) {
+		if (o.intime !== undefined) { log(`video: in time with the song, ${o.intime} ms off`); return; }
 		if (o.offline) { this.offline = true; WebVideo.play(null); }
 		else if (o.id && o.id !== this.id) return; // about one that is gone already
 		else if (o.error !== undefined) {
@@ -118,9 +129,9 @@ class VideoScreen {
 	searchYoutube() { const q = this.q; if (q) this.browse('https://www.youtube.com/results?search_query=' + encodeURIComponent(`${q.artist} ${q.title}`.trim())); }
 
 	// ------------------------------------------------------------ paint
-	say(v) { return v.kind === 'dj' || v.kind === 'artist' ? 'By ' + v.who : VIDEO_KINDS[v.kind]; }
+	say(v) { return v.kind === 'from' ? 'From ' + v.who : v.kind === 'dj' || v.kind === 'artist' ? 'By ' + v.who : VIDEO_KINDS[v.kind]; }
 	why(v) {
-		return v.kind === 'dj' ? `By ${v.who}, whose release this is` : v.kind === 'artist' ? `Also by ${v.who}` : v.kind === 'release' ? 'Also on this release' : v.kind === 'version' ? 'The same track in another mix' : 'Listed for this track on Discogs';
+		return v.kind === 'from' ? `By the same artist, from ${v.who}` : v.kind === 'dj' ? `By ${v.who}, whose release this is` : v.kind === 'artist' ? `Also by ${v.who}` : v.kind === 'release' ? 'Also on this release' : v.kind === 'part' ? 'One of the songs mixed into it' : v.kind === 'version' ? 'The same track in another mix' : 'Listed for this track on Discogs';
 	}
 	pill(gr, id, label, x, y, o = {}) {
 		const c = Theme.c, f = Theme.f.body, h = gu(4.5), tw = textW(gr, label, f), w = tw + gu(3.5) + (o.icon ? gu(2.75) : 0), r = { x: o.right ? x - w : x, y, w, h };
@@ -171,7 +182,7 @@ class VideoScreen {
 			this.pill(gr, 'big', label, r.x + Math.floor((r.w - w) / 2), y + gu(8.5), { icon: this.offline ? '\uE72C' : '\uE768', run: () => { if (this.offline) { this.offline = false; this.choose(); this.app.repaintRect(this.rect); } else this.youtube(); } });
 		}
 		// what it is, and why
-		const by = r.y + r.h + gu(1.5), mine = ['official', 'track', 'version'].includes(v.kind), name = mine ? VIDEO_KINDS[v.kind] : 'Closest match', nw = textW(gr, name, f.body) + gu(6);
+		const by = r.y + r.h + gu(1.5), mine = ['official', 'track', 'version', 'part'].includes(v.kind), name = mine ? VIDEO_KINDS[v.kind] : 'Closest match', nw = textW(gr, name, f.body) + gu(6);
 		roundRect(gr, r.x, by, nw, gu(4), gu(2), mine ? c.accentSoft : c.raised);
 		txt(gr, mine ? '\uE73E' : '\uE71B', f.icon, c.text, r.x + gu(1), by, gu(2.75), gu(4), DT.center | DT_LINE);
 		txt(gr, name, f.body, c.text, r.x + gu(4), by, nw - gu(4), gu(4));
@@ -248,7 +259,7 @@ class VideoScreen {
 	}
 
 	// ------------------------------------------------------------ callbacks and input
-	nowPlayingChanged() { this.musicChanged(); if (this.app.screenId === 'video') this.pick(); }
+	nowPlayingChanged() { this.go++; this.musicChanged(); if (this.app.screenId === 'video') this.pick(); }
 	focusChanged() { if (!fb.IsPlaying && this.app.screenId === 'video') this.pick(); }
 	hitAt(x, y) { for (let i = this.hits.length - 1; i >= 0; i--) if (inRect(x, y, this.hits[i].r)) return this.hits[i]; return null; }
 	down(x, y) {

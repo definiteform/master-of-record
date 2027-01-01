@@ -303,8 +303,12 @@ lyrics** looks for another one. You can turn the online look-up off in *Settings
 
 The music video of the song that's playing, or the closest thing to it. The skin looks through
 the videos Discogs lists for the release, then its other pressings, then other records with that
-track. If there's nothing, it shows another video by the artist, or by the DJ when it's a mix. Videos
+track. When a DJ has mixed two songs into one track, it looks for each of them. If there's nothing,
+it shows another video by the artist, or by the DJ when it's a mix. Videos
 that can't be shown in your country, or only play on YouTube itself, never make the list.
+
+When the video is of the same song and just as long, it keeps time with your music: it starts where
+the song is, and pauses, resumes and jumps along with it. You can turn that off in Settings.
 
 It starts silent, because your music is playing. Turn the sound on and the music pauses; turn it
 off, or leave the screen, and the music carries on. If it picked the wrong one, click **Not the
@@ -418,8 +422,9 @@ gallery. Hovering a theme tries it on the whole skin; click to keep it.
 
 | Group | Themes |
 |---|---|
-| Light | Paper, White, Cream |
-| Dark | Black, Midnight, Blue, Oxblood |
+| Your colour | **Dark** and **Light**, plain surfaces with the accent you choose: eleven colours to click, or any other. Each remembers its own, so they pair well as day and night |
+| Light | Paper, White, Cream, Sky |
+| Dark | Black, Midnight, Blue, Oxblood, Forest, Graphite, Walnut |
 | Neon | Neon blue, Neon green, Neon red, Neon gold |
 | From the cover | **Cover** tints everything from the album cover, **Album** borrows its colour, and **Shuffle** gives every album a colour of its own (the same one each time) |
 | Labels | **Sheffield Night** and **Sheffield Day**, a tribute to Warp Records: electric violet, heavy capitals, square corners, a dot-matrix progress bar, and a WARP callout on Warp releases. Add the Warp logo yourself if you want it in the rail |

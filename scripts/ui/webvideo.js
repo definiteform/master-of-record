@@ -31,13 +31,13 @@ const WebVideo = {
 			if (!utils.IsFile(to) || utils.ReadTextFile(to, 65001) !== text) utils.WriteTextFile(to, text, false, 65001);
 		} catch (e) { log('video page not written:', e.message); }
 	},
-	// { id, start, sound } to play, or null to stop
+	// { id, sound, clock } to play, or null to stop. clock: where the song is, for a video that keeps time with it
 	play(v) {
 		if (!v && !this.sent) return;
-		const text = v ? JSON.stringify([v.id, v.sound]) : '';
+		const text = v ? JSON.stringify([v.id, v.sound, v.clock]) : '';
 		if (text === this.sent) return;
 		this.sent = text;
-		try { utils.WriteTextFile(this.DIR + 'now.json', JSON.stringify(v ? { n: ++this.n, on: true, id: v.id, start: v.start || 0, sound: !!v.sound } : { n: ++this.n, on: false }), false, 65001); } catch (e) { log('video: could not tell the page:', e.message); }
+		try { utils.WriteTextFile(this.DIR + 'now.json', JSON.stringify(v ? { n: ++this.n, on: true, id: v.id, sound: !!v.sound, clock: v.clock || null } : { n: ++this.n, on: false }), false, 65001); } catch (e) { log('video: could not tell the page:', e.message); }
 		if (v) this.listen(); else this.deaf();
 	},
 	// where it is shown, or null to hide it (what plays goes on)

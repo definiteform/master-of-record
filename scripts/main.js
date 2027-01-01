@@ -507,8 +507,8 @@ function on_playback_new_track() { PlayedSelection.follow(); Flip.started(); App
 function on_playback_stop(reason) { Flip.stopped(reason); App.bars(b => b.motion()); if (reason !== 2) { if (App.screens.video) App.screens.video.musicChanged(); App.bars(b => b.refresh()); miniChanged(); App.repaint(); } }
 function on_playback_pause() { App.bars(b => b.motion()); if (App.screens.video) App.screens.video.musicChanged(); App.repaint(); }
 function on_playback_starting() { App.repaintRect(App.np.rect); }
-function on_playback_time() { if (App.big) App.stage.second(); else App.repaintRect(App.np.rect); }
-function on_playback_seek() { App.bars(b => b.arrived()); App.repaintRect(App.np.rect); if (App.screens.lyrics) App.screens.lyrics.seeked(); }
+function on_playback_time() { if (App.big) App.stage.second(); else App.repaintRect(App.np.rect); if (App.screens.video) App.screens.video.second(); }
+function on_playback_seek() { if (App.screens.video) App.screens.video.seeked(); App.bars(b => b.arrived()); App.repaintRect(App.np.rect); if (App.screens.lyrics) App.screens.lyrics.seeked(); }
 function on_playback_dynamic_info_track() { App.bars(b => b.refresh()); miniChanged(); App.repaintRect(App.np.rect); }
 function on_playback_order_changed() { if (App.big) App.stage.refresh(); Flip.check(); miniChanged(); App.repaintRect(App.np.rect); }
 function on_playback_queue_changed() { if (App.big) App.stage.refresh(); Flip.check(); miniChanged(); }
