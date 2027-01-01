@@ -378,27 +378,39 @@ Every mode follows your theme:
 
 <table>
 <tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-dark.png"><img src="docs/screenshots/theme-dark.png" alt="Dark"></a><br>Dark</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-light.png"><img src="docs/screenshots/theme-light.png" alt="Light"></a><br>Light</td>
+</tr>
+<tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-paper.png"><img src="docs/screenshots/theme-paper.png" alt="Paper"></a><br>Paper</td>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-white.png"><img src="docs/screenshots/theme-white.png" alt="White"></a><br>White</td>
 </tr>
 <tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-cream.png"><img src="docs/screenshots/theme-cream.png" alt="Cream"></a><br>Cream</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-sky.png"><img src="docs/screenshots/theme-sky.png" alt="Sky"></a><br>Sky</td>
+</tr>
+<tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-black.png"><img src="docs/screenshots/theme-black.png" alt="Black"></a><br>Black</td>
-</tr>
-<tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-midnight.png"><img src="docs/screenshots/theme-midnight.png" alt="Midnight"></a><br>Midnight</td>
-<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-blue.png"><img src="docs/screenshots/theme-blue.png" alt="Blue"></a><br>Blue</td>
 </tr>
 <tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-blue.png"><img src="docs/screenshots/theme-blue.png" alt="Blue"></a><br>Blue</td>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-oxblood.png"><img src="docs/screenshots/theme-oxblood.png" alt="Oxblood"></a><br>Oxblood</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-forest.png"><img src="docs/screenshots/theme-forest.png" alt="Forest"></a><br>Forest</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-graphite.png"><img src="docs/screenshots/theme-graphite.png" alt="Graphite"></a><br>Graphite</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-walnut.png"><img src="docs/screenshots/theme-walnut.png" alt="Walnut"></a><br>Walnut</td>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-blue.png"><img src="docs/screenshots/theme-neon-blue.png" alt="Neon blue"></a><br>Neon blue</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-green.png"><img src="docs/screenshots/theme-neon-green.png" alt="Neon green"></a><br>Neon green</td>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-red.png"><img src="docs/screenshots/theme-neon-red.png" alt="Neon red"></a><br>Neon red</td>
 </tr>
 <tr>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-gold.png"><img src="docs/screenshots/theme-neon-gold.png" alt="Neon gold"></a><br>Neon gold</td>
-<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-green.png"><img src="docs/screenshots/theme-neon-green.png" alt="Neon green"></a><br>Neon green</td>
-</tr>
-<tr>
-<td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-neon-blue.png"><img src="docs/screenshots/theme-neon-blue.png" alt="Neon blue"></a><br>Neon blue</td>
 <td align="center" width="50%"><a href="https://raw.githubusercontent.com/definiteform/master-of-record/main/docs/screenshots/theme-cover.png"><img src="docs/screenshots/theme-cover.png" alt="Cover"></a><br>Cover</td>
 </tr>
 <tr>
