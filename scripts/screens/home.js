@@ -443,7 +443,7 @@ class HomeScreen {
 		if (born.length) y = this.paintBorn(gr, x, y, w, born, [2, 4, 8][detail] || 2) + gu(1);
 		if (!played.length) {
 			if (born.length) return y + gu(1);
-			return history ? (txt(gr, 'Nothing came out or was played on this date in earlier years.', f.small, c.dim, x, y, w, gu(3)), y + gu(6)) : this.noHistory(gr, x, y, w);
+			return history ? (txt(gr, day.getMonth() === 0 && day.getDate() === 1 ? 'Nothing was played on this date in earlier years.' : 'Nothing came out or was played on this date in earlier years.', f.small, c.dim, x, y, w, gu(3)), y + gu(6)) : this.noHistory(gr, x, y, w);
 		}
 		txt(gr, 'You played', f.small, c.faint, x, y, w, gu(2.5)); y += gu(3);
 		played.forEach((a, i) => {

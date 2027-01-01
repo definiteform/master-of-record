@@ -4,7 +4,7 @@
 //
 // - The date is when the record first came out (a 1979 pressing of a 1968 album stands under
 //   1968) or this pressing's own.
-// - When only the year is known, the record goes where its Discogs number puts it among the
+// - When only the year is known (1 January in a tag means the same), the record goes where its Discogs number puts it among the
 //   others of that year (new records are listed as they come out; before 2005 that says little,
 //   and it goes after those with a date).
 // - Pressings of one Discogs master stay together, the earliest pressing first. One without a
@@ -29,7 +29,8 @@ const Chron = {
 		return this.arrange(this.TF.EvalWithMetadbs(items).map((s, i) => { const r = s.split('\u0001').map(v => (v === '?' ? '' : v)); r[12] = at[i].home; r[13] = String(at[i].disc).padStart(4, '0'); return r; }), this.opts(mode));
 	},
 
-	// a date that sorts: 1968-05-03; an unknown month or day is 99. '' when there is no year
+	// a date that sorts: 1968-05-03; an unknown month or day is 99 (1 January too: it stands in
+	// for a date nobody knows). '' when there is no year
 	day(s) {
 		s = String(s || '');
 		const w = /(?:(\d{1,2})(?:st|nd|rd|th)?\s+)?\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:(\d{1,2}),?\s+)?(\d{4})\s*$/i.exec(s); // 29 Jun 2009, Jun 2009, June 29, 2009
@@ -37,7 +38,8 @@ const Chron = {
 		const m = /^(\d{4})(?:[-\/.](\d{1,2}))?(?:[-\/.](\d{1,2}))?/.exec(s) || /(?:^|\D)(\d{4})(?!\d)/.exec(s);
 		if (!m || m[1] === '9999' || m[1] < '1000') return '';
 		const p = v => (parseInt(v, 10) > 0 ? String(parseInt(v, 10)).padStart(2, '0') : '99');
-		return `${m[1]}-${p(m[2])}-${p(m[2] ? m[3] : '')}`;
+		const mo = p(m[2]), d = p(m[2] ? m[3] : '');
+		return mo === '01' && d === '01' ? `${m[1]}-99-99` : `${m[1]}-${mo}-${d}`;
 	},
 	MONTHS: ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'],
 	// of several notes of one date the one that says most; the first one's year holds

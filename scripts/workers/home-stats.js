@@ -58,7 +58,8 @@ function homeStatsJob(fields, limits, dbPath) {
 		if (!d || +d[0] < 1877 || +d[1] < 1 || +d[1] > 12 || +d[2] < 1 || +d[2] > 31 || (!discogs && d[1] === '01' && d[2] === '01')) return '';
 		return d.join('-');
 	};
-	const leap = new Date(today.y, 1, 29).getMonth() === 1, isToday = d => { const md = d.slice(5); return md === two(today.m + 1) + '-' + two(today.d) || (!leap && today.m === 1 && today.d === 28 && md === '02-29'); };
+	// (1 January in a tag mostly means that only the year is known, so nothing is said to have come out on it)
+	const leap = new Date(today.y, 1, 29).getMonth() === 1, isToday = d => { if (today.m === 0 && today.d === 1) return false; const md = d.slice(5); return md === two(today.m + 1) + '-' + two(today.d) || (!leap && today.m === 1 && today.d === 28 && md === '02-29'); };
 	const lfmOf = (tag, artist, title) => {
 		const n = parseInt(tag, 10) || 0;
 		if (!lfmCounts) return n;
