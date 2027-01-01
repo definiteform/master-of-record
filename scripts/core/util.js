@@ -3,7 +3,7 @@
 
 const MOR = {
 	name: 'Master of Record',
-	version: '1.3.0',
+	version: '1.4.0',
 	dataDir: fb.ProfilePath + 'master-of-record\\',
 };
 if (!utils.IsDirectory(MOR.dataDir)) utils.CreateFolder(MOR.dataDir);
