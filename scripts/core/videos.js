@@ -139,7 +139,7 @@ const Videos = {
 		if (!this.tf) this.tf = fb.TitleFormat('[%title%]\u0001[%artist%]\u0001[%album artist%]\u0001[%album%]\u0001$if2([%discogs_release_id%],)\u0001$if2([%discogs_master_id%],)\u0001$if2($meta(title),)');
 		const v = this.tf.EvalWithMetadb(h).split('\u0001').map(s => (s === '?' ? '' : s.trim()));
 		if (!v[6]) return null; // no title tag: %title% would give the file name
-		return this.about({ title: v[0], artist: Names.strip(v[1]), exact: v[1], by: Names.strip(v[2]), album: v[3], rid: /^\d+$/.test(v[4]) ? v[4] : '', mid: /^[1-9]\d*$/.test(v[5]) ? v[5] : '', secs: h.Length > 0 ? Math.round(h.Length) : 0 });
+		return this.about({ title: v[0], artist: Names.strip(v[1]), exact: v[1], by: Names.strip(v[2]), album: v[3], rid: /^\d+$/.test(v[4]) ? v[4] : '', mid: /^[1-9]\d*$/.test(v[5]) ? v[5] : '', secs: h.Length > 0 ? Math.round(Loops.span(h)) : 0 });
 	},
 	about(q) {
 		const n = s => VideoMatch.norm(s);

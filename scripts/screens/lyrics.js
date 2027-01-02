@@ -106,7 +106,7 @@ class LyricsScreen {
 		}
 		if (!text) {
 			log(`lyrics: none with the track (${Date.now() - t0} ms)`);
-			if (v[0] && v[1]) this.q = { title: v[0], artist: Names.strip(v[1]), album: v[2], secs: h.Length > 0 ? h.Length : 0 };
+			if (v[0] && v[1]) this.q = { title: v[0], artist: Names.strip(v[1]), album: v[2], secs: h.Length > 0 ? Loops.span(h) : 0 };
 			return;
 		}
 		this.setText(text, from);
@@ -170,7 +170,7 @@ class LyricsScreen {
 		if (this.app.screenId !== 'lyrics') { this.stopTimer(); return; }
 		let changed = false;
 		if (this.synced && this.isPlayingThis()) {
-			const i = this.lineAt(fb.PlaybackTime);
+			const i = this.lineAt(Loops.at);
 			if (i !== this.cur) { this.cur = i; changed = true; }
 			if (this.geo && Date.now() - this.userAt > 4000) { // follow the sung line unless the reader scrolled
 				const g = this.geo.rows[Math.max(0, this.cur)];
@@ -232,7 +232,7 @@ class LyricsScreen {
 		this.contentH = pad + g.total + Math.floor(A.h * 0.5);
 		if (this.scroll > this.maxScroll()) this.scroll = this.target = this.maxScroll();
 		const playing = this.isPlayingThis();
-		if (this.synced && playing && this.cur < 0) this.cur = this.lineAt(fb.PlaybackTime);
+		if (this.synced && playing && this.cur < 0) this.cur = this.lineAt(Loops.at);
 		const top = A.y + pad - Math.round(this.scroll);
 		gr.PushClip(A.x, A.y, A.w, A.h);
 		this.lines.forEach((l, i) => {

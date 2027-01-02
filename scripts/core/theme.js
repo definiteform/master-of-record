@@ -102,6 +102,7 @@ const Theme = {
 
 	fonts() {
 		this.fontStyle = this.def().style || '';
+		this.sizes = new Map();
 		const narrow = this.fontStyle === 'console' ? this.condensedFont() : '';
 		const inter = !narrow && Settings.get('font') === 'inter' && this.hasInter();
 		const ui = narrow || (inter ? 'Inter' : utils.CheckFont('Segoe UI Variable Text') ? 'Segoe UI Variable Text' : 'Segoe UI');
@@ -148,6 +149,18 @@ const Theme = {
 			this.f.bodyBold = gdi.Font(heavy, t(TYPE.body - 1), heavy === ui ? 1 : 0);
 			this.upper = new Set([this.f.title]);
 		}
+	},
+
+	// one of the skin's fonts in another size, drawn the same way (capitals, smoothing)
+	sized(font, size) {
+		if (size === font.Size) return font;
+		const k = font.Name + '|' + font.Style + '|' + size;
+		let f = this.sizes.get(k);
+		if (!f) {
+			this.sizes.set(k, f = gdi.Font(font.Name, size, font.Style));
+			for (const s of [this.upper, this.smooth]) if (s && s.has(font)) s.add(f);
+		}
+		return f;
 	},
 
 	// a theme after a label: is this release on that label? (any of its labels)

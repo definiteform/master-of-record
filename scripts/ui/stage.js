@@ -136,7 +136,7 @@ class Stage extends NowPlayingBar {
 	// seconds into the side and its length: the side when its tracks are known, else the whole
 	// release by track number, else this track
 	winding() {
-		const S = this.side, len = fb.IsPlaying ? fb.PlaybackLength : 0, t = fb.IsPlaying ? this.smooth : 0, n = this.d ? parseInt(this.d.pos, 10) || 0 : 0, total = this.d ? this.d.total : 0;
+		const S = this.side, len = fb.IsPlaying ? Loops.len : 0, t = fb.IsPlaying ? this.smooth : 0, n = this.d ? parseInt(this.d.pos, 10) || 0 : 0, total = this.d ? this.d.total : 0;
 		if (S && S.len > 0) return { t: fb.IsPlaying ? S.tracks[S.me].from + t : 0, T: S.len };
 		if (len > 0 && n > 0 && n <= total) return { t: (n - 1) * len + t, T: total * len };
 		return { t, T: len > 0 ? len : 2700 };
@@ -230,8 +230,8 @@ class Stage extends NowPlayingBar {
 		if (!this.open || Paint.overlay() || this.drag) return;
 		const [line, spin, met] = this.pace(), now = Date.now(), L = this.last, due = (k, ms) => ms && now - L[k] >= ms - 8 && (L[k] = now), R = [];
 		const only = {};
-		if (due('line', line) && fb.PlaybackLength > 0) {
-			const s = this.waveR, at = this.cutAt(this.pieces(), fb.PlaybackLength, this.smooth), was = this.cut === undefined ? at : this.cut;
+		if (due('line', line) && Loops.len > 0) {
+			const s = this.waveR, at = this.cutAt(this.pieces(), Loops.len, this.smooth), was = this.cut === undefined ? at : this.cut;
 			if (Math.abs(at - was) >= 0.1) { const a = Math.floor(Math.min(at, was)), b = Math.ceil(Math.max(at, was)); if (b - a < px(60)) { only.line = 1; R.push({ x: s.x + a - 1, y: s.y, w: b - a + px(2) + 2, h: s.h }); } else { this.app.repaintRect(this.rect); return; } }
 		}
 		if (due('spin', spin) && this.round && this.labelR) { only.spin = 1; Turntable.step(); R.push(this.labelR); }
@@ -250,7 +250,7 @@ class Stage extends NowPlayingBar {
 			Paint.clip = null; // several small squares, not the one large area around them
 			if (o.spin) this.paintDisc(gr, true);
 			if (o.met) this.paintMeters(gr);
-			if (o.line) { const s = this.waveR, a = Math.floor(this.cut) - px(80); Paint.clip = { x: s.x + a, y: s.y, w: px(160), h: s.h }; gr.FillSolidRect(s.x + a, s.y, px(160), s.h, c.bg); this.paintWave(gr, fb.PlaybackLength, this.smooth); }
+			if (o.line) { const s = this.waveR, a = Math.floor(this.cut) - px(80); Paint.clip = { x: s.x + a, y: s.y, w: px(160), h: s.h }; gr.FillSolidRect(s.x + a, s.y, px(160), s.h, c.bg); this.paintWave(gr, Loops.len, this.smooth); }
 			Paint.clip = k;
 			return true; // only those: nothing else needs drawing
 		}
@@ -280,7 +280,7 @@ class Stage extends NowPlayingBar {
 		this.flipR = null;
 		if (flip) this.paintFlip(gr, flip);
 		else {
-			const len = playing ? fb.PlaybackLength : 0, pos = playing ? this.at : 0, from = this.wholeSide ? this.side.tracks[this.side.me].from : 0;
+			const len = playing ? Loops.len : 0, pos = playing ? this.at : 0, from = this.wholeSide ? this.side.tracks[this.side.me].from : 0;
 			this.paintWave(gr, len, playing ? this.smooth : 0);
 			if (playing) { txt(gr, fmtTime(from + pos), this.font(px(16), false), c.text, this.timeL.x, this.timeL.y, this.timeL.w, this.timeL.h); if (len > 0) txt(gr, fmtTime(this.wholeSide ? this.side.len : len), this.font(px(16), false), c.dim, this.timeR.x, this.timeR.y, this.timeR.w, this.timeR.h, DT.right | DT_LINE); }
 		}
@@ -345,17 +345,9 @@ class Stage extends NowPlayingBar {
 	wheel(step) { if (this.hover === 'seek') super.wheel(step); else this.setVolFrac(this.volFrac() + step * 0.03); }
 	key(vkey) {
 		if (vkey === 0x20) Flip.toggle();
-		else if ((vkey === 0x25 || vkey === 0x27) && fb.IsPlaying && fb.PlaybackLength > 0) this.goTo(this.at + (vkey === 0x25 ? -5 : 5), 150);
+		else if ((vkey === 0x25 || vkey === 0x27) && fb.IsPlaying && Loops.len > 0) this.goTo(this.at + (vkey === 0x25 ? -5 : 5), 150);
 		else return false;
 		return true;
 	}
 	started() { super.started(); this.meters = null; }
-}
-
-// words wrapped to a width; a word longer than the line stays whole (it is cut with dots)
-function wrapWords(gr, s, font, w) {
-	const out = []; let line = '';
-	for (const word of String(s).split(/\s+/)) { const t = line ? line + ' ' + word : word; if (line && textW(gr, t, font) > w) { out.push(line); line = word; } else line = t; }
-	if (line) out.push(line);
-	return out;
 }

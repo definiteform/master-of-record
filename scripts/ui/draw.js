@@ -42,6 +42,24 @@ function textW(gr, s, font) {
 	}
 	return v;
 }
+// words wrapped to a width; a word longer than the line stays whole (it is cut with dots)
+function wrapWords(gr, s, font, w) {
+	const out = []; let line = '';
+	for (const word of String(s).split(/\s+/)) { const t = line ? line + ' ' + word : word; if (line && textW(gr, t, font) > w) { out.push(line); line = word; } else line = t; }
+	if (line) out.push(line);
+	return out;
+}
+
+// A title that may be too long for its place: { font, lines, lh, cut }. A little smaller if that
+// keeps it on one line, else on two lines, or three, as large as fits; only then is the end cut off.
+function fitTitle(gr, s, font, w) {
+	s = String(s).trim();
+	const full = font.Size, at = k => Theme.sized(font, Math.round(full * k)), give = (f, lines, cut) => ({ font: f, lines, lh: Math.round(f.Size * 1.4), cut: !!cut });
+	for (const k of [1, 0.94, 0.88, 0.82]) { const f = at(k); if (textW(gr, s, f) <= w) return give(f, [s]); }
+	for (const [k, most] of [[1, 2], [0.94, 2], [0.88, 2], [0.82, 2], [0.76, 2], [0.82, 3], [0.76, 3], [0.7, 3], [0.65, 3]]) { const f = at(k), L = wrapWords(gr, s, f, w); if (L.length <= most && L.every(l => textW(gr, l, f) <= w)) return give(f, L); }
+	const f = at(0.65), L = wrapWords(gr, s, f, w);
+	return give(f, L.length > 3 ? [L[0], L[1], L.slice(2).join(' ')] : L, true);
+}
 const TEXT_W = new Map(); // text widths already measured, by font and text
 // a number for each font object (fonts are made afresh when the theme changes)
 const FONT_IDS = new WeakMap();

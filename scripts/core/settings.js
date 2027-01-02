@@ -54,6 +54,7 @@ const SETTING_DEFS = {
 	'video.sync': { def: true, group: 'Accounts', label: 'Keep videos in time with the song', hidden: true },
 	'video.ahead': { def: true, group: 'Accounts', label: 'Find videos while the music plays', hidden: true },
 	'discogs.notOwnedFolders': { def: null, label: 'Collection folders that do not count as owned' },
+	'loops.forever':    { def: false, hidden: true, label: 'Looping music plays on for ever (seen, not chosen: core/loops.js)' },
 	'motion.level':     { def: 'fluid', group: 'Essentials', label: 'Movement: fluid, balanced or light', hidden: true },
 	'motion.reduce':    { def: false, group: 'Essentials', label: 'Reduce motion (records, tape and covers stay still)' },
 	'covers.animate':   { def: true, group: 'Essentials', label: 'Play animated covers' },

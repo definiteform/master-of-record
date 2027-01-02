@@ -35,6 +35,7 @@ inc('core/grouping.js');
 inc('core/chron.js');
 inc('core/labels.js');
 inc('core/onlinelyrics.js');
+inc('core/loops.js');
 inc('core/waveform.js');
 inc('core/writeups.js');
 inc('ui/draw.js');
@@ -503,11 +504,11 @@ const PlayedSelection = {
 };
 try { PlayedSelection.last = PlayedSelection.now(); } catch (e) { /* nothing playing */ }
 
-function on_playback_new_track() { PlayedSelection.follow(); Flip.started(); App.bars(b => { b.refresh(); b.started(); }); miniChanged(); if (App.screens.playlist) App.screens.playlist.nowPlayingChanged(); if (App.screens.details) App.screens.details.nowPlayingChanged(); if (App.screens.biography) App.screens.biography.nowPlayingChanged(); if (App.screens.lyrics) App.screens.lyrics.nowPlayingChanged(); if (App.screens.video) App.screens.video.nowPlayingChanged(); if (App.screenId !== 'video') Videos.ahead(); App.repaint(); }
-function on_playback_stop(reason) { Flip.stopped(reason); App.bars(b => b.motion()); if (reason !== 2) { if (App.screens.video) App.screens.video.musicChanged(); App.bars(b => b.refresh()); miniChanged(); App.repaint(); } }
+function on_playback_new_track() { Loops.read(); PlayedSelection.follow(); Flip.started(); App.bars(b => { b.refresh(); b.started(); }); miniChanged(); if (App.screens.playlist) App.screens.playlist.nowPlayingChanged(); if (App.screens.details) App.screens.details.nowPlayingChanged(); if (App.screens.biography) App.screens.biography.nowPlayingChanged(); if (App.screens.lyrics) App.screens.lyrics.nowPlayingChanged(); if (App.screens.video) App.screens.video.nowPlayingChanged(); if (App.screenId !== 'video') Videos.ahead(); App.repaint(); }
+function on_playback_stop(reason) { Loops.over(); Flip.stopped(reason); App.bars(b => b.motion()); if (reason !== 2) { if (App.screens.video) App.screens.video.musicChanged(); App.bars(b => b.refresh()); miniChanged(); App.repaint(); } }
 function on_playback_pause() { App.bars(b => b.motion()); if (App.screens.video) App.screens.video.musicChanged(); App.repaint(); }
 function on_playback_starting() { App.repaintRect(App.np.rect); }
-function on_playback_time() { if (App.big) App.stage.second(); else App.repaintRect(App.np.rect); if (App.screens.video) App.screens.video.second(); }
+function on_playback_time() { if (Loops.second()) { App.bars(b => b.refresh()); App.repaint(); } if (App.big) App.stage.second(); else App.repaintRect(App.np.rect); if (App.screens.video) App.screens.video.second(); }
 function on_playback_seek() { if (App.screens.video) App.screens.video.seeked(); App.bars(b => b.arrived()); App.repaintRect(App.np.rect); if (App.screens.lyrics) App.screens.lyrics.seeked(); }
 function on_playback_dynamic_info_track() { App.bars(b => b.refresh()); miniChanged(); App.repaintRect(App.np.rect); }
 function on_playback_order_changed() { if (App.big) App.stage.refresh(); Flip.check(); miniChanged(); App.repaintRect(App.np.rect); }

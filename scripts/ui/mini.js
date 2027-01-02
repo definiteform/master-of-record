@@ -213,7 +213,7 @@ class MiniPlayer {
 		if (!h) { this.d = null; this.cover = null; this.coverKey = ''; return; }
 		const v = TF_MINI.EvalWithMetadb(h).split('\u0001').map(s => (s === '?' ? '' : s));
 		const [title, artist, album, catno, label, year, pos, format, artistId, labelId] = v;
-		this.d = { title: fb.PlaybackLength > 0 ? title : (App.np.title || title), rawArtist: artist, artist: Names.strip(artist), album, catno: splitLabels(catno)[0] || '',
+		this.d = { title: Loops.len > 0 ? title : (App.np.title || title), rawArtist: artist, artist: Names.strip(artist), album, catno: splitLabels(catno)[0] || '',
 			label: splitLabels(Names.plainLabels(label))[0] || '', year, pos, kind: Media.kindOf(format), artistId };
 		if (flip) { this.d.title = flip.turn; this.d.artist = 'Play for ' + flip.name; }
 		this.d.love = !flip && !!artist && !/^various( artists)?$/i.test(artist);
@@ -393,7 +393,7 @@ class MiniPlayer {
 		this.controls(gr, soft, white, ['love', 'prev', 'play', 'next', 'mute'], true);
 	}
 
-	timeText() { if (!fb.IsPlaying) return ''; const l = fb.PlaybackLength; return fmtTime(fb.PlaybackTime) + (l > 0 ? ' / ' + fmtTime(l) : ''); }
+	timeText() { if (!fb.IsPlaying) return ''; const l = Loops.len; return fmtTime(Loops.at) + (l > 0 ? ' / ' + fmtTime(l) : ''); }
 
 	controls(gr, col, hot, keys, onImage) {
 		const c = Theme.c, f = Theme.f;
@@ -436,7 +436,7 @@ class MiniPlayer {
 
 	// how far the song is, along the edge, in the theme's own manner (as in ui/nowplaying.js)
 	paintSeek(gr) {
-		const c = Theme.c, s = this.seek, len = fb.IsPlaying ? fb.PlaybackLength : 0, fr = len > 0 ? Math.max(0, Math.min(1, this.drag === 'seek' && this.aim !== null ? this.aim : this.app.np.at / len)) : 0;
+		const c = Theme.c, s = this.seek, len = fb.IsPlaying ? Loops.len : 0, fr = len > 0 ? Math.max(0, Math.min(1, this.drag === 'seek' && this.aim !== null ? this.aim : this.app.np.at / len)) : 0;
 		const thick = this.hot === 'seek' || this.drag === 'seek' ? s.h : Math.min(s.h, px(3)), y = s.y + s.h - thick;
 		gr.FillSolidRect(s.x, s.y, s.w, s.h, c.style === 'console' ? c.bg : c.side);
 		if (c.style === 'gate') {
@@ -509,11 +509,11 @@ class MiniPlayer {
 		return true;
 	}
 	seekTo(x) {
-		this.aim = fb.IsPlaying && fb.PlaybackLength > 0 ? Math.max(0, Math.min(1, (x - this.seek.x) / this.seek.w)) : null; // the music jumps when the button is let go
+		this.aim = fb.IsPlaying && Loops.len > 0 ? Math.max(0, Math.min(1, (x - this.seek.x) / this.seek.w)) : null; // the music jumps when the button is let go
 		this.app.repaint();
 	}
 	up(x, y) {
-		if (this.drag) { const a = this.aim; this.drag = ''; this.aim = null; if (a !== null && fb.IsPlaying) this.app.np.goTo(a * fb.PlaybackLength); this.app.repaint(); return; }
+		if (this.drag) { const a = this.aim; this.drag = ''; this.aim = null; if (a !== null && fb.IsPlaying) this.app.np.goTo(a * Loops.len); this.app.repaint(); return; }
 		const p = this.press, h = this.hit(x, y);
 		this.press = null;
 		if (!p || p.h !== h) return;
@@ -571,7 +571,7 @@ class MiniPlayer {
 	key(vkey) {
 		if (vkey === 0x1B) this.leaveMini();
 		else if (vkey === 0x20) Flip.toggle();
-		else if ((vkey === 0x25 || vkey === 0x27) && fb.IsPlaying) fb.PlaybackTime = Math.max(0, fb.PlaybackTime + (vkey === 0x27 ? 5 : -5));
+		else if ((vkey === 0x25 || vkey === 0x27) && fb.IsPlaying) fb.PlaybackTime = Math.max(0, Loops.at + (vkey === 0x27 ? 5 : -5));
 		else if (vkey === 0x26 || vkey === 0x28) this.wheel(vkey === 0x26 ? 1 : -1);
 	}
 }

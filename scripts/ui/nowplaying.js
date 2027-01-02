@@ -132,21 +132,21 @@ class NowPlayingBar {
 	get at() {
 		if (this.drag === 'seek' && this.aim && !(this.wholeSide && this.aim.i !== this.side.me)) return this.aim.at;
 		if (this.going && Date.now() < this.going.by) return this.going.at;
-		return fb.PlaybackTime;
+		return Loops.at;
 	}
 	// the same for the gliding line: foobar2000's clock, evened out between its own steps
 	get smooth() {
 		if (this.drag === 'seek' || this.going || fb.IsPaused) { this.beat = null; return this.at; }
-		const real = fb.PlaybackTime, now = performance.now(), b = this.beat, t = b ? b.t + (now - b.now) / 1000 : real, off = real - t;
+		const real = Loops.at, now = performance.now(), b = this.beat, t = b ? b.t + (now - b.now) / 1000 : real, off = real - t;
 		this.beat = { t: Math.abs(off) > 0.3 ? real : t + off * 0.05, now };
 		return this.beat.t;
 	}
 	// jump to a time; several close together (the wheel) become one
 	goTo(at, wait) {
-		at = Math.max(0, Math.min(fb.PlaybackLength - 0.5, at));
+		at = Math.max(0, Math.min(Loops.len - 0.5, at));
 		this.going = { at, by: Date.now() + (wait || 0) + 1500 };
 		if (this.goTimer) { clearTimeout(this.goTimer); this.goTimer = 0; }
-		const go = () => { this.goTimer = 0; if (fb.IsPlaying && fb.PlaybackLength > 0) { Waveforms.pause(); fb.PlaybackTime = at; } };
+		const go = () => { this.goTimer = 0; if (fb.IsPlaying && Loops.len > 0) { Waveforms.pause(); fb.PlaybackTime = at; } };
 		if (wait) this.goTimer = setTimeout(go, wait); else go();
 		this.app.repaintRect(this.rect);
 	}
@@ -165,7 +165,7 @@ class NowPlayingBar {
 		if (!loc || !loc.IsValid) return;
 		const pl = loc.PlaylistIndex, at = loc.PlaylistItemIndex, hs = plman.GetPlaylistItems(pl);
 		if (at >= hs.Count || hs[at].RawPath !== h.RawPath || hs[at].SubSong !== h.SubSong) return;
-		const read = i => { const [pos, rel, title] = TF_NP_SIDE.EvalWithMetadb(hs[i]).split('\x01'); return { i, h: hs[i], pos, rel, title, len: hs[i].Length }; };
+		const read = i => { const [pos, rel, title] = TF_NP_SIDE.EvalWithMetadb(hs[i]).split('\x01'); return { i, h: hs[i], pos, rel, title, len: Loops.span(hs[i]) }; };
 		const me = read(at), same = t => t.rel === me.rel && sideOf(t.pos) === letter && t.len > 0, tracks = [me], seen = new Set([me.pos]);
 		// (a position met twice means a second copy of the side starts there)
 		for (let i = at - 1; i >= 0 && tracks.length < 60; i--) { const t = read(i); if (!same(t) || seen.has(t.pos)) break; seen.add(t.pos); tracks.unshift(t); }
@@ -190,7 +190,7 @@ class NowPlayingBar {
 	// what the waveform is made of, left to right: { x, w, h (handle), from, len, t (side track) }
 	pieces() {
 		const s = this.waveR;
-		if (!this.wholeSide) { const h = fb.GetNowPlaying(); return [{ x: s.x, w: s.w, h, from: 0, len: fb.PlaybackLength }]; }
+		if (!this.wholeSide) { const h = fb.GetNowPlaying(); return [{ x: s.x, w: s.w, h, from: 0, len: Loops.len }]; }
 		const T = this.side.tracks, gap = T.length > 20 ? px(2) : px(6), room = s.w - gap * (T.length - 1), out = [];
 		let x = s.x, used = 0;
 		T.forEach((t, i) => {
@@ -211,7 +211,7 @@ class NowPlayingBar {
 	// Bars, or squares in rows for the dot-matrix themes, or rounded bars for the console.
 	wavePictures(P, w, h) {
 		const c = Theme.c, ground = this.ground, off = mix(ground, c.accent, 0.32), waves = P.map(p => Waveforms.peek(p.h));
-		const key = [w, h, ground, c.accent, c.style, Settings.get('player.bar'), ...P.map((p, i) => p.x + ':' + p.w + ':' + (waves[i] ? waves[i].n + (waves[i].failed ? 'x' : '') : '-') + ':' + this.waveId(p.h))].join('|');
+		const key = [w, h, ground, c.accent, c.style, Settings.get('player.bar'), ...P.map((p, i) => p.x + ':' + p.w + ':' + Math.round(p.len) + ':' + (waves[i] ? waves[i].n + (waves[i].failed ? 'x' : '') : '-') + ':' + this.waveId(p.h))].join('|');
 		if (this.pics && this.pics.key === key) return this.pics;
 		const st = c.style === 'signal' ? [px(4), px(3)] : c.style === 'console' ? [px(5), px(3)] : c.style === 'gate' ? [px(3), px(2)] : [Math.max(2, px(2)), Math.max(1, px(1))];
 		const [bw, gap] = st, step = bw + gap, mid = Math.floor(h / 2), half = mid - 1, x0 = this.waveR.x;
@@ -220,11 +220,11 @@ class NowPlayingBar {
 		for (const m of waves) if (m) for (let i = 0; i < m.n; i++) if (m.v[i] > top) top = m.v[i];
 		const bars = []; // [x, half height]
 		P.forEach((p, k) => {
-			const m = waves[k], N = Math.max(1, Math.floor((p.w + gap) / step));
+			const m = waves[k], N = Math.max(1, Math.floor((p.w + gap) / step)), all = m ? m.v.length * Math.min(1, p.len / (p.h.Length || p.len)) : 0; // a loop: only the part shown
 			for (let i = 0; i < N; i++) {
 				let v = 0;
 				if (m && !m.failed) {
-					const a = Math.floor(i / N * m.v.length), b = Math.max(a + 1, Math.floor((i + 1) / N * m.v.length));
+					const a = Math.floor(i / N * all), b = Math.max(a + 1, Math.floor((i + 1) / N * all));
 					if (b <= m.n) { let sum = 0, max = 0; for (let j = a; j < b; j++) { sum += m.v[j]; if (m.v[j] > max) max = m.v[j]; } v = (sum / (b - a) + max) / 2 / top; }
 				}
 				bars.push([p.x - x0 + i * step, Math.min(1, v)]);
@@ -255,8 +255,8 @@ class NowPlayingBar {
 	// The line glides: 30 times a second at most, in steps smaller than a pixel, and only
 	// the thin strip it moves through is redrawn.
 	glide() {
-		if (Paint.overlay() || !this.waveR || !(fb.PlaybackLength > 0) || this.drag) return;
-		const s = this.waveR, now = this.cutAt(this.pieces(), fb.PlaybackLength, this.smooth), was = this.cut;
+		if (Paint.overlay() || !this.waveR || !(Loops.len > 0) || this.drag) return;
+		const s = this.waveR, now = this.cutAt(this.pieces(), Loops.len, this.smooth), was = this.cut;
 		if (was === undefined || Math.abs(now - was) < 0.1) return;
 		const a = Math.floor(Math.min(now, was)), b = Math.ceil(Math.max(now, was));
 		if (b - a > px(40)) this.app.repaintRect(this.rect); else Paint.motionRect({ x: s.x + a - 1, y: s.y, w: b - a + px(2) + 2, h: s.h });
@@ -346,7 +346,7 @@ class NowPlayingBar {
 		drawCover(gr, playing || flip ? this.cover : null, this.coverR.x, this.coverR.y, this.coverR.w);
 		let t = this.textR;
 		if ((playing || flip) && this.media) {
-			const m = this.mediaR, draw = g => Media.draw(g, this.media, m.x, m.y, m.w, this.timer ? fb.PlaybackTime : 0);
+			const m = this.mediaR, draw = g => Media.draw(g, this.media, m.x, m.y, m.w, this.timer ? Loops.at : 0);
 			if (Paint.building && this.timer) Paint.motion.push({ draw }); else draw(gr);
 			t = { x: t.x + m.w + gu(1.5), y: t.y, w: t.w - m.w - gu(1.5), h: t.h };
 		}
@@ -377,7 +377,7 @@ class NowPlayingBar {
 			}
 		}
 		// seekbar
-		const len = playing ? fb.PlaybackLength : 0, pos = playing ? this.at : 0;
+		const len = playing ? Loops.len : 0, pos = playing ? this.at : 0;
 		const s = this.seek, th = px(4), ty = s.y + Math.floor((s.h - th) / 2);
 		this.flipR = null;
 		if (flip) this.paintFlip(gr, flip);
@@ -471,7 +471,7 @@ class NowPlayingBar {
 		this.mx = x;
 		if (this.drag) { this.dragTo(x); return; }
 		const h = this.hit(x, y);
-		if (h === 'seek' && this.waveR && fb.IsPlaying && fb.PlaybackLength > 0) {
+		if (h === 'seek' && this.waveR && fb.IsPlaying && Loops.len > 0) {
 			this.app.repaintRect(this.hover === h ? this.waveR : this.rect); this.hover = h; // only the line under the mouse moves
 			const { p, fr } = this.placeAt(x);
 			this.app.tooltip((p.t ? p.t.pos + '  ' + p.t.title + '\n' : '') + fmtTime(p.len * fr));
@@ -495,9 +495,9 @@ class NowPlayingBar {
 	dragTo(x) {
 		if (this.drag === 'seek') {
 			this.aim = null;
-			if (!fb.IsPlaying || !(fb.PlaybackLength > 0)) return;
+			if (!fb.IsPlaying || !(Loops.len > 0)) return;
 			const { p, fr } = this.wholeSide ? this.placeAt(x) : { p: {}, fr: Math.max(0, Math.min(1, (x - this.seek.x) / this.seek.w)) };
-			this.aim = { t: p.t, i: p.i, fr, at: fb.PlaybackLength * fr };
+			this.aim = { t: p.t, i: p.i, fr, at: Loops.len * fr };
 		} else if (this.drag === 'vol') {
 			this.setVolFrac((x - this.vol.x) / this.vol.w);
 		}
@@ -554,6 +554,6 @@ class NowPlayingBar {
 
 	wheel(step) {
 		if (this.hover === 'vol' || this.hover === 'mute') this.setVolFrac(this.volFrac() + step * 0.05);
-		else if (this.hover === 'seek' && fb.IsPlaying && fb.PlaybackLength > 0) this.goTo(this.at + step * 5, 150);
+		else if (this.hover === 'seek' && fb.IsPlaying && Loops.len > 0) this.goTo(this.at + step * 5, 150);
 	}
 }

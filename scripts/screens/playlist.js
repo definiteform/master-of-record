@@ -915,8 +915,10 @@ class PlaylistScreen {
 		drawCover(gr, this.covers.get(d.key) || null, x, y, w);
 		y += w + gu(2);
 		if (d.loved) y = this.paintLabelCard(gr, d, x, y, w);
-		txt(gr, d.album || 'Unknown album', f.title, c.text, x, y, w, gu(3) + px(4));
-		y += gu(3) + px(6);
+		const name = d.album || 'Unknown album', T = fitTitle(gr, name, f.title, w), lh = Math.max(T.lh, T.lines.length > 1 ? 0 : gu(3) + px(4)), y0 = y;
+		for (const l of T.lines) { txt(gr, l, T.font, c.text, x, y, w, lh); y += lh; }
+		if (T.cut) this.links.push({ r: { x, y: y0, w, h: y - y0 }, run: () => {}, tip: name });
+		y += px(2);
 		txt(gr, d.artist, f.body, c.dim, x, y, w, gu(3));
 		y += gu(3);
 		if (d.fav) {

@@ -58,10 +58,10 @@ class VideoScreen {
 	// where the song is, for a video of this very track that is equally long (the page checks its
 	// real length again); null for any other. The same clock is kept for as long as it is right.
 	clock(v) {
-		const h = fb.IsPlaying && fb.GetNowPlaying(), len = h ? h.Length : 0, run = !!h && !fb.IsPaused;
+		const h = fb.IsPlaying && fb.GetNowPlaying(), len = h ? Loops.span(h) : 0, run = !!h && !fb.IsPaused;
 		if (run && !this.sound) this.with = true; // one opened while the music is paused just plays
 		if (!Settings.get('video.sync') || !this.with || this.sound || !this.q || !['official', 'track'].includes(v.kind) || !(len > 0) || (v.secs && Math.abs(v.secs - len) > 5.5) || h.RawPath + '|' + h.SubSong !== this.key) return this.clk = null;
-		const at = fb.PlaybackTime, wall = Date.now(), c = this.clk;
+		const at = Loops.at, wall = Date.now(), c = this.clk;
 		if (c && c.id === v.id && c.run === run && c.go === this.go && Math.abs(c.at + (run ? (wall - c.wall) / 1000 : 0) - at) < 0.12) return c;
 		return this.clk = { id: v.id, at: Math.round(at * 1000) / 1000, wall, run, len, sure: v.secs > 0, go: this.go };
 	}
