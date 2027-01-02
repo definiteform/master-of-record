@@ -123,6 +123,7 @@ fonts, which load for foobar2000 only.
 There's a rail down the left to switch screens (or press H, N, P, D, L, B or Y), and a
 player bar along the bottom with the cover, title, controls, volume and the **waveform** of what's
 playing. When the playlist holds the whole side of a record, the bar can show the whole side.
+Looping music from vgmstream (loopable FLAC, game music) goes back to its loop point on the bar too.
 Right-click it to change that, or to go back to a plain line.
 
 ### Home
